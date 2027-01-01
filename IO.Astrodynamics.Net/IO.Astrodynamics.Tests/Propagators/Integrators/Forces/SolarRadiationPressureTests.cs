@@ -30,7 +30,7 @@ public class SolarRadiationPressureTests
     [Fact]
     public void ComputeAcceleration()
     {
-        var earth = new CelestialBody(399, new GeopotentialModelParameters(Path.Combine(Constants.SolarSystemKernelPath.ToString(), "EGM2008_to70_TideFree")));
+        var earth = new CelestialBody(399, GeopotentialModelParameters.Egm2008(60));
         Clock clk = new Clock("My clock", 256);
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7656.2204182967143, 0.0), earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF), 10000.0,
             clk);
@@ -86,7 +86,7 @@ public class SolarRadiationPressureTests
     public void ComputeAccelerationWithCr()
     {
         // Cr = 1.8 should scale the SRP by 1.8x compared to Cr = 1.0
-        var earth = new CelestialBody(399, new GeopotentialModelParameters(Path.Combine(Constants.SolarSystemKernelPath.ToString(), "EGM2008_to70_TideFree")));
+        var earth = new CelestialBody(399, GeopotentialModelParameters.Egm2008(60));
         Clock clk = new Clock("My clock", 256);
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7656.2204182967143, 0.0), earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF), 10000.0,
             clk,
@@ -108,7 +108,7 @@ public class SolarRadiationPressureTests
         // Spacecraft with fuel tank — GetTotalMass() = dry mass + fuel = 100 + 50 = 150 kg
         // areaMassRatio = 1.0 / 150 instead of 1.0 / 100
         // So result should be 100/150 = 2/3 of the base result
-        var earth = new CelestialBody(399, new GeopotentialModelParameters(Path.Combine(Constants.SolarSystemKernelPath.ToString(), "EGM2008_to70_TideFree")));
+        var earth = new CelestialBody(399, GeopotentialModelParameters.Egm2008(60));
         Clock clk = new Clock("My clock", 256);
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7656.2204182967143, 0.0), earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF), 10000.0,
             clk);

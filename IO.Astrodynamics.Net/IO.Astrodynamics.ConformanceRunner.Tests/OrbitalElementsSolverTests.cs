@@ -281,12 +281,17 @@ public class OrbitalElementsSolverTests
     }
 
     [Fact]
-    public void AGravitationalParameterOtherThanTheKernels_IsAnError()
+    public void AGravitationalParameterOtherThanTheKernels_IsThatOfTheElements()
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => _solver.Solve(Case(State(R, V), gm: "398600.43550702266")));
+        // A GM 1 % above that of the kernels: the semi-major axis of the vis-viva with that GM
+        const double mu = 1.01 * Mu;
 
-        Assert.Contains("398600435507022.7", exception.Message);
-        Assert.Contains("398600435507022.6", exception.Message);
+        var outputs = _solver.Solve(Case(State(R, V), gm: mu.ToString("R", CultureInfo.InvariantCulture)));
+
+        double r = System.Math.Sqrt(R[0] * R[0] + R[1] * R[1] + R[2] * R[2]);
+        double v2 = V[0] * V[0] + V[1] * V[1] + V[2] * V[2];
+        double expected = 1.0 / (2.0 / r - v2 / mu);
+        Assert.Equal(1.0, (double)outputs["semi_major_axis_km"] / expected, 13);
     }
 
     [Fact]

@@ -42,7 +42,7 @@ public sealed class CdmPropagatedCovarianceCase
     {
         TestKernels.EnsureSolarSystem();
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+            GeopotentialModelParameters.Egm2008(10),
             new Nrlmsise00Model(SpaceWeather.Nominal));
         var moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Start);
         var sun = new CelestialBody(Stars.Sun);
@@ -51,7 +51,7 @@ public sealed class CdmPropagatedCovarianceCase
         // The same without the geopotential, whose harmonics move the two-body geometry of the encounter by about 100 km
         // in 2 h: the case of the avoidance options, which need the encounter
         var pointMassEarth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start, null,
-            new Nrlmsise00Model(SpaceWeather.Nominal));
+            new Nrlmsise00Model(SpaceWeather.Nominal), gravitationalParameter: TestHelpers.EarthKernelGm);
         PointMassBodies = new CelestialItem[] { pointMassEarth, moon, sun };
         var (protectedPointMass, secondaryPointMass) = ConjunctionCovarianceCase.Pair(pointMassEarth, Start, Tca);
         PointMassProtectedStart = ConjunctionCovarianceCase.WithRtnCovariance(protectedPointMass, new[] { 50.0, 200.0, 30.0, 0.2, 0.05, 0.03 });

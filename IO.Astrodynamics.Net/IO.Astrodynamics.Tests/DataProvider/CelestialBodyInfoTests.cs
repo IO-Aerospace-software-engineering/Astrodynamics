@@ -126,13 +126,16 @@ public class CelestialBodyInfoTests
         Assert.Equal(typeof(CelestialBodyInfo), field.FieldType);
     }
 
-    /// <summary>A body built from a provider's record takes its values (SPICE's GM and radii for the Earth).</summary>
+    /// <summary>A body built from a provider's record takes its values (SPICE's radii for the Earth, its GM and its radii for the
+    /// Moon), but the GM of the Earth, that of a geocentric orbit in TT (<see cref="ReferenceSystem"/>).</summary>
     [Fact]
     public void CelestialBody_TakesTheValuesOfItsRecord()
     {
         var info = SpiceApi.Instance.GetCelestialBodyInfo(399);
         var earth = new CelestialBody(399);
-        Assert.Equal(info.GM, earth.GM);
+        Assert.Equal(3.986004415e14, earth.GM);
+        Assert.Equal(info.GM, earth.EphemerisGM);
+        Assert.Equal(SpiceApi.Instance.GetCelestialBodyInfo(301).GM, new CelestialBody(301).GM);
         Assert.Equal(info.Radii, earth.Radii);
         Assert.Equal(info.Name, earth.Name);
         Assert.Equal(info.FrameName, earth.Frame.Name);

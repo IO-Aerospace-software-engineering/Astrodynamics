@@ -50,14 +50,11 @@ public class AttitudeSolver : ICategorySolver
     private const double WholeStepsTolerance = 1e-9;
 
     private readonly string _conformanceTestsPath;
-    private readonly TwoBodyTrajectory _trajectory;
 
-    /// <param name="conformanceTestsPath">The root of the suite, whose <c>data/</c> holds the kernels of the cases and
-    /// the field file that carries a case GM.</param>
+    /// <param name="conformanceTestsPath">The root of the suite, whose <c>data/</c> holds the kernels of the cases.</param>
     public AttitudeSolver(string conformanceTestsPath)
     {
         _conformanceTestsPath = conformanceTestsPath;
-        _trajectory = new TwoBodyTrajectory(conformanceTestsPath);
     }
 
     public string Category => "attitude";
@@ -72,7 +69,7 @@ public class AttitudeSolver : ICategorySolver
         var window = new Window(EpochParser.Parse(inputs.PropagationWindow.Start), EpochParser.Parse(inputs.PropagationWindow.End));
         int samples = SampleCount(window, inputs.SampleStepS);
 
-        var central = _trajectory.CentralBody(earth, TwoBodyTrajectory.Gm(inputs.GmKm3S2, earth), epoch);
+        var central = TwoBodyTrajectory.CentralBody(earth, inputs.GmKm3S2, epoch);
         var state = PropagationCase.BuildStateVector(inputs.Orbit, central, epoch, Frame.ICRF);
         var front = inputs.Pointing == null ? (Vector3?)null : Axis(inputs.Pointing.BodyVector);
         var spacecraft = front.HasValue

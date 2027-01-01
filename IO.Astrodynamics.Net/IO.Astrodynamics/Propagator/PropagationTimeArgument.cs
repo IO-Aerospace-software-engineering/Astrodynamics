@@ -56,8 +56,10 @@ internal abstract class PropagationTimeArgument
     /// The time argument of a propagation about <paramref name="centralBody"/>, the central body the propagator resolves:
     /// TT about the Earth (NAIF 399), TDB about any other body. A star or a barycentre resolves to the Sun, so TDB.
     /// </summary>
-    internal static PropagationTimeArgument For(ILocalizable centralBody) =>
-        centralBody is CelestialItem { NaifId: 399 } ? Tt : Tdb;
+    internal static PropagationTimeArgument For(ILocalizable centralBody) => ReferenceSystem.TimeArgumentOf(centralBody);
+
+    /// <summary>The scale of the seconds of this argument.</summary>
+    internal abstract TimeScale Scale { get; }
 
     /// <summary>
     /// The seconds of the dynamical time of <paramref name="centralBody"/> from <paramref name="from"/> to
@@ -229,6 +231,8 @@ internal abstract class PropagationTimeArgument
 
     private sealed class BarycentricDynamicalTime : PropagationTimeArgument
     {
+        internal override TimeScale Scale => TimeScale.TDB;
+
         internal override double Length(in Window window, in Window tdbWindow) => tdbWindow.Length.TotalSeconds;
 
         internal override Time EpochAt(in Time baseEpoch, double t) => baseEpoch.AddSeconds(t);
@@ -260,6 +264,8 @@ internal abstract class PropagationTimeArgument
 
     private sealed class TerrestrialTime : PropagationTimeArgument
     {
+        internal override TimeScale Scale => TimeScale.TT;
+
         internal override double Length(in Window window, in Window tdbWindow) =>
             SecondsBetween(window.StartDate, window.EndDate);
 

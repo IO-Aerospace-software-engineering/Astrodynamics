@@ -11,6 +11,7 @@ using IO.Astrodynamics.Propagator.Variational;
 using IO.Astrodynamics.Propagator.Integrators;
 using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.TimeSystem;
+using IO.Astrodynamics.Tests.Body;
 using Xunit;
 using Xunit.Abstractions;
 using StateVector = IO.Astrodynamics.OrbitalParameters.StateVector;
@@ -21,7 +22,7 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// <summary>
 /// The propagators 001 to 003 of the conformance suite against GMAT R2026a with EGM2008 applied to the whole field,
 /// its GM in the central term as in its harmonics (decision 17 of #457): the library reproduces them with
-/// <see cref="GeopotentialCentralTerm.ModelGravitationalParameter"/> (decision 18 of #457).
+/// the GM of a geocentric orbit it gives the Earth, that of the model (by an option of the model before 14.0.0, decision 18 of #457).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -35,14 +36,13 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// The library runs as the conformance runner does: RK7(8) at 1e-11, the final state at the UTC end of the day as it is
 /// tagged (<see cref="ConformanceCaseAssert"/>), the end of the TT day the library integrates about the Earth (#501). What remains between the two tools is the orientation of the Earth
 /// (GMAT's FK5 with its EOP file, the library's ITRF93 of its bpc) and the GMs of the third bodies: the study measured
-/// GMAT's own spread over the Earth-orientation data at up to 4.4e-5 km. With the GM of the kernels in the central term
-/// (the default, D2-A of #444), the library is 6.9 m to 18.4 m away, so the reference resolves the choice.
+/// GMAT's own spread over the Earth-orientation data at up to 4.4e-5 km. With the GM of the kernels
+/// (the default before 14.0.0, D2-A of #444), the library is 6.9 m to 18.4 m away, so the reference resolves the choice.
 /// </para>
 /// </remarks>
 public class GmatConformancePropagatorTests
 {
     private const string DataDirectory = "Data/GmatConformancePropagators";
-    private const string GeopotentialModel = "Data/SolarSystem/EGM2008_to70_TideFree";
 
     private readonly ITestOutputHelper _output;
 
@@ -54,7 +54,7 @@ public class GmatConformancePropagatorTests
 
     /// <summary>
     /// The case, the integrator (Velocity-Verlet when true, RK7(8) otherwise), and the bounds of the largest position
-    /// component (m) and of the largest velocity component (m/s) with the GM of the model in the central term.
+    /// component (m) and of the largest velocity component (m/s).
     /// </summary>
     /// <remarks>
     /// Bounds, twice the worst over Linux, Windows and macOS arm64, rounded up at the second significant digit, with the TT
@@ -82,7 +82,7 @@ public class GmatConformancePropagatorTests
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void WithTheModelCentralTerm_ReproducesGmat(string name, bool verlet, double positionBound,
+    public void ByDefault_ReproducesGmat(string name, bool verlet, double positionBound,
         double velocityBound)
     {
         // Arrange
@@ -90,8 +90,8 @@ public class GmatConformancePropagatorTests
         var (gmatInitial, gmatFinal) = ReadReport(gmatCase.Report);
 
         // Act
-        var withModel = Propagate(gmatCase, GeopotentialCentralTerm.ModelGravitationalParameter, verlet);
-        var withBody = Propagate(gmatCase, GeopotentialCentralTerm.BodyGravitationalParameter, verlet);
+        var byDefault = Propagate(gmatCase, null, verlet);
+        var withKernelGm = Propagate(gmatCase, TestHelpers.EarthKernelGm, verlet);
 
         // Assert
         var initial = new[]
@@ -100,20 +100,20 @@ public class GmatConformancePropagatorTests
             gmatCase.Velocity.Z
         };
         var (initialPosition, initialVelocity) = LargestComponents(initial, gmatInitial);
-        var (position, velocity) = LargestComponents(withModel, gmatFinal);
-        var (bodyPosition, bodyVelocity) = LargestComponents(withBody, gmatFinal);
+        var (position, velocity) = LargestComponents(byDefault, gmatFinal);
+        var (kernelPosition, kernelVelocity) = LargestComponents(withKernelGm, gmatFinal);
         string integrator = verlet ? "Velocity-Verlet 1 s" : "RK7(8) 1e-11";
-        _output.WriteLine($"MEASURE central term with the model GM (decision 18 of #457), propagator {name}, " +
+        _output.WriteLine($"MEASURE GM of a geocentric orbit (#1136), propagator {name}, " +
                           $"{integrator} against GMAT R2026a: largest component {position:E3} m, {velocity:E3} m/s " +
-                          $"(bounds {positionBound:E2} m, {velocityBound:E2} m/s); the GM of the body: " +
-                          $"{bodyPosition:E3} m, {bodyVelocity:E3} m/s; the initial state of the report " +
+                          $"(bounds {positionBound:E2} m, {velocityBound:E2} m/s); the GM of the kernels: " +
+                          $"{kernelPosition:E3} m, {kernelVelocity:E3} m/s; the initial state of the report " +
                           $"{initialPosition:E2} m, {initialVelocity:E2} m/s from the input");
         Assert.True(initialPosition < 1e-6 && initialVelocity < 1e-9, "The report is not the run of this case");
         Assert.True(position < positionBound, $"position {position:E3} m");
         Assert.True(velocity < velocityBound, $"velocity {velocity:E3} m/s");
-        // The reference resolves the choice: the GM of the body in the central term, the default, is more than ten
+        // The reference resolves the choice: the GM of the kernels, the default before 14.0.0, is more than ten
         // times farther from GMAT (measured 6.888 m to 18.36 m, 2026-11-01)
-        Assert.True(bodyPosition > 10.0 * position, $"the GM of the body: {bodyPosition:E3} m");
+        Assert.True(kernelPosition > 10.0 * position, $"the GM of the kernels: {kernelPosition:E3} m");
     }
 
     private sealed record GmatCase(string Report, TimeSystem.Time Epoch, ushort Degree, Vector3 Position, Vector3 Velocity,
@@ -152,14 +152,14 @@ public class GmatConformancePropagatorTests
     }
 
     /// <summary>
-    /// The final state (m, m/s, ICRF) of <paramref name="gmatCase"/> propagated over one day, EGM2008 with its own
-    /// constants and <paramref name="centralTerm"/>, at the UTC end of the window converted to TDB: by RK7(8) at 1e-11
+    /// The final state (m, m/s, ICRF) of <paramref name="gmatCase"/> propagated over one day, EGM2008 and
+    /// the Earth of the library, or of <paramref name="gm"/>, at the UTC end of the window converted to TDB: by RK7(8) at 1e-11
     /// as the conformance runner, or by the default Velocity-Verlet at a fixed step of 1 s.
     /// </summary>
-    private static double[] Propagate(GmatCase gmatCase, GeopotentialCentralTerm centralTerm, bool verlet)
+    private static double[] Propagate(GmatCase gmatCase, GravitationalParameter? gm, bool verlet)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, gmatCase.Epoch,
-            new GeopotentialModelParameters(GeopotentialModel, gmatCase.Degree) { CentralTerm = centralTerm });
+            GeopotentialModelParameters.Egm2008(gmatCase.Degree), gravitationalParameter: gm);
         var orbit = new StateVector(gmatCase.Position, gmatCase.Velocity, earth, gmatCase.Epoch, Frames.Frame.ICRF);
         var spacecraft = new Spacecraft(-1001, "GMAT_CONFORMANCE", 1000.0, orbit, 10000.0, new Clock("clock", 256));
         var window = new Window(gmatCase.Epoch, gmatCase.Epoch.AddDays(1));

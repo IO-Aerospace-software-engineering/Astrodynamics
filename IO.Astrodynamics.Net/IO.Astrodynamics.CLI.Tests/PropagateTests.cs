@@ -155,11 +155,11 @@ public class PropagateTests
             }
         }
 
-        // Assert against the 60-digit state, with the GM of the kernels of these tests (gm_de431). The start goes
+        // Assert against the 60-digit state, with the GM of the library's Earth (geocentric). The start goes
         // through AtEpoch (K): measured again on the Kepler solver of #453; twice the worst over Linux, Windows and
         // macOS arm64 (CI run 40413920226, 2026-10-26): 2.55e-16 (suite 156, macOS arm64) and 2.80e-16 (suite 155)
         Assert.StartsWith(Written(outputDirectory), res);
-        Assert.Equal(reference.Gm["gm_de431"], gm);
+        Assert.Equal(reference.Gm["geocentric"], gm);
         var (position, velocity) = c.At(0.0).RelativeError(start);
         _output.WriteLine($"MEASURE #452 PropagateFromEquinoctial_StartsAtTheReference, {name}: position " +
                           $"{position:E2}, velocity {velocity:E2} (relative)");
@@ -408,8 +408,7 @@ public class PropagateTests
     private static Vector3 LibraryRunEnd(string activation, string values, string frame, ushort degree, Time end,
         Time? startEpoch = null)
     {
-        var stream = typeof(PropagateCommand).Assembly.GetManifestResourceStream(EmbeddedModel)!;
-        var earth = new CelestialBody(399, new GeopotentialModelParameters(stream, degree), new EarthStandardAtmosphere());
+        var earth = new CelestialBody(399, EmbeddedGeopotential.OfDegree(degree), new EarthStandardAtmosphere());
         var inputFrame = new Frames.Frame(frame == "ICRF" ? "J2000" : frame);
         var start = startEpoch ?? Time.J2000Tdb;
         if (activation == "t")
@@ -474,9 +473,7 @@ public class PropagateTests
 
             var tle = new OrbitalParameters.Tle("ISS", IssLine1, IssLine2);
             var t0 = window.StartDate.ToTdb();
-            var cliEarth = new Body.CelestialBody(399, new Body.GeopotentialModelParameters(
-                typeof(PropagateCommand).Assembly.GetManifestResourceStream("IO.Astrodynamics.CLI.Data.EGM2008_to100_TideFree.txt"), 10),
-                new Atmosphere.EarthStandardAtmosphere());
+            var cliEarth = new Body.CelestialBody(399, EmbeddedGeopotential.OfDegree(10), new Atmosphere.EarthStandardAtmosphere());
             var s = tle.ToOsculating(t0).ToFrame(Frames.Frame.ICRF).ToStateVector();
             var twin = Simulate(new OrbitalParameters.StateVector(s.Position, s.Velocity, cliEarth, t0, Frames.Frame.ICRF), cliEarth, -1001, window, true);
             // The run of the command before #675, on the TLE's Earth without its drag: that Earth has no atmospheric model,
@@ -556,8 +553,7 @@ public class PropagateTests
             Assert.StartsWith(Written(output), CliRun.Ok(Propagate("PDEF", output, "state", StateValues, "ICRF", "0.0", "1800.0", "--drag", "--srp")));
             var spk = new FileInfo(Directory.GetFiles(output, "PDEF.spk", SearchOption.AllDirectories).Single());
 
-            var stream = typeof(PropagateCommand).Assembly.GetManifestResourceStream(EmbeddedModel)!;
-            var earth = new CelestialBody(399, new GeopotentialModelParameters(stream, 10));
+            var earth = new CelestialBody(399, EmbeddedGeopotential.OfDegree(10));
             var initial = new IO.Astrodynamics.OrbitalParameters.StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 8000.0, 0.0), earth,
                 window.StartDate, Frames.Frame.ICRF);
             var spacecraft = new Spacecraft(-1000, "Reference", 100.0, initial, 100.0, new Clock("clockReference", 65536), 1.0, 2.2);

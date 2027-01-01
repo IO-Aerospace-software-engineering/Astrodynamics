@@ -76,7 +76,7 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
     private static Spacecraft Lro => new(-85, "LRO", epoch: DistanceWindow.StartDate);
     private static Spacecraft Orbiter => new(-85901, "ORBITER", epoch: DistanceWindow.StartDate);
     private static CelestialBody Moon => new(PlanetsAndMoons.Moon);
-    private static CelestialBody Earth => new(PlanetsAndMoons.Earth);
+    private static CelestialBody Earth => new(PlanetsAndMoons.Earth, gravitationalParameter: TestHelpers.EarthKernelGm);
     private static Site Dss13 => new(13, "DSS-13", Earth, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(Earth));
 
     private void AssertWindows(string label, IEnumerable<Window> actual, double threshold, string path)

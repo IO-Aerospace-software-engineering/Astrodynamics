@@ -156,15 +156,15 @@ public sealed class EarlierCategoriesSolverTests : IDisposable
     }
 
     [Fact]
-    public void Geosynchronous_WithAGmOtherThanTheKernels_IsAnError()
+    public void Geosynchronous_TakesTheGmOfTheCase()
     {
         var caseInput = Parse("geosynchronous", Geosynchronous("""
               gm_km3_s2: 398600.4415
               sidereal_period_s: 86164.0998101
             """));
 
-        var exception = Assert.Throws<InvalidOperationException>(() => new GeosynchronousSolver(null).Solve(caseInput));
-        Assert.Contains("398600441500000", exception.Message);
+        // a = (GM T^2 / 4 pi^2)^(1/3) with that GM, 40 digits
+        Assert.InRange((double)new GeosynchronousSolver(null).Solve(caseInput)["semi_major_axis_km"] - 42164.17265075655, -1e-9, 1e-9);
     }
 
     [Fact]

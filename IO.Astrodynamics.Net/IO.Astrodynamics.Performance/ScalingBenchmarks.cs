@@ -172,7 +172,7 @@ public class PropagationScalingBenchmarks : ScalingBenchmarkBase
     {
         Configuration.Instance.SetSpiceReadReplicas(Replicas);
         var earthLeo = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, LeoEpoch,
-            new GeopotentialModelParameters(CovariancePropagationBenchmarks.GeopotentialModel, 10));
+            GeopotentialModelParameters.Egm2008(10));
         _leoOrbit = new StateVector(
             new Vector3(5442162.5926801835, -4068949.8468206248, -13456.851447751518),
             new Vector3(2858.1975428173836, 3809.7859312745794, 6002.1266931226886), earthLeo, LeoEpoch, Frame.ICRF);
@@ -182,7 +182,7 @@ public class PropagationScalingBenchmarks : ScalingBenchmarkBase
             "1 26824U 01024A   26040.43262683 -.00000207  00000-0  00000+0 0  9994",
             "2 26824   0.9230  86.6125 0002726 324.4840  12.2632  0.98820941 21659");
         var earthGeo = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, tle.Epoch,
-            new GeopotentialModelParameters(CovariancePropagationBenchmarks.GeopotentialModel, 10));
+            GeopotentialModelParameters.Egm2008(10));
         var osculatingIcrf = tle.ToStateVector().ToFrame(Frame.ICRF).ToStateVector();
         _geoOrbit = new StateVector(osculatingIcrf.Position, osculatingIcrf.Velocity, earthGeo, osculatingIcrf.Epoch,
             Frame.ICRF);
@@ -283,7 +283,7 @@ public class ComputationScalingBenchmarks : ScalingBenchmarkBase
         for (int worker = 0; worker < workers; worker++)
         {
             var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
-                new GeopotentialModelParameters(CovariancePropagationBenchmarks.GeopotentialModel, 10),
+                GeopotentialModelParameters.Egm2008(10),
                 new Nrlmsise00Model(SpaceWeather.Nominal));
             var bodies = new CelestialItem[]
                 { earth, new CelestialBody(Stars.Sun), new CelestialBody(PlanetsAndMoons.Moon, Frame.ICRF, epoch) };
@@ -405,10 +405,10 @@ public class AtmosphereScalingBenchmarks : ScalingBenchmarkBase
     {
         var earth = Scenario == AtmosphereRequest.SharedModel
             ? new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Epoch,
-                new GeopotentialModelParameters(CovariancePropagationBenchmarks.GeopotentialModel, 10),
+                GeopotentialModelParameters.Egm2008(10),
                 new Nrlmsise00Model(SpaceWeather.Nominal))
             : new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Epoch,
-                new GeopotentialModelParameters(CovariancePropagationBenchmarks.GeopotentialModel, 10));
+                GeopotentialModelParameters.Egm2008(10));
         double r0 = 6778137.0;
         double v0 = System.Math.Sqrt(earth.GM / r0);
         var orbit = new StateVector(new Vector3(r0, 0.0, 0.0),

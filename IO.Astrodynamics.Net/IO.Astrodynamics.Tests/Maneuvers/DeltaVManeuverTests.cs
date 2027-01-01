@@ -69,7 +69,7 @@ public class DeltaVManeuverTests
     private static readonly TimeSystem.Time Start = new(2026, 3, 1, 0, 0, 0, scale: TimeScale.UTC);
 
     private static Spacecraft Leo(int naifId, TimeSystem.Time? epoch = null, int engines = 1) => Craft(naifId, new StateVector(new Vector3(7000000.0, 0.0, 0.0),
-        new Vector3(0.0, 5400.0, 5300.0), new CelestialBody(PlanetsAndMoons.Earth), epoch ?? Start, Frames.Frame.ICRF), engines);
+        new Vector3(0.0, 5400.0, 5300.0), new CelestialBody(PlanetsAndMoons.Earth, gravitationalParameter: TestHelpers.EarthKernelGm), epoch ?? Start, Frames.Frame.ICRF), engines);
 
     private static double Ticks(TimeSystem.Time a, TimeSystem.Time b) => (a.ToTdb().DateTime - b.ToTdb().DateTime).Ticks;
 
@@ -87,7 +87,7 @@ public class DeltaVManeuverTests
     public void APlanOfDatedBurns_IsThatOfTheTwoBodyComputation(string name, int naifId)
     {
         var entry = Reference.GetProperty("cases").EnumerateArray().Single(c => c.GetProperty("name").GetString() == name);
-        var centre = new CelestialBody(entry.GetProperty("centre").GetString() == "MARS" ? 499 : 399);
+        var centre = entry.GetProperty("centre").GetString() == "MARS" ? new CelestialBody(499) : new CelestialBody(399, gravitationalParameter: TestHelpers.EarthKernelGm);
         Assert.Equal(1.0, entry.GetProperty("gm").GetDouble() / centre.GM, 1e-15);
         var state = Doubles(entry.GetProperty("state"));
         var start = Date(entry.GetProperty("start"));

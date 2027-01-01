@@ -125,19 +125,19 @@ namespace IO.Astrodynamics.Tests.Mission
             Astrodynamics.Mission.Mission mission = new Astrodynamics.Mission.Mission("mission02");
             Scenario scenario = new Scenario("scn1", mission, new Window(startPropagator, end));
             scenario.AddCelestialItem(TestHelpers.MoonAtJ2000);
-            scenario.AddCelestialItem(TestHelpers.EarthAtJ2000);
+            scenario.AddCelestialItem(TestHelpers.EarthWithKernelGm);
             scenario.AddCelestialItem(TestHelpers.Sun);
 
             //Define parking orbit
             StateVector parkingOrbit = new StateVector(
                 new Vector3(5056554.1874925727, 4395595.4942363985, 0.0),
-                new Vector3(-3708.6305608890916, 4266.2914313011433, 6736.8538488755494), TestHelpers.EarthAtJ2000,
+                new Vector3(-3708.6305608890916, 4266.2914313011433, 6736.8538488755494), TestHelpers.EarthWithKernelGm,
                 start, Frames.Frame.ICRF);
 
             //Define target orbit
             StateVector targetOrbit = new StateVector(
                 new Vector3(4390853.7278876612, 5110607.0005866792, 917659.86391987884),
-                new Vector3(-4979.4693432656513, 3033.2639866911495, 6933.1803797017265), TestHelpers.EarthAtJ2000,
+                new Vector3(-4979.4693432656513, 3033.2639866911495, 6933.1803797017265), TestHelpers.EarthWithKernelGm,
                 start, Frames.Frame.ICRF);
 
             //Create and configure spacecraft
@@ -163,10 +163,10 @@ namespace IO.Astrodynamics.Tests.Mission
                     spacecraft.Engines.First(),
                     new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB),
                     TimeSpan.Zero,
-                    TestHelpers.EarthAtJ2000),
-                new ZenithAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromMinutes(1), TestHelpers.EarthAtJ2000),
-                new RetrogradeAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromMinutes(1), TestHelpers.EarthAtJ2000),
-                new ProgradeAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromMinutes(1), TestHelpers.EarthAtJ2000));
+                    TestHelpers.EarthWithKernelGm),
+                new ZenithAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromMinutes(1), TestHelpers.EarthWithKernelGm),
+                new RetrogradeAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromMinutes(1), TestHelpers.EarthWithKernelGm),
+                new ProgradeAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromMinutes(1), TestHelpers.EarthWithKernelGm));
 
             scenario.AddSpacecraft(spacecraft);
 
@@ -352,19 +352,19 @@ namespace IO.Astrodynamics.Tests.Mission
             Astrodynamics.Mission.Mission mission = new Astrodynamics.Mission.Mission("mission02");
             Scenario scenario = new Scenario("scn1", mission, new Window(startPropagator, end));
             scenario.AddCelestialItem(TestHelpers.MoonAtJ2000);
-            scenario.AddCelestialItem(TestHelpers.EarthAtJ2000);
+            scenario.AddCelestialItem(TestHelpers.EarthWithKernelGm);
             scenario.AddCelestialItem(TestHelpers.Sun);
 
             //Define parking orbit
             StateVector parkingOrbit = new StateVector(
                 new Vector3(5056554.1874925727, 4395595.4942363985, 0.0),
-                new Vector3(-3708.6305608890916, 4266.2914313011433, 6736.8538488755494), TestHelpers.EarthAtJ2000,
+                new Vector3(-3708.6305608890916, 4266.2914313011433, 6736.8538488755494), TestHelpers.EarthWithKernelGm,
                 start, Frames.Frame.ICRF);
 
             //Define target orbit
             StateVector targetOrbit = new StateVector(
                 new Vector3(4390853.7278876612, 5110607.0005866792, 917659.86391987884),
-                new Vector3(-4979.4693432656513, 3033.2639866911495, 6933.1803797017265), TestHelpers.EarthAtJ2000,
+                new Vector3(-4979.4693432656513, 3033.2639866911495, 6933.1803797017265), TestHelpers.EarthWithKernelGm,
                 start, Frames.Frame.ICRF);
 
             //Create and configure spacecraft
@@ -390,10 +390,10 @@ namespace IO.Astrodynamics.Tests.Mission
                     spacecraft.Engines.First(),
                     new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB),
                     TimeSpan.Zero,
-                    TestHelpers.EarthAtJ2000),
-                new ZenithAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromMinutes(1), TestHelpers.EarthAtJ2000),
-                new RetrogradeAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromMinutes(1), TestHelpers.EarthAtJ2000),
-                new ProgradeAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromMinutes(1), TestHelpers.EarthAtJ2000));
+                    TestHelpers.EarthWithKernelGm),
+                new ZenithAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromMinutes(1), TestHelpers.EarthWithKernelGm),
+                new RetrogradeAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromMinutes(1), TestHelpers.EarthWithKernelGm),
+                new ProgradeAttitude(new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.FromMinutes(1), TestHelpers.EarthWithKernelGm));
 
             scenario.AddSpacecraft(spacecraft);
 

@@ -31,6 +31,9 @@ Elara) is refused before any state is read with `InvalidOperationException` nami
 [#913](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/913); before, `ArgumentException` for a
 GM of 0 or below, and no exception for one not finite).
 
+The two states and the centre are one system: a state about a body of the identifier of `centerOfMotion` and of another GM
+throws `ArgumentException` naming the state (14.0.0; before, the transfer mixed the two GMs with no error).
+
 ## LambertResult
 
 | Member | Description |

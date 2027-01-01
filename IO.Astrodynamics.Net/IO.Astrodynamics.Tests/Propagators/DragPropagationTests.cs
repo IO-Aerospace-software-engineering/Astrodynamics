@@ -35,14 +35,14 @@ public class DragPropagationTests
     private static CelestialBody CreateEarthWithAtm()
     {
         return new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, TimeSystem.Time.J2000Tdb,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+            GeopotentialModelParameters.Egm2008(10),
             new EarthStandardAtmosphere());
     }
 
     private static CelestialBody CreateEarthWithNrlmsise(SpaceWeather weather)
     {
         return new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, TimeSystem.Time.J2000Tdb,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+            GeopotentialModelParameters.Egm2008(10),
             new Nrlmsise00Model(weather));
     }
 

@@ -1,7 +1,7 @@
 """Reference of #845: mean elements of the near-parabolic band |e - 1| < 1e-6 given by a mean motion (an OMM).
 
 For each set (n rev/day, e, M deg) it prints, at 50 digits (mpmath):
-  - a = (mu / n^2)^(1/3), mu the kernel GM of the Earth (gm_de440.tpc, BODY399_GM), and q = a (1 - e);
+  - a = (mu / n^2)^(1/3), mu the GM of a geocentric orbit (TT, IERS Conventions 2010), and q = a (1 - e);
   - the true anomaly of the OMM's mean anomaly read as Kepler's (the mean anomaly of the theory, SGP4's), E - e sin E = M;
   - the true anomaly of the same number read as Barker's mean anomaly D + D^3/3 = M, nu = 2 atan D, the reading of the
     library within the band (#368, #459);
@@ -12,7 +12,7 @@ import mpmath as mp
 from sgp4.api import Satrec, WGS72OLD
 
 mp.mp.dps = 50
-MU = mp.mpf("3.9860043550702266e14")  # m^3/s^2, BODY399_GM of gm_de440.tpc
+MU = mp.mpf("3.986004415e14")  # m^3/s^2, the GM of the Earth in TT, that of the library since 14.0.0 (BODY399_GM of gm_de440.tpc before)
 SECONDS_PER_DAY = mp.mpf(86400)
 
 

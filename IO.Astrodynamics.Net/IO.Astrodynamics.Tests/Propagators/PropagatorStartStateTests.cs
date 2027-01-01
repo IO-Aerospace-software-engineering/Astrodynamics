@@ -36,7 +36,7 @@ public class PropagatorStartStateTests
     {
         _output = output;
         TestKernels.EnsureSolarSystem();
-        _earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch);
+        _earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, gravitationalParameter: TestHelpers.EarthKernelGm);
     }
 
     public static TheoryData<string, bool> Starts => new()

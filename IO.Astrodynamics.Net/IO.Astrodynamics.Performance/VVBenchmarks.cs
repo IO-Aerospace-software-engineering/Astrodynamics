@@ -57,7 +57,7 @@ public class VVBenchmarks
     {
         SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
         _earthLeo = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, LeoEpoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
     }
 
     [IterationSetup]

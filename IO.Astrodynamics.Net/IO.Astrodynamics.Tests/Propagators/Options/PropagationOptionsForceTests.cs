@@ -219,7 +219,7 @@ public class PropagationOptionsForceTests
         // Arrange: the orbit on a model-less Earth, an Earth with a geopotential given as a third body
         var earth = CreateEarth();
         var twin = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, TimeSystem.Time.J2000Tdb,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
         var window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb + TimeSpan.FromHours(1));
 
         // Act

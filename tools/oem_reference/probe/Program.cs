@@ -47,7 +47,7 @@ return;
 // (e = 0.74). The plan has a burn between two states of the grid, a second one 130 s later and a third on a state of the grid.
 (Spacecraft, PropagationSolution) Propagate(string orbit, double days, bool covariance)
 {
-    var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start, new GeopotentialModelParameters(Path.Combine(kernels, "EGM2008_to70_TideFree"), 10));
+    var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start, GeopotentialModelParameters.Egm2008(10));
     var (a, e, i) = orbit switch { "LEO" => (6778e3, 0.001, 0.9), "GEO" => (42164e3, 0.001, 0.001), _ => (26600e3, 0.74, 1.1) };
     var initial = new KeplerianElements(a, e, i, 0.3, 4.7, 0.2, earth, start, Frame.ICRF).ToStateVector();
     if (covariance)

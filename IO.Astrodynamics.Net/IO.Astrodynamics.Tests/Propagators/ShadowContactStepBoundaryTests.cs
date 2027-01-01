@@ -47,7 +47,7 @@ public class ShadowContactStepBoundaryTests
     private static (Spacecraft Spacecraft, CelestialItem[] Bodies) NewLeo(int naifId)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+            GeopotentialModelParameters.Egm2008(10),
             new Nrlmsise00Model(SpaceWeather.Nominal));
         var moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Start);
         var orbit = new StateVector(new Vector3(6778137.0, 0.0, 0.0), new Vector3(0.0, 4751.0, 5993.0), earth, Start,
@@ -181,14 +181,16 @@ public class ShadowContactStepBoundaryTests
     }
 
     // Checks that no step holds a zero of the switching functions away from its ends, and counts the contacts at the
-    // ends of the steps: the switching functions whose sign differs between the two ends of a step (a step can end at
-    // two contacts, one at each end: in SSB mode since #904 the umbra exit and the penumbra exit bound one 8 s step)
+    // ends of the steps: the switching functions whose sign changes from the inside of a step to the inside of the next
+    // one. A cut that falls just short of its contact can leave it in a step of 1 to 2 ms, which has no inside to check:
+    // the count reads across it (before 14.0.0 it skipped the step and its contact, 52 of 120 initial steps at 1e-11)
     private static int CheckSteps(PropagationSolution solution, ForceBase srp, PropagationTimeArgument timeArgument)
     {
         int count = srp.SwitchingFunctionCount;
         var state = new StateVector(Vector3.Zero, Vector3.Zero, solution.Observer, Start, solution.Frame);
         var values = new double[count];
         int contactEnds = 0;
+        bool[] previous = null;
 
         bool[] Signs(PropagationSegment segment, AcceptedStep step, double t)
         {
@@ -213,9 +215,9 @@ public class ShadowContactStepBoundaryTests
                 foreach (double t in samples)
                     Assert.Equal(inner, Signs(segment, step, t));
 
-                var start = Signs(segment, step, t0);
-                var end = Signs(segment, step, t1);
-                contactEnds += start.Zip(end).Count(pair => pair.First != pair.Second);
+                if (previous != null)
+                    contactEnds += previous.Zip(inner).Count(pair => pair.First != pair.Second);
+                previous = inner;
             }
         }
 

@@ -46,7 +46,7 @@ public class PropagatorConstructionBenchmarks
     {
         SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
         _earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Epoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
         _orbit = new StateVector(
             new Vector3(5442162.5926801835, -4068949.8468206248, -13456.851447751518),
             new Vector3(2858.1975428173836, 3809.7859312745794, 6002.1266931226886),

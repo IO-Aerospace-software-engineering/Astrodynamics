@@ -242,10 +242,7 @@ public class PropagatorTests
         var utcEpoch = new Astrodynamics.TimeSystem.Time(2025, 8, 25, 11, 55, 44, TimeScale.UTC);
 
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, utcEpoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10)
-            {
-                CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
-            });
+            GeopotentialModelParameters.Egm2008(10));
 
         var orbit = new StateVector(
             new Vector3(5442162.5926801835, -4068949.8468206248, -13456.851447751518),
@@ -288,10 +285,7 @@ public class PropagatorTests
         var utcEpoch = new Astrodynamics.TimeSystem.Time(2026, 2, 9, 10, 22, 58, 958, TimeScale.UTC);
 
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, utcEpoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 70)
-            {
-                CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
-            });
+            GeopotentialModelParameters.Egm2008(70));
 
         var orbit = new StateVector(
             new Vector3(19283848.018390323, 37944390.563573960, -328553.51550521),
@@ -338,10 +332,7 @@ public class PropagatorTests
         var utcEpoch = new Astrodynamics.TimeSystem.Time(2025, 6, 1, 10, 30, 0, TimeScale.UTC);
 
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, utcEpoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10)
-            {
-                CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
-            });
+            GeopotentialModelParameters.Egm2008(10));
 
         var orbit = new StateVector(
             new Vector3(972.5206216644625, -260.5861151976055, 6999.012213235124) * 1000.0,

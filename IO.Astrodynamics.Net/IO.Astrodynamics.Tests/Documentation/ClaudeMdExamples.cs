@@ -266,7 +266,7 @@ namespace ClaudeMdSamples
             #region net:12
             // Create Earth with degree-10 geopotential
             var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
-                new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+                GeopotentialModelParameters.Egm2008(10));
 
             // A propagation takes the models of the orbit's centre, and a listed body of its id with other models throws
             // (#674): the orbit is built on this earth

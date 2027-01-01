@@ -288,7 +288,9 @@ public class AttitudeTimelineTests
             string letter = parts[0], integrator = parts[1], path = parts[2], frameName = parts[3];
             double output = double.Parse(parts[4], Invariant);
             bool moon = frameName == "Moon", ssb = frameName == "SSB";
-            var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S);
+            // The GM of the kernels, which makes r·v of the orbits of these runs exactly 0 at their start; in SSB mode the Earth is a third
+            // body, and keeps its own
+            var earth = ssb ? new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S) : new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
             var center = moon ? new CelestialBody(PlanetsAndMoons.Moon, Frame.ICRF, S) : earth;
             OrbitalParams orbitIcrf = moon ? MoonOrbit(center) : OrbitOf(letter, center);
             OrbitalParams orbit = orbitIcrf;

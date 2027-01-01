@@ -250,7 +250,7 @@ public class MonteCarloPropagatorTests
                 ThirdBodies =
                 [
                     new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, TimeSystem.Time.J2000Tdb,
-                        new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10)),
+                        GeopotentialModelParameters.Egm2008(10)),
                     Stars.SunBody,
                     PlanetsAndMoons.MoonBody
                 ]
@@ -319,7 +319,7 @@ public class MonteCarloPropagatorTests
     private static Spacecraft CreateTemplateSpacecraftWithGeopotential()
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, TimeSystem.Time.J2000Tdb,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
         double r0 = 6800000.0;
         double v0 = System.Math.Sqrt(earth.GM / r0);
 

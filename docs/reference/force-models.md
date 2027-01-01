@@ -140,37 +140,34 @@ term before, the outputs of a LEO day 5.3 µm from those of the former arithmeti
 of 6.8 mm).
 
 The coefficients of a model are normalized to its own GM and reference radius, which the coefficient file does not
-carry. The harmonics are evaluated with them, and the central term with the GM of the SPICE kernels:
+carry. The harmonics are evaluated with them, and the central term with the GM of the body:
 
 ```
-a = −GM_kernel r / r³ + ∇[(GM_model / r) Σ_(n≥2) (a_model / r)ⁿ Σ_m P̄_nm(sin φ) (C̄_nm cos mλ + S̄_nm sin mλ)]
+a = −GM_body r / r³ + ∇[(GM_model / r) Σ_(n≥2) (a_model / r)ⁿ Σ_m P̄_nm(sin φ) (C̄_nm cos mλ + S̄_nm sin mλ)]
 ```
 
-| Body | `GeopotentialModelParameters` | GM_model, a_model |
-|------|-------------------------------|-------------------|
-| Earth (NAIF 399) | `Egm2008(degree)`, `(path, degree)` or `(stream, degree)` | EGM2008: 3.986004415e14 m³/s², 6378136.3 m (Pavlis et al., 2012) |
-| Any other body | `(path, degree)` or `(stream, degree)` | the GM and the equatorial radius of its kernels |
-| Any body | `(path, degree, gravitationalParameter, referenceRadius)` or the same with a stream | the given ones |
+| Body | `GeopotentialModelParameters` | Axes | GM_model, a_model |
+|------|-------------------------------|------|-------------------|
+| The Earth | `Egm2008(degree)` | `earth.Frame` | 3.986004415e14 m³/s² (TT), 6378136.3 m (Pavlis et al., 2012) |
+| The body given | `(path, degree, body, frame, gravitationalParameter, referenceRadius)`, or the same with a stream | the frame given | the given ones |
 
-By default the central term keeps the GM of the kernels (DE440's for the Earth, 3.98600435507e14 m³/s²), the GM of
-every other point-mass computation of the library (`CelestialItem.GM`, the third bodies, the element conversions).
-That GM is TDB-compatible, while a propagation about the Earth counts TT seconds
-([#501](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/501),
-[Time & Windows](time-and-windows.md#the-time-argument-of-a-propagation)): the default pairs a TDB-compatible GM with the
-TT time argument, 1.5e-8 from the TT-compatible value (the compatibility of a GM is that of the time scale it is used
-with: IERS Conventions (2010), G. Petit and B. Luzum (eds.), IERS Technical Note 36, chapter 10 and Table 1.1; confirmed by S. Guillet, 2026-10-29). The TT-compatible value is the GM of
-EGM2008, which GMAT applies from the header of a `.cof`: `GeopotentialCentralTerm.ModelGravitationalParameter` below. Scaled to TDB-compatible units
-it is within 2.3e-10 of DE440's (Klioner et al., 2010). The GMs and the DE440 positions of the third bodies are not
-scaled either, as GMAT and the suite do not scale them: 1.48e-8 of the third-body acceleration, about 1e-14 m/s² in LEO
-for the Moon's tidal term (computed). Before 10.2.0-preview-1 the harmonics took the GM and the equatorial radius of
-the kernels (6378136.6 m), 7.9e-8 of the harmonics away from EGM2008
-([#410](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/410)).
+A body has one GM, `CelestialItem.GM`: that of its orbits, of their maneuvers and of the central term. For the Earth it is
+3.986004415e14 m³/s², the value of a geocentric orbit counted in TT seconds and that of EGM2008, so the whole field takes
+the constants of the model, as GMAT applies them from the header of a `.cof`
+([the GM of a body](celestial-bodies.md#the-gm-of-a-body)). A model whose GM is not that of its body keeps its own in its
+harmonics, which are normalized to it. The GMs and the DE440 positions of the third bodies are TDB values that are not
+scaled, as GMAT and the suite do not scale them: 1.48e-8 of the third-body acceleration, about 1e-14 m/s² in LEO for the
+Moon's tidal term (computed). Before 14.0.0 the central term took the GM of the kernels, a TDB value, with TT seconds
+unless the option `GeopotentialCentralTerm` was set, about 20 m a day off in LEO ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)); before
+10.2.0-preview-1 the harmonics took the GM and the equatorial radius of the kernels (6378136.6 m), 7.9e-8 of the
+harmonics away from EGM2008 ([#410](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/410)).
 
 ```csharp
-// Inputs: epoch (Time)
-// A model other than EGM2008, in the same file format, with its own constants
-var mars = new CelestialBody(PlanetsAndMoons.Mars, Frame.ICRF, epoch,
-    new GeopotentialModelParameters("mars_model", 20, 4.282837362069909e13, 3396000.0));
+// Inputs: modelPath (string), the coefficients of LP165P, in the format of those of EGM2008
+// A gravity model of the Moon: its body, the axes it was determined in, its GM and its radius, as its publication gives them
+var moon = new CelestialBody(PlanetsAndMoons.Moon,
+    new GeopotentialModelParameters(modelPath, 20, PlanetsAndMoons.Moon, new Frame("MOON_PA"),
+        new GravitationalParameter(4.902801056e12, TimeScale.TDB), referenceRadius: 1738000.0));
 ```
 
 | Degree | Use Case |
@@ -183,14 +180,31 @@ var mars = new CelestialBody(PlanetsAndMoons.Mars, Frame.ICRF, epoch,
 #### Geopotential model parameters
 
 `GeopotentialModelParameters` is a value (R06 of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668),
-lot L4, 11.0.0): a sealed record of its source, an `int` degree (`GeopotentialDegree`, 0 or more), its constants and
-`CentralTerm`, equal to another of the same source (the full path of a model file, EGM2008 embedded, or streams of the
-same bytes), degree, constants and central term. `GeopotentialModelParameters.Egm2008(degree)` is EGM2008, tide free,
+lot L4, 11.0.0): a sealed record of its source, an `int` degree (`GeopotentialDegree`, 0 or more), its body
+(`BodyNaifId`), its axes (`Frame`) and its constants (`GravitationalParameter`, with its time scale, and `ReferenceRadius`),
+equal to another of the same source (the full path of a model file, EGM2008 embedded, or streams of the
+same bytes) and the same values. `GeopotentialModelParameters.Egm2008(degree)` is EGM2008, tide free,
 embedded in the library to degree 70 (`Egm2008MaximumDegree`): the coefficients of `EGM2008_to70_TideFree`, the file of
 the tests, byte for byte, so its field is that file's at every degree (`GeopotentialOptionsTests`, degrees 2, 10 and 70,
 bit for bit), with no file to ship. A stream is read when the parameters are built and left open; a path is checked
 then (`FileNotFoundException`) and read at the first body or propagation. Before 11.0.0 the parameters were a class
 compared by reference, holding the `StreamReader` of their file (`GeopotentialModelPath`), with a `ushort` degree.
+
+A coefficient file says neither which body it describes, nor the axes, the GM and the radius of its coefficients, so a
+model from a file is given the four (14.0.0, [#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)):
+
+- **The body.** A model on another body than its own throws `ArgumentException`, in the constructor of the body, on
+  `PropagationOptions.Geopotential` and in a Monte Carlo configuration. Before 14.0.0 EGM2008 was accepted on Mars.
+- **The axes.** The field is computed in the axes the coefficients were determined in, whatever frame the kernels
+  attach to the body. They matter for the Moon: LP165P is given in the principal axes, `MOON_PA`, while `moon.Frame` is `IAU_MOON`
+  or `MOON_ME` according to the kernels loaded, 0.03° away. With LP165P 20×20 and a lunar orbit at 100 km and 30°, `MOON_ME`
+  in place of `MOON_PA` is 49 m off after a day and 238 m after seven. Axes that no loaded kernel defines are refused when the
+  propagation is built, before it changes anything. The maps and the sites of the Moon keep `moon.Frame`: load the kernel that
+  associates `MOON_ME` with it for cartographic coordinates.
+- **The GM**, with its time scale, converted to that of the motion about the body, and **the reference radius**.
+
+EGM2008 needs none of them: it is the Earth's, and its axes are `earth.Frame`, the ITRS once the application has set its
+[Earth orientation parameters](frames.md#the-body-fixed-frame-of-the-earth).
 
 A propagation takes the geopotential of its central body, or `PropagationOptions.Geopotential` as a fallback for a body
 without one, an equal model, or one of the same coefficients from another source, accepted, another throwing
@@ -203,45 +217,6 @@ coefficients the model reads once, so propagations sharing a body never share a 
     the body's model (11.0.0, R06 of #668), so one `CelestialBody` with a geopotential may serve any number of
     propagations, on any thread. The field has no public constructor since 11.0.0: it is built from
     `GeopotentialModelParameters` by a body or a propagation.
-
-#### The central term with the GM of the model
-
-`GeopotentialModelParameters.CentralTerm` chooses the GM of the central term (`GeopotentialCentralTerm`):
-
-| `CentralTerm` | Field |
-|---------------|-------|
-| `BodyGravitationalParameter` (the default) | `a = −GM_kernel r / r³ + ∇[(GM_model / r) Σ …]`, above |
-| `ModelGravitationalParameter` | `a = −GM_model r / r³ + ∇[(GM_model / r) Σ …]`: the whole field takes the constants of the model |
-
-The second is GMAT's convention: GMAT applies the GM of the header of a `.cof` file to the central term and to the
-harmonics. It is an opt-in (decided by S. Guillet, 2026-10-27), for comparisons with a tool or a reference that applies
-the model's GM to the whole field, such as the propagators 001 to 003 of the conformance suite, whose goldens are
-regenerated with GMAT and EGM2008 (decision 17 of
-[#457](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/457)). The acceleration and its
-partials (the state transition matrix and the covariance) take the same GM, and a field of degree 0 is the point mass
-of the model's GM, computed in the frame of the state without the body's orientation, so that it holds beyond the
-coverage of the body's orientation data (lot 4 of #457). The option changes the field only: `CelestialItem.GM`, the third-body perturbations, the
-conversions of orbital parameters (a Keplerian orbit given to the propagation) and the two-body orbits of the library
-keep the GM of the kernels. For a body whose harmonics take the kernel GM (any body
-other than the Earth without constants of the model), both choices give the same field, bit for bit.
-
-```csharp
-// Inputs: epoch (Time)
-// EGM2008 with its own GM in the central term too, as GMAT evaluates EGM2008 from a .cof header
-var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
-    new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10)
-    {
-        CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
-    });
-```
-
-For the Earth with EGM2008, the TT-compatible 3.986004415e14 m³/s² moves the whole acceleration by 1.5e-8 of itself:
-about 20 m a day in LEO and 8 m a day in GEO, 15.5 m, 6.9 m and 18.4 m on the propagators 001 to 003 of the conformance
-suite. With the option, the library reproduces GMAT R2026a's runs of those cases (EGM2008 from a `.cof` with the
-model's GM, over the TT seconds of the day) to 1.9 cm, 0.83 cm and 1.1 cm by RK7(8) at 1e-11, and 002 to 39.7 cm by
-Velocity-Verlet at 1 s (`GmatConformancePropagatorTests`, Linux, Windows and macOS arm64, 2026-11-01); the rest is the orientation of the Earth
-and the GMs of the third bodies in the two tools. Before the TT time argument of #501 it was 8.8 cm, 6.0 cm, 15.6 cm
-and 33.7 cm (2026-10-27): the change of TDB − TT over the day, |v|·δ, was most of the RK7(8) residual.
 
 ## Radiation From The Central Body
 
@@ -326,7 +301,7 @@ the place of the check in [Propagators](propagators.md)). A spacecraft of mass 0
 
 ```csharp
 var earth = new CelestialBody(PlanetsAndMoons.Earth,
-    new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+    GeopotentialModelParameters.Egm2008(10),
     albedo: 0.306, thermalEffectiveTemperature: 254.0, thermalEmissivity: 0.95);
 ```
 

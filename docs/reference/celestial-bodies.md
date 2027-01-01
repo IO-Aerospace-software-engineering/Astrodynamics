@@ -10,12 +10,13 @@
 |----------|-------------|
 | `NaifId` | NAIF ID code |
 | `Name` | Body name |
-| `GM` | Gravitational parameter (m³/s²) |
+| `GM` | Gravitational parameter (m³/s²), in the seconds of `ReferenceSystem.TimeScale`; see [The GM of a body](#the-gm-of-a-body) |
+| `ReferenceSystem` | The system of the motion about the body: its inertial axes, its time scale and its gravitational parameter (14.0.0); see [The reference system](#the-reference-system-of-a-body) |
 | `Mass` | Mass (kg) |
 | `EquatorialRadius` | Equatorial radius (m) |
 | `PolarRadius` | Polar radius (m) |
 | `Flattening` | Flattening coefficient |
-| `Frame` | Body-fixed reference frame |
+| `Frame` | The frame attached to the body, which turns with it; the inertial one is `ReferenceSystem.InertialFrame` |
 | `J2` | Second zonal harmonic (oblateness) |
 | `J3` | Third zonal harmonic |
 | `J4` | Fourth zonal harmonic |
@@ -32,9 +33,8 @@
 |-------------|-------------|
 | `CelestialBody(NaifObject naifObject)` | Create from NAIF object |
 | `CelestialBody(NaifObject, Frame, Time, GeopotentialModelParameters)` | Create with geopotential |
-| `GeopotentialModelParameters.Egm2008(degree)`, `GeopotentialModelParameters(path, degree)` / `(path, degree, gravitationalParameter, referenceRadius)`, and the same with a `Stream` instead of the path | The geopotential of a body: its harmonics with the constants of EGM2008 for the Earth, of the kernels for another body, or the given ones; see [Force Models](force-models.md#geopotential-model-parameters). A value (11.0.0, R06 of #668): equal to another of the same source, `int` degree, constants and central term; `Egm2008` embedded in the library to degree 70. One instance builds any number of bodies and propagations, on any thread: the coefficients are read once and shared, each body and each propagation with its own field (#674) |
-| `GeopotentialModelParameters.CentralTerm` (`init`) | The GM of the central term: the body's (`GeopotentialCentralTerm.BodyGravitationalParameter`, the default) or the model's (`ModelGravitationalParameter`, as GMAT applies a `.cof` header); see [Force Models](force-models.md#the-central-term-with-the-gm-of-the-model) |
-| `CelestialBody(NaifObject, geopotentialModelParameters = null, atmosphericModel = null, albedo = 0, thermalEffectiveTemperature = 0, thermalEmissivity = 0)` | Create with a geopotential, an atmosphere and radiation properties (named arguments for the last three, e.g. `albedo: 0.3`) |
+| `GeopotentialModelParameters.Egm2008(degree)`, `GeopotentialModelParameters(path, degree, body, frame, gravitationalParameter, referenceRadius)`, and the same with a `Stream` instead of the path | The gravity model of one body: EGM2008 for the Earth, embedded in the library to degree 70, or a model file with its body, its axes and its constants (14.0.0); refused on another body; see [Force Models](force-models.md#geopotential-model-parameters). A value, which builds any number of bodies and propagations, on any thread (#674) |
+| `CelestialBody(NaifObject, geopotentialModelParameters = null, atmosphericModel = null, albedo = 0, thermalEffectiveTemperature = 0, thermalEmissivity = 0, gravitationalParameter = null)` | Create with a geopotential, an atmosphere, radiation properties and a gravitational parameter of your own (named arguments, e.g. `albedo: 0.3`); without one, the one of its system; see [The GM of a body](#the-gm-of-a-body) |
 
 A body built from its identifier (`new CelestialBody(id)`, `CelestialItem.Create(id)`) reads its constants from the
 loaded kernels through the data provider (`SpiceApi.GetCelestialBodyInfo` for the default `SpiceDataProvider`):
@@ -124,6 +124,68 @@ var earth = PlanetsAndMoons.EarthBody;
 var moon = new CelestialBody(PlanetsAndMoons.Moon);
 var state = moon.GetEphemeris(epoch, earth, Frame.ICRF, Aberration.None);
 ```
+
+### The reference system of a body
+
+Axes, a time scale and a gravitational parameter go together: a motion counted in the seconds of one scale with the GM of
+another drifts by about 20 m a day in low Earth orbit, with no error. So a body holds the three in one object,
+`CelestialBody.ReferenceSystem` (14.0.0, [#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)), which the library builds and uses everywhere; it is read,
+never chosen.
+
+| `ReferenceSystem` | About the Earth | About any other body |
+|-------------------|-----------------|----------------------|
+| `Center` | the Earth | the body |
+| `InertialFrame` | the axes of the ICRF | the axes of the ICRF |
+| `InertialFrameName` | `GCRF` | `ICRF` |
+| `TimeScale` | TT | TDB |
+| `GravitationalParameter` | its GM | its GM |
+
+These are the geocentric system and that of the planetary ephemerides of the IERS Conventions (2010), IERS Technical
+Note 36, chapter 10. `ReferenceSystem.InertialFrame` does not turn; the frame attached to the body, which turns with it, is
+`CelestialBody.Frame`.
+
+A `GravitationalParameter` is a number with the scale of its seconds, TT or TDB, and `In(scale)` gives the same attraction in
+the other one: `GM_TT = GM_TDB (1 − L_G) / (1 − L_B)`, with the defining constants L_G = 6.969290134e-10 and
+L_B = 1.550519768e-8 (same reference, table 1.1). The GM of DE440 (TDB), 3.986004355070e14 m³/s², is 3.986004414e14 in TT,
+within 2.3e-10 of that of EGM2008. Another scale, or a value not finite and above 0, throws `ArgumentOutOfRangeException`.
+
+#### The GM of a body
+
+A body has one GM, which the library chooses by its system; there is nothing to set (14.0.0, [#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)):
+
+| Body | `CelestialItem.GM` | Its attraction on an orbit about another body |
+|------|--------------------|-----------------------------------------------|
+| The Earth | 3.986004415e14 m³/s², the TT value of a geocentric orbit (IERS Technical Note 36, table 1.1), EGM2008's and GMAT's | the GM of the kernels, the TDB value of the planetary ephemerides |
+| Any other body | the GM of the kernels, a TDB value | the same |
+| A body given a GM | the GM given, in the seconds of its system | the GM given, in TDB |
+
+`CelestialItem.GM` is in the orbits about the body, their elements and their maneuvers, the central term of its gravity field
+and the reference orbit of a Lambert problem. `SpiceApi.GetCelestialBodyInfo` keeps giving what the kernels hold, and so a
+body built from the record of a `MemoryDataProvider` keeps the GM of that record.
+
+A GM of your own is given to the constructor with its scale, and the body converts it:
+
+```csharp
+// The Earth of a run to compare with a tool that takes the GM of DE440 for a geocentric orbit
+double kernelGm = SpiceApi.Instance.GetCelestialBodyInfo(PlanetsAndMoons.Earth.NaifId).GM;
+var earth = new CelestialBody(PlanetsAndMoons.Earth,
+    gravitationalParameter: new GravitationalParameter(kernelGm, TimeScale.TT));
+
+Console.WriteLine(PlanetsAndMoons.EarthBody.ReferenceSystem.TimeScale);              // TT
+Console.WriteLine(PlanetsAndMoons.EarthBody.ReferenceSystem.InertialFrameName);      // GCRF
+Console.WriteLine(PlanetsAndMoons.EarthBody.ReferenceSystem.GravitationalParameter); // 398600441500000 m³/s² (TT)
+Console.WriteLine(earth.ReferenceSystem.GravitationalParameter);                     // 398600435507022.6 m³/s² (TT)
+```
+
+Before 14.0.0 the Earth took the GM of the kernels, a TDB value, with TT seconds: 1.5e-8 too small, a drift along the orbit
+of about 20 m a day in LEO, 10 m for GPS and 8 m in GEO. The position and the velocity of a state given do not change; its
+semi-major axis does, by 0.1 m in LEO and 0.6 m in GEO. Against the measured orbit of Sentinel-1, a run with the solid tides and
+relativity, which the library does not model, has no drift left with the TT value and 19 m a day with that of the kernels
+([Validation](../guides/validation.md#the-gm-of-the-earth-on-the-measured-orbit)).
+
+Two bodies of one identifier and of different GMs are two models. An orbit about one is refused where the other is the
+centre: the target orbit of a [maneuver](impulse-maneuvers.md), the two states of a [Lambert problem](lambert.md), the
+listed bodies of a propagation ([#674](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/674)).
 
 ### Atmospheric Context
 

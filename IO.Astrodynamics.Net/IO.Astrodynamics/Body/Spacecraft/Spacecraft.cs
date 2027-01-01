@@ -1239,7 +1239,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
                 }
 
                 if (InitialOrbitalParameters != null &&
-                    PropagatorBase.TargetOrbitFrameError(this, plan, PropagatorBase.PropagationFrame(InitialOrbitalParameters)) is { } frameError)
+                    PropagatorBase.TargetOrbitError(this, plan, PropagatorBase.PropagationFrame(InitialOrbitalParameters)) is { } frameError)
                 {
                     throw new ArgumentException(frameError, nameof(maneuvers));
                 }

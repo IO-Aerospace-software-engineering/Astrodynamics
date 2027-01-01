@@ -188,7 +188,7 @@ without the geopotential fails every task with `ArgumentException` (#674).
 // Inputs: taskCount (int), orbit (StateVector), window (Window)
 // One Earth with geopotential, shared by every task
 var earth = new CelestialBody(PlanetsAndMoons.Earth,
-    new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+    GeopotentialModelParameters.Egm2008(10));
 var options = new PropagationOptions
 {
     Integrator = new RK78IntegratorOptions

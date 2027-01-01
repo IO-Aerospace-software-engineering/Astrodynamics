@@ -53,7 +53,8 @@ public class LambertCaseSolver : ICategorySolver
         };
 
         var departure = EpochParser.Parse(inputs.DepartureEpoch);
-        var center = new CelestialBody(BodyResolver.ResolveNaif(inputs.CentralBody), Frame.ICRF, departure);
+        var body = BodyResolver.ResolveNaif(inputs.CentralBody);
+        var center = new CelestialBody(body, Frame.ICRF, departure, gravitationalParameter: BodyResolver.KernelGm(body));
         var r1 = Metres(inputs.R1Km);
         var initial = new StateVector(r1, Vector3.Zero, center, departure, Frame.ICRF);
         var target = new StateVector(Metres(inputs.R2Km), Vector3.Zero, center, departure.ToTT().AddSeconds(inputs.TimeOfFlightS), Frame.ICRF);

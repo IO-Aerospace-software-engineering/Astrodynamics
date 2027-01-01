@@ -61,7 +61,7 @@ loaded. Before 11.0.0 a TLE built before the kernels kept a GM of 0 for its life
 | `Line1`, `Line2` | The two lines as given |
 | `Epoch` | Epoch of elements |
 | `ElementsType` | Always `Mean` |
-| `MeanSemiMajorAxis` | Mean semi-major axis (m), ∛(GM/n²) with the kernel GM of the Earth, read at the first use |
+| `MeanSemiMajorAxis` | Mean semi-major axis (m), ∛(GM/n²) with [the GM of the Earth](celestial-bodies.md#the-gm-of-a-body), read at the first use |
 | `MeanMeanMotion` | Mean motion n of line 2 (rad/s): the field (rev/day) × 2π / 86400, read without kernels (decision 111 of #668) |
 | `MeanEccentricity` | Mean eccentricity |
 | `MeanInclination` | Mean inclination (rad) |
@@ -228,7 +228,7 @@ rotated once to ICRF, on the Earth of the TLE; the propagation runs in ICRF and 
 ([Propagation Frame](propagators.md#propagation-frame)). The TLE is not SGP4 then: the central body is the Earth of
 the TLE, a point mass without an atmospheric model, whose drag, when asked, is NRLMSISE-00 at nominal space weather, as
 for any Earth without one (#674), and B* is not used. For the ISS (`21020.53488036`), RK7(8) at 1e-9, the
-propagation is 53.663 km, 275.692 km and 1118.386 km from SGP4 after 1 h, 6 h and 24 h. An Earth with a geopotential or
+propagation is 53.662 km, 275.687 km and 1118.368 km from SGP4 after 1 h, 6 h and 24 h. An Earth with a geopotential or
 an atmosphere in the bodies does not replace it: bodies of one NAIF identifier must have the same models, so the
 propagation throws `ArgumentException` naming them (#674; before, such an Earth was ignored for gravity and its
 atmosphere used for drag). For a geopotential and an atmosphere of your choice, give the spacecraft a TEME state on an
@@ -238,7 +238,7 @@ Earth that carries them:
 // Inputs: window (Window), tle (Tle)
 var start = window.StartDate.ToTdb();
 var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start,
-    new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10), new Nrlmsise00Model(SpaceWeather.Nominal));
+    GeopotentialModelParameters.Egm2008(10), new Nrlmsise00Model(SpaceWeather.Nominal));
 var sgp4 = tle.ToStateVector(start);
 var spacecraft = new Spacecraft(-1001, "ISS", 420000.0, new StateVector(sgp4.Position, sgp4.Velocity, earth, start, Frame.TEME), 450000.0,
     new Clock("iss", 65536), 1600.0, 2.2);
@@ -263,7 +263,7 @@ spacecraft.Propagate(window, PropagationOptions.Default with
 });
 ```
 
-With EGM2008 at degree 10 and no drag, the same ISS is 0.555 km, 0.788 km and 7.217 km from SGP4 after 1 h, 6 h and
+With EGM2008 at degree 10 and no drag, the same ISS is 0.555 km, 0.783 km and 7.197 km from SGP4 after 1 h, 6 h and
 24 h. The command `astro propagate --from tle` does so, on the Earth of the CLI (EGM2008 at the degree of `--degree`, 10
 by default, with `--drag` NRLMSISE-00 at nominal space weather, or the U.S. Standard Atmosphere 1976 with
 `--atmosphere standard`); a TLE carries its centre, the Earth, its epoch and its frame ([command-line tool](cli.md)).

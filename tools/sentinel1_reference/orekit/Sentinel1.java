@@ -4,6 +4,7 @@
 //
 // Reads <dir>/measured and <dir>/bodies, which the probe writes, and writes <dir>/errors/<week>_<case>.txt: "orekit", the same forces, "tides", with
 // the solid Earth tides, and "orekit48", with the space weather known two days after the start, then the rule of the library's table ("table48").
+// "tides-rel" adds the relativity to the tides; a case that ends with "-kernel" takes the GM of the Earth that the library had before 14.0.0.
 
 import java.io.File;
 import java.io.PrintWriter;
@@ -28,6 +29,7 @@ import org.orekit.forces.drag.DragForce;
 import org.orekit.forces.drag.IsotropicDrag;
 import org.orekit.forces.gravity.HolmesFeatherstoneAttractionModel;
 import org.orekit.forces.gravity.NewtonianAttraction;
+import org.orekit.forces.gravity.Relativity;
 import org.orekit.forces.gravity.SolidTides;
 import org.orekit.forces.gravity.ThirdBodyAttraction;
 import org.orekit.forces.gravity.potential.EGMFormatReader;
@@ -58,7 +60,8 @@ public class Sentinel1 {
     static final double AREA = 6.2;
     static final double CD = 2.2;
     static final double CR = 1.3;
-    static final double EARTH_GM = 398600.435507e9; // gm_de440.tpc, as the library
+    static final double EARTH_GM = 3.986004415e14; // TT, of a geocentric orbit, as the library since 14.0.0
+    static final double KERNEL_GM = 398600.435507e9; // TDB, gm_de440.tpc, as the library before
     static final double SUN_LUMINOSITY = 3.828e26;  // W, as the library
 
     static TimeScale utc;
@@ -95,13 +98,14 @@ public class Sentinel1 {
             var sun = new Table(root.resolve("bodies").resolve(name + "_sun.txt"));
             var moon = new Table(root.resolve("bodies").resolve(name + "_moon.txt"));
             for (var chosen : cases) {
+                double gm = chosen.endsWith("-kernel") ? KERNEL_GM : EARTH_GM;
                 var first = measured.get(0).split(" ");
                 var start = new AbsoluteDate(first[0], utc);
                 var tolerances = new double[] {1e-4, 1e-4, 1e-4, 1e-7, 1e-7, 1e-7, 1e-3};
                 var propagator = new NumericalPropagator(new DormandPrince853Integrator(1e-3, 600, tolerances, new double[7]));
                 propagator.setOrbitType(OrbitType.CARTESIAN);
-                propagator.setInitialState(new SpacecraftState(new CartesianOrbit(state(first), gcrf, start, EARTH_GM), MASS));
-                propagator.addForceModel(new NewtonianAttraction(EARTH_GM));
+                propagator.setInitialState(new SpacecraftState(new CartesianOrbit(state(first), gcrf, start, gm), MASS));
+                propagator.addForceModel(new NewtonianAttraction(gm));
                 propagator.addForceModel(new HolmesFeatherstoneAttractionModel(itrf, gravity));
                 propagator.addForceModel(new ThirdBodyAttraction(sun, "sun", sun.getGM()));
                 propagator.addForceModel(new ThirdBodyAttraction(moon, "moon", moon.getGM()));
@@ -110,9 +114,12 @@ public class Sentinel1 {
                 propagator.addForceModel(new DragForce(density, new IsotropicDrag(AREA, CD)));
                 propagator.addForceModel(new SolarRadiationPressure(1.0, SUN_LUMINOSITY / (4 * Math.PI * 299792458.0), sun, earth,
                     new IsotropicRadiationSingleCoefficient(AREA, CR)));
-                if (chosen.equals("tides")) {
+                if (chosen.startsWith("tides")) {
                     propagator.addForceModel(new SolidTides(itrf, gravity.getAe(), gravity.getMu(), gravity.getTideSystem(),
                         IERSConventions.IERS_2010, ut1, sun, moon));
+                }
+                if (chosen.contains("rel")) {
+                    propagator.addForceModel(new Relativity(gm));
                 }
 
                 try (var out = new PrintWriter(root.resolve("errors").resolve(name + "_" + chosen + ".txt").toFile())) {

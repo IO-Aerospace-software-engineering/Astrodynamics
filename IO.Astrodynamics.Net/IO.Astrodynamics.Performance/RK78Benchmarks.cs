@@ -98,10 +98,10 @@ public class RK78Benchmarks
         SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
 
         _earthLeo = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, LeoEpoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
 
         _earthSso = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, SsoEpoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
 
         var geoTle = new Tle("INTELSAT 901",
             "1 26824U 01024A   26040.43262683 -.00000207  00000-0  00000+0 0  9994",
@@ -109,14 +109,14 @@ public class RK78Benchmarks
         _geoTleEpoch = geoTle.Epoch;
 
         _earthGeo = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, _geoTleEpoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
 
         _earthLeoAtm = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, LeoEpoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+            GeopotentialModelParameters.Egm2008(10),
             new EarthStandardAtmosphere());
 
         _earthLeoNrlmsise = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, LeoEpoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+            GeopotentialModelParameters.Egm2008(10),
             new Nrlmsise00Model(SpaceWeather.Nominal));
     }
 

@@ -73,7 +73,7 @@ internal sealed class DominantBody
         {
             var third = _bodies[j];
             var rho = position - third.EphemerisCache.GetPosition(third.PerturbingBody.NaifId, Aberration.None, epoch);
-            double acceleration = third.PerturbingBody.GM / rho.Dot(rho);
+            double acceleration = third.PerturbingBody.EphemerisGM / rho.Dot(rho);
             if (acceleration > best)
             {
                 best = acceleration;

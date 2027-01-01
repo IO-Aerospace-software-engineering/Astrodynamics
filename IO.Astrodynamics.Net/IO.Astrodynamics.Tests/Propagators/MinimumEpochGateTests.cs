@@ -546,7 +546,7 @@ public class MinimumEpochGateTests
             var parts = key.Split('|');
             string integrator = parts[1], path = parts[2], frameName = parts[3];
             var @case = Cases(parts[0]);
-            var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S);
+            var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
             var center = @case.Moon ? new CelestialBody(PlanetsAndMoons.Moon, Frame.ICRF, S) : earth;
             var orbitIcrf = @case.Orbit(center);
             OrbitalParams orbit = orbitIcrf;
@@ -664,7 +664,7 @@ public class MinimumEpochGateTests
     {
         var group = name[..name.IndexOf('/')];
         var item = name[(name.IndexOf('/') + 1)..];
-        var earthTemplate = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S);
+        var earthTemplate = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
         double T = Period(earthTemplate, Orbit(earthTemplate, System.Math.PI));
         double T2 = T / 2.0;
 

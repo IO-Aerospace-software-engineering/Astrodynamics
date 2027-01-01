@@ -33,7 +33,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         // perigee in TT seconds (#501, #508), and the maneuver of the given target radius on a spacecraft that carries it
         private static (StateVector state, CombinedManeuver maneuver) AtApogee(double targetRadius, bool equalToApogee = false)
         {
-            var orbitalParams = new KeplerianElements(24420999.959422689, 0.726546824, 28.5 * Astrodynamics.Constants.Deg2Rad, 0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000,
+            var orbitalParams = new KeplerianElements(24420999.959422689, 0.726546824, 28.5 * Astrodynamics.Constants.Deg2Rad, 0.0, 0.0, 0.0, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var spc = new Spacecraft(-666, "GenericSpacecraft", 1000.0, orbitalParams, 10000.0, new Clock("GenericClk", 65536));
             spc.AddFuelTank(new FuelTank("ft", 9000.0, 9000.0, "ftA", "123456"));
@@ -46,7 +46,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                 spc.Engines.First(),
                 new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB),
                 TimeSpan.Zero,
-                TestHelpers.EarthAtJ2000);
+                TestHelpers.EarthWithKernelGm);
             return (state, maneuver);
         }
 
@@ -100,7 +100,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             FuelTank fuelTank10 = new FuelTank("My fuel tank10", 4000.0, 3000.0, "ft2021", "sn0");
             Engine eng = new Engine("My engine", 350.0, 50.0, fuelTank10, "model 1", "sn1");
 
-            CombinedManeuver maneuver = new CombinedManeuver(151000000.0, 1.0, eng, new TimeSystem.Time(new DateTime(2021, 01, 01),TimeScale.TDB), TimeSpan.FromDays(1.0), TestHelpers.EarthAtJ2000);
+            CombinedManeuver maneuver = new CombinedManeuver(151000000.0, 1.0, eng, new TimeSystem.Time(new DateTime(2021, 01, 01),TimeScale.TDB), TimeSpan.FromDays(1.0), TestHelpers.EarthWithKernelGm);
 
             Assert.NotNull(maneuver.Engine);
             Assert.Equal(TimeSpan.FromDays(1.0), maneuver.HoldDuration);
@@ -119,7 +119,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             // AOP = 0: apogee is at true anomaly 180°, ascending node at true anomaly 0° → they are
             // anti-parallel, so |dot| of normalized vectors ≈ 1.0 → passes
             var alignedOrbit = new KeplerianElements(11480000.0, 0.5, 28.5 * Astrodynamics.Constants.Deg2Rad,
-                0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+                0.0, 0.0, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
 
             // The inclination plays no part in the preconditions: 0.5 rad (10.0 rad before lot L5b, outside [0, π], which the
             // constructor refuses since decision 68 of #668)
@@ -129,20 +129,20 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                     new FuelTank("ft", 1000, 1000, "ftA", "123456"), "engmk1", "12345"),
                 new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB),
                 TimeSpan.Zero,
-                TestHelpers.EarthAtJ2000);
+                TestHelpers.EarthWithKernelGm);
 
             Assert.True(maneuver.CheckPreconditions(alignedOrbit.ToStateVector()));
 
             // AOP = 90°: apogee is 90° away from ascending node → dot product ≈ 0 → fails
             var perpendicularOrbit = new KeplerianElements(11480000.0, 0.5, 28.5 * Astrodynamics.Constants.Deg2Rad,
-                0.0, Astrodynamics.Constants.PI * 0.5, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+                0.0, Astrodynamics.Constants.PI * 0.5, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
 
             Assert.False(maneuver.CheckPreconditions(perpendicularOrbit.ToStateVector()));
 
             // AOP = 45°: apogee is 45° from ascending node → |dot| ≈ cos(45°) ≈ 0.707 → fails (< 0.9)
             var intermediateOrbit = new KeplerianElements(11480000.0, 0.5, 28.5 * Astrodynamics.Constants.Deg2Rad,
-                0.0, Astrodynamics.Constants.PI * 0.25, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+                0.0, Astrodynamics.Constants.PI * 0.25, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
 
             Assert.False(maneuver.CheckPreconditions(intermediateOrbit.ToStateVector()));
@@ -151,13 +151,13 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void TryExecuteIncreasePerigee()
         {
-            var orbitalParams = new KeplerianElements(24420999.959422689, 0.726546824, 28.5 * Astrodynamics.Constants.Deg2Rad, 0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000,
+            var orbitalParams = new KeplerianElements(24420999.959422689, 0.726546824, 28.5 * Astrodynamics.Constants.Deg2Rad, 0.0, 0.0, 0.0, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var spc = new Spacecraft(-666, "GenericSpacecraft", 1000.0, orbitalParams, 10000.0, new Clock("GenericClk", 65536));
             spc.AddFuelTank(new FuelTank("ft", 9000.0, 9000.0, "ftA", "123456"));
             spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
 
-            var maneuver = new CombinedManeuver(42164000.0, 0.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthAtJ2000);
+            var maneuver = new CombinedManeuver(42164000.0, 0.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthWithKernelGm);
 
             // The apogee, half a period after the perigee in TT seconds, the time of a two-body motion about the Earth
             // (#501, #508); Epoch + Period() * 0.5 adds TDB seconds, n·δ off the apogee
@@ -182,13 +182,13 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void TryExecuteDecreasePerigee()
         {
-            var orbitalParams = new KeplerianElements(24420999.959422689, 0.726546824, 28.5 * Astrodynamics.Constants.Deg2Rad, 0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000,
+            var orbitalParams = new KeplerianElements(24420999.959422689, 0.726546824, 28.5 * Astrodynamics.Constants.Deg2Rad, 0.0, 0.0, 0.0, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var spc = new Spacecraft(-666, "GenericSpacecraft", 1000.0, orbitalParams, 10000.0, new Clock("GenericClk", 65536));
             spc.AddFuelTank(new FuelTank("ft", 9000.0, 9000.0, "ftA", "123456"));
             spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
 
-            var maneuver = new CombinedManeuver(6600000.0, 0.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthAtJ2000);
+            var maneuver = new CombinedManeuver(6600000.0, 0.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthWithKernelGm);
 
             // The apogee, half a period after the perigee in TT seconds, the time of a two-body motion about the Earth
             // (#501, #508); Epoch + Period() * 0.5 adds TDB seconds, n·δ off the apogee

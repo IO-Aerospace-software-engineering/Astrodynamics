@@ -28,7 +28,9 @@ public class GravitationalField
     /// Whether <paramref name="other"/> gives the same acceleration for the same body: two point masses, or the same
     /// instance; a field derived by a user is equal to itself only (#674).
     /// </summary>
-    internal virtual bool HasSameModel(GravitationalField other)
+    /// <param name="other">The other field.</param>
+    /// <param name="body">The body of the two fields, whose frame a model without one takes; null when it is not known.</param>
+    internal virtual bool HasSameModel(GravitationalField other, CelestialItem body = null)
     {
         return ReferenceEquals(this, other) ||
                (other != null && GetType() == typeof(GravitationalField) && other.GetType() == typeof(GravitationalField));

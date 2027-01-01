@@ -58,7 +58,7 @@ public class SolarRadiationAreaTests
     private static StateVector Orbit(string name)
     {
         var (state, _) = BackwardPropagationReferenceTests.Orbit(name);
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, albedo: 0.306, thermalEffectiveTemperature: 254.0, thermalEmissivity: 0.95);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, albedo: 0.306, thermalEffectiveTemperature: 254.0, thermalEmissivity: 0.95, gravitationalParameter: TestHelpers.EarthKernelGm);
         return new StateVector(state.Position, state.Velocity, earth, state.Epoch, state.Frame);
     }
 

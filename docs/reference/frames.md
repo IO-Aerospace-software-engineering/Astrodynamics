@@ -352,6 +352,10 @@ planetary ephemerides it carries are ICRF-aligned; the library follows the same 
 between the two. The IAU 2006 frame bias belongs to the precession-nutation matrix that leads from GCRF to
 CIRS.
 
+The inertial axes of the motion about a body, and their name there, are in its
+[reference system](celestial-bodies.md#the-reference-system-of-a-body): `body.ReferenceSystem.InertialFrame` and
+`InertialFrameName`. `body.Frame` is the frame attached to the body.
+
 **The name in the messages.** In an [OPM](opm.md) and an [OEM](oem.md) the name follows the centre of the positions (decided by
 S. Guillet, 2026-12-27): `GCRF` about the Earth, `ICRF` about any other centre, the barycentre of the Earth and the Moon
 included, whichever of `Frame.ICRF` and `Frame.GCRF` the state carries. A message has one name, in `REF_FRAME` and in each

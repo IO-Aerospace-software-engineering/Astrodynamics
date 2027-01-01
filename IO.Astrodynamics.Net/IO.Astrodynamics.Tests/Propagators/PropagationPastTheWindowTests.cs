@@ -39,7 +39,7 @@ public class PropagationPastTheWindowTests
     }
 
     private static CelestialBody Earth() => new(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start,
-        new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+        GeopotentialModelParameters.Egm2008(10));
 
     private static Spacecraft NewSpacecraft(CelestialBody earth, int naifId) =>
         new(naifId, "PAST" + -naifId, 1000.0, new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 5382.9, 5382.9), earth, Start,

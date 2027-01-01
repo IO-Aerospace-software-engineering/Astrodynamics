@@ -63,7 +63,7 @@ public class PropagatedStatesSpanTests
 
     private static Spacecraft Propagated(int naifId, string integrator, string frame, out CelestialBody earth)
     {
-        earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S);
+        earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
         var icrf = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 5400.0, 5400.0), earth, S, Frame.ICRF);
         var initial = frame == "ICRF" ? icrf : icrf.ToFrame(Frame.ECLIPJ2000).ToStateVector();
         var spacecraft = new Spacecraft(naifId, $"SPAN{-naifId}", 1000.0, initial, 3000.0, new Clock($"SPAN{-naifId}_CLK", 65536));
@@ -267,7 +267,7 @@ public class PropagatedStatesSpanTests
     // same orbit, both propagated over [S, S + 1 h]; the attitude of the observer is the identity
     private static (Spacecraft Observer, Spacecraft Target, CelestialBody Earth) Pair(int naifId, string integrator)
     {
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
         var initial = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 5400.0, 5400.0), earth, S, Frame.ICRF);
         var ahead = initial.AtEpoch(S.AddSeconds(200000.0 / initial.Velocity.Magnitude())).ToStateVector();
         var observer = new Spacecraft(naifId, $"SPAN{-naifId}", 1000.0, initial, 3000.0, new Clock($"SPAN{-naifId}_CLK", 65536));
@@ -315,7 +315,7 @@ public class PropagatedStatesSpanTests
     [Fact]
     public void Unpropagated_ReadsAnywhere()
     {
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
         var initial = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 5400.0, 5400.0), earth, S, Frame.ICRF);
         var spacecraft = new Spacecraft(-5278, "SPAN5278", 1000.0, initial, 3000.0, new Clock("SPAN5278_CLK", 65536));
         var t = S.AddHours(-5.0);

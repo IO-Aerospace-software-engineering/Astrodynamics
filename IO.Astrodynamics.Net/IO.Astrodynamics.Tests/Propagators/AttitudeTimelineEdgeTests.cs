@@ -176,7 +176,7 @@ public class AttitudeTimelineEdgeTests
     [Fact]
     public void HandleEvent_ExecutesTheImpulseOnly()
     {
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
         var (spacecraft, chain, _, _) = AttitudeTimelineTests.Build(NextId(), "M0", MinimumEpochGateTests.Orbit(earth, 0.0), earth);
         var impulse = (ImpulseManeuver)chain[0];
         var detector = new ManeuverEventDetector(impulse);
@@ -207,7 +207,7 @@ public class AttitudeTimelineEdgeTests
     [Fact]
     public void HandleEvent_PreconditionsFail_Continues()
     {
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
         var spacecraft = new Spacecraft(NextId(), "TLEDGEPRE", 1000.0, MinimumEpochGateTests.Orbit(earth, 0.0), 3000.0, new Clock("TLEDGEPRE_CLK", 65536));
         var tank = new FuelTank("ft", 1000.0, 1000.0, "model", "sn");
         spacecraft.AddFuelTank(tank);
@@ -442,7 +442,7 @@ public class AttitudeTimelineEdgeTests
     [InlineData("VV1")]
     public void AttitudeAtItsMinimumEpoch_HoldZero_EndsAtItsActivation(string integrator)
     {
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
         int off = 0;
         for (int k = 0; k < 40; k++)
         {

@@ -145,18 +145,17 @@ public class GeopotentialVariationalTests : IClassFixture<GeopotentialPartialsBo
     }
 
     /// <summary>
-    /// With the GM of the model in the central term (decision 18 of #457): Φ of RK7(8) at 1e-13 against central
+    /// With the one GM of the Earth in the whole field: Φ of RK7(8) at 1e-13 against central
     /// differences of whole propagations at 1e-14 from the exact perturbed state (#398), each with its own steps, per
     /// 3×3 block every hour and at the end of 6 h; EGM2008 10×10, the Moon and the Sun, LEO 400 km. Steps of 10 m and
     /// 1 cm/s, those of R2 (<c>WholePropagationStepStudyTests</c>).
     /// </summary>
     [Fact]
-    public void Leo_WithTheModelCentralTerm_PhiMatchesCentralDifferencesOfWholePropagations()
+    public void Leo_ByDefault_PhiMatchesCentralDifferencesOfWholePropagations()
     {
         // Arrange
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start,
-            new GeopotentialModelParameters(GeopotentialPartialsBodies.Model, 10)
-                { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter });
+            GeopotentialModelParameters.Egm2008(10));
         var bodies = new CelestialItem[]
             { earth, new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Start), new CelestialBody(Stars.Sun) };
         var start = Leo(earth);

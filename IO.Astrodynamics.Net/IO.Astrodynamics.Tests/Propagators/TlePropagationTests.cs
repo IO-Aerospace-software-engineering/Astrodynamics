@@ -249,7 +249,7 @@ public class TlePropagationTests
         var sun = new CelestialBody(Stars.Sun);
         CelestialBody earth = variant.StartsWith("Drag")
             ? new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, t0,
-                new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10), new Nrlmsise00Model(SpaceWeather.Nominal))
+                GeopotentialModelParameters.Egm2008(10), new Nrlmsise00Model(SpaceWeather.Nominal))
             : new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, t0);
         var sgp4 = tle.ToOsculating(variant == "LaterEpoch" ? t0.AddMinutes(10.0) : t0);
         StateVector teme = new StateVector(sgp4.Position, sgp4.Velocity, earth, sgp4.Epoch, Frames.Frame.TEME);

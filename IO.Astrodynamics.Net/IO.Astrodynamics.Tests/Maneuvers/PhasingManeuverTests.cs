@@ -33,7 +33,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             FuelTank fuelTank10 = new FuelTank("My fuel tank10", 4000.0, 3000.0, "ft2021", "sn0");
             Engine eng = new Engine("My engine", 350.0, 50.0, fuelTank10, "model 1", "sn1");
 
-            PhasingManeuver maneuver = new PhasingManeuver(3.0, 2, eng, new TimeSystem.Time(new DateTime(2021, 01, 01),TimeScale.TDB), TestHelpers.EarthAtJ2000);
+            PhasingManeuver maneuver = new PhasingManeuver(3.0, 2, eng, new TimeSystem.Time(new DateTime(2021, 01, 01),TimeScale.TDB), TestHelpers.EarthWithKernelGm);
 
             Assert.NotNull(maneuver.Engine);
             // No hold before the burn: the phasing maneuver takes none, the burn sets 0.9 N T2 (decision 51 of #668)
@@ -59,13 +59,13 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             uint revolutions, string parameter)
         {
             // Arrange
-            var target = new KeplerianElements(42164000.0, 0.0, 0.0, 0.0, 0.0, 0.5, TestHelpers.EarthAtJ2000,
+            var target = new KeplerianElements(42164000.0, 0.0, 0.0, 0.0, 0.0, 0.5, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
 
             // Act
             var exception = Record.Exception(() => constructor == "orbit"
                 ? new PhasingManeuver(target, revolutions)
-                : new PhasingManeuver(trueLongitude, revolutions, maneuverCenter: TestHelpers.EarthAtJ2000));
+                : new PhasingManeuver(trueLongitude, revolutions, maneuverCenter: TestHelpers.EarthWithKernelGm));
 
             // Assert
             var rejected = Assert.IsType<ArgumentOutOfRangeException>(exception);
@@ -75,8 +75,8 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void Execute()
         {
-            var orbitalParams = new KeplerianElements(42164000.0, 0.0, 0.0, 0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
-            var targtOrbitalParams = new KeplerianElements(42164000.0, 0.0, 0.0, 0.0, 0.0, 345.0 * Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthAtJ2000,
+            var orbitalParams = new KeplerianElements(42164000.0, 0.0, 0.0, 0.0, 0.0, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var targtOrbitalParams = new KeplerianElements(42164000.0, 0.0, 0.0, 0.0, 0.0, 345.0 * Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var spc = new Spacecraft(-666, "GenericSpacecraft", 1000.0, orbitalParams, 3000.0, new Clock("GenericClk", 65536));
             spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
@@ -146,9 +146,9 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void ExecuteFromTargetTrueLongitude()
         {
-            var orbitalParams = Orbit("circular", 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb);
+            var orbitalParams = Orbit("circular", 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb);
             var spc = NewSpacecraft(-666, orbitalParams);
-            PhasingManeuver maneuver = new PhasingManeuver(345.0 * Deg, 3, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TestHelpers.EarthAtJ2000);
+            PhasingManeuver maneuver = new PhasingManeuver(345.0 * Deg, 3, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TestHelpers.EarthWithKernelGm);
             Assert.Null(maneuver.TargetOrbit);
 
             var (_, _, dv) = ClosedFormPhasing(ClosedForm(orbitalParams.ToStateVector(), 0.0), 345.0 * Deg, 3);
@@ -180,7 +180,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [InlineData("eccentric", 330.0, 3u)]
         public void TryExecute_TheTwoBodyClosedForm(string orbit, double phaseDeg, uint revolutions)
         {
-            var center = TestHelpers.EarthAtJ2000;
+            var center = TestHelpers.EarthWithKernelGm;
             var epoch = TimeSystem.Time.J2000Tdb;
             var initial = Orbit(orbit, 0.0, center, epoch);
             double deltaTheta = phaseDeg * Deg;
@@ -228,7 +228,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [InlineData("VV", 330.0, 3u)]
         public void Propagation_MeetsTheVirtualTarget(string integrator, double phaseDeg, uint revolutions)
         {
-            var center = TestHelpers.EarthAtJ2000;
+            var center = TestHelpers.EarthWithKernelGm;
             var start = TimeSystem.Time.J2000Tdb;
             double deltaTheta = phaseDeg * Deg;
             // The perigee 1 ms before the end of the Velocity-Verlet step of 950 s, which fires at the end of the step that

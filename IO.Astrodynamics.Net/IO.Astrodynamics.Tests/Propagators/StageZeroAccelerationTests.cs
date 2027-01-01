@@ -47,7 +47,7 @@ public class StageZeroAccelerationTests
     public void AdaptiveAndFixedStep_EveryStartAccelerationIsTheDynamics(bool fixedStep)
     {
         // Arrange
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, GeopotentialModelParameters.Egm2008(10));
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, GeopotentialModelParameters.Egm2008(10), gravitationalParameter: TestHelpers.EarthKernelGm);
         var orbit = new StateVector(new Vector3(5442162.5926801835, -4068949.8468206248, -13456.851447751518),
             new Vector3(2858.1975428173836, 3809.7859312745794, 6002.1266931226886), earth, Epoch, Frames.Frame.ICRF);
         var spacecraft = new Spacecraft(fixedStep ? -9562 : -9561, "SZA_LEO", 100.0, orbit);
@@ -71,7 +71,7 @@ public class StageZeroAccelerationTests
         // Arrange
         var start = new TimeSystem.Time(2021, 3, 20, 12, 0, 0, TimeScale.TDB);
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, start, GeopotentialModelParameters.Egm2008(10),
-            new Nrlmsise00Model(SpaceWeather.Nominal));
+            new Nrlmsise00Model(SpaceWeather.Nominal), gravitationalParameter: TestHelpers.EarthKernelGm);
         var moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, start);
         var orbit = new StateVector(new Vector3(6778137.0, 0.0, 0.0), new Vector3(0.0, 4751.0, 5993.0), earth, start,
             Frames.Frame.ICRF);
@@ -99,7 +99,7 @@ public class StageZeroAccelerationTests
     {
         // Arrange
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, GeopotentialModelParameters.Egm2008(10),
-            new EarthStandardAtmosphere());
+            new EarthStandardAtmosphere(), gravitationalParameter: TestHelpers.EarthKernelGm);
         var orbit = new KeplerianElements(6778137.0, 0.002, 0.9, 0.3, 1.1, 0.2, earth, Epoch, Frames.Frame.ICRF)
             .ToStateVector();
         var spacecraft = new Spacecraft(-9564, "SZA_MAN", 1000.0, orbit, sectionalArea: 10.0, dragCoefficient: 2.2,
@@ -132,7 +132,7 @@ public class StageZeroAccelerationTests
     public void ImpulseAtTheWindowEnd_EveryStartAccelerationIsTheDynamics(bool fixedStep)
     {
         // Arrange
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, MinimumEpochGateTests.S);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, MinimumEpochGateTests.S, gravitationalParameter: TestHelpers.EarthKernelGm);
         var options = new PropagationOptions
         {
             Integrator = fixedStep
@@ -192,7 +192,7 @@ public class StageZeroAccelerationTests
     {
         // Arrange
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, GeopotentialModelParameters.Egm2008(10),
-            new Nrlmsise00Model(SpaceWeather.Nominal));
+            new Nrlmsise00Model(SpaceWeather.Nominal), gravitationalParameter: TestHelpers.EarthKernelGm);
         double r0 = 6750000.0;
         double v0 = System.Math.Sqrt(earth.GM / r0);
         var orbit = new StateVector(new Vector3(r0, 0.0, 0.0), new Vector3(0.0, 0.01 * v0, v0), earth, Epoch,
@@ -229,7 +229,7 @@ public class StageZeroAccelerationTests
     {
         // Arrange
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, GeopotentialModelParameters.Egm2008(10),
-            new EarthStandardAtmosphere());
+            new EarthStandardAtmosphere(), gravitationalParameter: TestHelpers.EarthKernelGm);
         double r0 = 6800000.0;
         double v0 = System.Math.Sqrt(earth.GM / r0);
         var orbit = new StateVector(new Vector3(r0, 0.0, 0.0), new Vector3(0.0, v0, 0.0), earth, Epoch, Frames.Frame.ICRF);

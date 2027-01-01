@@ -40,7 +40,7 @@ public class GcrfPropagationTests
     }
 
     private static CelestialBody Earth() => new(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start,
-        new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+        GeopotentialModelParameters.Egm2008(10));
 
     private static CelestialItem[] Bodies(CelestialBody earth) =>
         new CelestialItem[] { earth, new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Start), new CelestialBody(Stars.Sun) };

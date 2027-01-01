@@ -21,7 +21,6 @@ namespace IO.Astrodynamics.Tests.Maneuvers;
 /// the apsis opposite to the burn 2a − r, a by vis-viva, and the closest inclination a latitude φ allows |φ| or π − |φ|.</remarks>
 public class CombinedInclinationTests
 {
-    private const string Field = "Data/SolarSystem/EGM2008_to70_TideFree";
     private const double Deg = Astrodynamics.Constants.Deg2Rad;
     private const double Radius = 6928137.0;
 
@@ -232,8 +231,8 @@ public class CombinedInclinationTests
     }
 
     private static CelestialBody Center(string name) => name == "Earth"
-        ? new CelestialBody(399, Frames.Frame.ICRF, Start, new GeopotentialModelParameters(Field, 10))
-        : new CelestialBody(301, Frames.Frame.ICRF, Start, new GeopotentialModelParameters(Field, 10, TestHelpers.MoonAtJ2000.GM, 1737400.0));
+        ? new CelestialBody(399, Frames.Frame.ICRF, Start, GeopotentialModelParameters.Egm2008(10))
+        : new CelestialBody(301, Frames.Frame.ICRF, Start, Body.GeopotentialTestModels.OfMoon(10, TestHelpers.MoonAtJ2000.GM, 1737400.0));
 
     /// <summary>
     /// In a propagation perturbed by J2, the orbit after the burn has the target inclination or the closest one, and, with a

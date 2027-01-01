@@ -626,6 +626,9 @@ writing nothing, and writes the values it uses on the maneuver right after its r
   library cannot know. Without it the propagator constructor and `Propagate` throw `InvalidOperationException` (decision 99 of #668,
   decided by S. Guillet, 2026-11-24; before, such a law received a heliocentric state silently). A state read from an
   SSB-mode solution is about the Sun, so an initial orbit built from it infers the Sun.
+- **The GM of a target orbit**: a target orbit about a body of the identifier of the spacecraft's central body and of another
+  GM is refused where a target in another frame is, by `SetManeuvers`, the propagator and `Propagate` (14.0.0; before, the
+  delta-V mixed the two GMs with no error). Build both orbits on one body.
 - **The GM of the centre** of an impulse, which computes its delta-V from the orbit about it: a centre given to an
   impulse whose GM is not finite and above 0 (a Lagrange point, a body read from kernels that hold no `BODYnnn_GM`, as
   Elara with `gm_de440.tpc`) is refused by the same checks, when the propagator is built and at `Propagate`, before the

@@ -55,44 +55,31 @@ namespace DocumentationPageSamples.Reference;
 internal static class ForceModelsPage
 {
     // docs/reference/force-models.md, "GeopotentialGravitationalField"
-    internal static void Block01(Time epoch)
+    internal static void Block01(string modelPath)
     {
         #region docs/reference/force-models.md:1
-        // Inputs: epoch (Time)
-        // A model other than EGM2008, in the same file format, with its own constants
-        var mars = new CelestialBody(PlanetsAndMoons.Mars, Frame.ICRF, epoch,
-            new GeopotentialModelParameters("mars_model", 20, 4.282837362069909e13, 3396000.0));
-        #endregion
-    }
-
-    // docs/reference/force-models.md, "The central term with the GM of the model"
-    internal static void Block02(Time epoch)
-    {
-        #region docs/reference/force-models.md:2
-        // Inputs: epoch (Time)
-        // EGM2008 with its own GM in the central term too, as GMAT evaluates EGM2008 from a .cof header
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10)
-            {
-                CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
-            });
+        // Inputs: modelPath (string), the coefficients of LP165P, in the format of those of EGM2008
+        // A gravity model of the Moon: its body, the axes it was determined in, its GM and its radius, as its publication gives them
+        var moon = new CelestialBody(PlanetsAndMoons.Moon,
+            new GeopotentialModelParameters(modelPath, 20, PlanetsAndMoons.Moon, new Frame("MOON_PA"),
+                new GravitationalParameter(4.902801056e12, TimeScale.TDB), referenceRadius: 1738000.0));
         #endregion
     }
 
     // docs/reference/force-models.md, "Example"
-    internal static void Block03()
+    internal static void Block02()
     {
-        #region docs/reference/force-models.md:3
+        #region docs/reference/force-models.md:2
         var earth = new CelestialBody(PlanetsAndMoons.Earth,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+            GeopotentialModelParameters.Egm2008(10),
             albedo: 0.306, thermalEffectiveTemperature: 254.0, thermalEmissivity: 0.95);
         #endregion
     }
 
     // docs/reference/force-models.md, "The Atmosphere API"
-    internal static void Block04()
+    internal static void Block03()
     {
-        #region docs/reference/force-models.md:4
+        #region docs/reference/force-models.md:3
         var model = new EarthStandardAtmosphere();
         var context = AtmosphericContext.FromAltitude(10000);  // 10 km
 
@@ -108,9 +95,9 @@ internal static class ForceModelsPage
     }
 
     // docs/reference/force-models.md, "NRLMSISE-00"
-    internal static void Block05()
+    internal static void Block04()
     {
-        #region docs/reference/force-models.md:5
+        #region docs/reference/force-models.md:4
         // Use nominal conditions
         var model = new Nrlmsise00Model();
 
@@ -141,9 +128,9 @@ internal static class ForceModelsPage
     }
 
     // docs/reference/force-models.md, "The space weather of each day"
-    internal static void Block06()
+    internal static void Block05()
     {
-        #region docs/reference/force-models.md:6
+        #region docs/reference/force-models.md:5
         // Kp_ap_Ap_SN_F107_since_1932.txt of GFZ, which the application downloads
         var table = SpaceWeatherTable.Load("Kp_ap_Ap_SN_F107_since_1932.txt");
         var options = new PropagationOptions
@@ -159,9 +146,9 @@ internal static class ForceModelsPage
     }
 
     // docs/reference/force-models.md, "The atmosphere of a body"
-    internal static void Block07()
+    internal static void Block06()
     {
-        #region docs/reference/force-models.md:7
+        #region docs/reference/force-models.md:6
         var earth = PlanetsAndMoons.EarthBody;
 
         // Altitude only: the U.S. Standard Atmosphere 1976, the base atmosphere of an Earth without a model

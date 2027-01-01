@@ -204,13 +204,14 @@ public class EarthOrientationSettingTests
     }
 
     // A field of J2 alone (C20 of EGM2008), its harmonics with the kernel GM so that they scale by 1
-    private static GeopotentialModelParameters J2Only(double gm)
+    private static GeopotentialModelParameters J2Only(double gm, Frames.Frame earthFrame)
     {
         const string coefficients =
             "    2    0   -0.484165143790815D-03    0.000000000000000D+00    0.0D+00    0.0D+00\n" +
             "    2    1    0.000000000000000D+00    0.000000000000000D+00    0.0D+00    0.0D+00\n" +
             "    2    2    0.000000000000000D+00    0.000000000000000D+00    0.0D+00    0.0D+00\n";
-        return new GeopotentialModelParameters(new MemoryStream(Encoding.ASCII.GetBytes(coefficients)), 2, gm, 6378136.3);
+        return new GeopotentialModelParameters(new MemoryStream(Encoding.ASCII.GetBytes(coefficients)), 2, PlanetsAndMoons.Earth,
+            earthFrame, new GravitationalParameter(gm, TimeScale.TT), 6378136.3);
     }
 
     [Fact]
@@ -226,7 +227,7 @@ public class EarthOrientationSettingTests
         {
             using var _ = EarthOrientation.Set(group.First().Eop);
             var probe = new CelestialBody(PlanetsAndMoons.Earth);
-            var earth = new CelestialBody(PlanetsAndMoons.Earth, geopotentialModelParameters: J2Only(probe.GM));
+            var earth = new CelestialBody(PlanetsAndMoons.Earth, geopotentialModelParameters: J2Only(probe.GM, probe.Frame));
             double mu = earth.GM;
             foreach (var epoch in group)
             {
@@ -254,7 +255,7 @@ public class EarthOrientationSettingTests
         int id = System.Threading.Interlocked.Decrement(ref _nextId);
         var earth = centre as CelestialBody ?? PlanetsAndMoons.EarthBody;
         double r0 = 6778137.0;
-        double v0 = System.Math.Sqrt(earth.GM / r0);
+        double v0 = System.Math.Sqrt(TestHelpers.EarthKernelGm.Value / r0); // the same state about the Earth and in SSB mode
         var geocentric = new StateVector(new Vector3(r0, 0.0, 0.0), new Vector3(0.0, v0 * System.Math.Cos(0.9), v0 * System.Math.Sin(0.9)),
             earth, epoch, Frames.Frame.ICRF);
         var initial = centre is CelestialBody ? geocentric : geocentric.RelativeTo(centre, Aberration.None).ToStateVector();

@@ -27,7 +27,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters;
 /// Each component of a state is a pair of doubles whose sum is the 60-digit value, so that the error of a state in
 /// doubles is measured without the rounding of the reference to a double, half a unit in the last place, which is of
 /// the order of the error measured (a reference must resolve better than what it measures). The inputs are written
-/// with repr, so that −0.0 survives. The CLI tests link this file and the JSON (their kernels carry gm_de431).
+/// with repr, so that −0.0 survives. The CLI tests link this file and the JSON.
 /// </remarks>
 internal sealed class EquinoctialReference
 {
@@ -46,8 +46,8 @@ internal sealed class EquinoctialReference
         Eqncpv = root.GetProperty("eqncpv").EnumerateArray().Select(EquinoctialCase.Read).ToList();
     }
 
-    /// <summary>The Earth GM of the reference, m³/s², by kernel: gm_de440 for these tests, gm_de431 for the CLI
-    /// tests.</summary>
+    /// <summary>The Earth GM of the reference, m³/s², by name: gm_de440, that of the kernel, for these tests, and
+    /// geocentric, that of the library's Earth, for the CLI tests.</summary>
     internal IReadOnlyDictionary<string, double> Gm { get; }
 
     /// <summary>The largest difference between the closed form and the classical rotations, m.</summary>

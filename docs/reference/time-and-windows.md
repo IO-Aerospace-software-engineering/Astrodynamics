@@ -341,7 +341,8 @@ TimeSpan total = both.TotalDuration();                      // 2 h
 
 ## The Time Argument of a Propagation
 
-A numerical propagation integrates over the seconds of the dynamical time of its central body
+A numerical propagation integrates over the seconds of the dynamical time of its central body, the `TimeScale` of its
+[reference system](celestial-bodies.md#the-reference-system-of-a-body)
 ([#501](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/501)):
 
 - **about the Earth** (the resolved central body is NAIF 399), the TT seconds between the instants of its window. TT is

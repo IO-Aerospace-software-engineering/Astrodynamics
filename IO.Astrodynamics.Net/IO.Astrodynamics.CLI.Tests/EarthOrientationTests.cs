@@ -397,8 +397,7 @@ public class EarthOrientationTests
     // The scenario of the command: the Earth with the embedded EGM2008 of degree 10, Velocity-Verlet at 1 s, no drag or SRP
     private static Vector3 LibraryRunEnd(string orbit, Time end)
     {
-        var stream = typeof(PropagateCommand).Assembly.GetManifestResourceStream("IO.Astrodynamics.CLI.Data.EGM2008_to100_TideFree.txt")!;
-        var earth = new CelestialBody(399, new GeopotentialModelParameters(stream, 10), new EarthStandardAtmosphere());
+        var earth = new CelestialBody(399, EmbeddedGeopotential.OfDegree(10), new EarthStandardAtmosphere());
         Assert.IsType<ItrsFrame>(earth.Frame);
         var v = orbit.Split(' ').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
         var initial = new IO.Astrodynamics.OrbitalParameters.StateVector(new Vector3(v[0], v[1], v[2]), new Vector3(v[3], v[4], v[5]), earth, At,

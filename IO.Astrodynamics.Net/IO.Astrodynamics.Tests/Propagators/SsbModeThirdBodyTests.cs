@@ -47,7 +47,7 @@ public class SsbModeThirdBodyTests
     // The geocentric LEO of #544, relative to the solar system barycentre, in the given frame
     private static StateVector SsbState(Frames.Frame frame)
     {
-        var earth = new CelestialBody(399);
+        var earth = new CelestialBody(399, gravitationalParameter: TestHelpers.EarthKernelGm);
         var geocentric = new KeplerianElements(6778137.0, 0.001, 51.6 * IO.Astrodynamics.Constants.Deg2Rad, 0.3, 0.7,
             1.1, earth, Start, Frames.Frame.ICRF).ToStateVector();
         var ssb = geocentric.RelativeTo(Barycenters.SolarSystemBarycenter, Aberration.None).ToStateVector();

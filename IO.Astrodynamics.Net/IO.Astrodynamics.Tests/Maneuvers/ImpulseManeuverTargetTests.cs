@@ -25,7 +25,6 @@ namespace IO.Astrodynamics.Tests.Maneuvers;
 /// the library. The orbits that do not burn are counted: r·v never crosses zero on a circular orbit about a point mass.</remarks>
 public class ImpulseManeuverTargetTests
 {
-    private const string Field = "Data/SolarSystem/EGM2008_to70_TideFree";
     private const double Deg = Astrodynamics.Constants.Deg2Rad;
     private const double TwoPi = 2.0 * System.Math.PI;
 
@@ -71,7 +70,7 @@ public class ImpulseManeuverTargetTests
 
     private static CelestialBody Center(string name) => name switch
     {
-        "Earth" => new CelestialBody(399, Frames.Frame.ICRF, Start, new GeopotentialModelParameters(Field, 10)),
+        "Earth" => new CelestialBody(399, Frames.Frame.ICRF, Start, GeopotentialModelParameters.Egm2008(10)),
         "Moon" => new CelestialBody(301, Frames.Frame.ICRF, Start),
         _ => new CelestialBody(new NaifObject(499, "MARS"), Frames.Frame.ICRF, Start)
     };

@@ -24,7 +24,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             FuelTank fuelTank10 = new FuelTank("My fuel tank10", 4000.0, 3000.0, "ft2021", "sn0");
             Engine eng = new Engine("My engine", 350.0, 50.0, fuelTank10, "model 1", "sn1");
 
-            PerigeeHeightManeuver perigeeHeightManeuver = new PerigeeHeightManeuver(151000000.0, eng, new TimeSystem.Time(new DateTime(2021, 01, 01),TimeScale.TDB), TimeSpan.FromDays(1.0), TestHelpers.EarthAtJ2000);
+            PerigeeHeightManeuver perigeeHeightManeuver = new PerigeeHeightManeuver(151000000.0, eng, new TimeSystem.Time(new DateTime(2021, 01, 01),TimeScale.TDB), TimeSpan.FromDays(1.0), TestHelpers.EarthWithKernelGm);
 
             Assert.NotNull(perigeeHeightManeuver.Engine);
             Assert.Equal(TimeSpan.FromDays(1.0), perigeeHeightManeuver.HoldDuration);
@@ -51,18 +51,18 @@ namespace IO.Astrodynamics.Tests.Maneuvers
 
         // The angle the velocity turns by over a tick, |a| 1e-7 s / |v|: the resolution of an epoch label at an apogee
         private static double ApogeeTurn(StateVector state) =>
-            TestHelpers.EarthAtJ2000.GM / state.Position.MagnitudeSquared() * 1e-7 / state.Velocity.Magnitude();
+            TestHelpers.EarthWithKernelGm.GM / state.Position.MagnitudeSquared() * 1e-7 / state.Velocity.Magnitude();
 
         [Fact]
         public void TryExecuteIncreasePerigee()
         {
-            var orbitalParams = new StateVector(new Vector3(6678000.0, 0.0, 0.0), new Vector3(0.0, 7727.0, 0.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var orbitalParams = new StateVector(new Vector3(6678000.0, 0.0, 0.0), new Vector3(0.0, 7727.0, 0.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var spc = new Spacecraft(-666, "GenericSpacecraft", 1000.0, orbitalParams, 3000.0, new Clock("GenericClk", 65536));
             spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
             spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
 
-            var maneuver = new PerigeeHeightManeuver(42164000.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthAtJ2000);
+            var maneuver = new PerigeeHeightManeuver(42164000.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthWithKernelGm);
 
             // The apogee, half a period after the perigee in TT seconds, the time of a two-body motion about the Earth
             // (#501, #508); Epoch + Period() * 0.5 adds TDB seconds, n·δ off the apogee
@@ -91,13 +91,13 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void TryExecuteDecreasePerigee()
         {
-            var orbitalParams = new StateVector(new Vector3(42164000.0, 0.0, 0.0), new Vector3(0.0, 3075.0, 0.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var orbitalParams = new StateVector(new Vector3(42164000.0, 0.0, 0.0), new Vector3(0.0, 3075.0, 0.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var spc = new Spacecraft(-666, "GenericSpacecraft", 1000.0, orbitalParams, 3000.0, new Clock("GenericClk", 65536));
             spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
             spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
 
-            var maneuver = new PerigeeHeightManeuver(6678000.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthAtJ2000);
+            var maneuver = new PerigeeHeightManeuver(6678000.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthWithKernelGm);
 
             // The apogee, half a period after the perigee in TT seconds, the time of a two-body motion about the Earth
             // (#501, #508); Epoch + Period() * 0.5 adds TDB seconds, n·δ off the apogee
@@ -124,7 +124,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         // the eccentricity vector cancels to zero: the perigee vector was zero and the apsis velocities infinite
         internal static KeplerianElements Issue686Elements()
         {
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             double r = 7178e3;
             double v = System.Math.Sqrt(earth.GM / r);
             double i = 30.0 * IO.Astrodynamics.Constants.Deg2Rad;
@@ -146,7 +146,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             var maneuver = new PerigeeHeightManeuver(ke, eng, TimeSystem.Time.J2000Tdb, TimeSpan.Zero);
 
             double r = 7178e3;
-            double v = System.Math.Sqrt(TestHelpers.EarthAtJ2000.GM / r);
+            double v = System.Math.Sqrt(TestHelpers.EarthWithKernelGm.GM / r);
             double worst = new[]
             {
                 System.Math.Abs(ke.PerigeeVector().Magnitude() / r - 1.0), System.Math.Abs(ke.ApogeeVector().Magnitude() / r - 1.0),

@@ -38,8 +38,8 @@ public sealed class ConjunctionAllocationPair
     {
         TestKernels.EnsureSolarSystem();
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
-            new Nrlmsise00Model(SpaceWeather.Nominal));
+            GeopotentialModelParameters.Egm2008(10),
+            new Nrlmsise00Model(SpaceWeather.Nominal), gravitationalParameter: TestHelpers.EarthKernelGm);
         var bodies = new CelestialItem[]
             { earth, new CelestialBody(Stars.Sun), new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch) };
         var (protectedOrbit, secondaryOrbit) = ConjunctionCovarianceCase.Pair(earth, Epoch, Epoch.AddHours(23.0));

@@ -199,7 +199,7 @@ public class Rk78WindowEndReadTests
     {
         var start = window.StartDate;
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
         double r = 6778e3, v = 1.02 * System.Math.Sqrt(earth.GM / r);
         var orbit = new StateVector(new Vector3(r, 0, 0), new Vector3(0, v * 0.8, v * 0.6), earth, start, Frame.ICRF,
             IO.Astrodynamics.Math.Matrix.Diagonal(new[] { 100.0, 100.0, 100.0, 1e-2, 1e-2, 1e-2 }));

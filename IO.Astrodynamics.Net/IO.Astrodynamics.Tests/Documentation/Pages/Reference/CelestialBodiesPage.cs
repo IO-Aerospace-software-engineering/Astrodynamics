@@ -65,10 +65,26 @@ internal static class CelestialBodiesPage
         #endregion
     }
 
-    // docs/reference/celestial-bodies.md, "Atmospheric Context"
-    internal static double Block02(Time epoch)
+    // docs/reference/celestial-bodies.md, "The GM of a body"
+    internal static void Block02()
     {
         #region docs/reference/celestial-bodies.md:2
+        // The Earth of a run to compare with a tool that takes the GM of DE440 for a geocentric orbit
+        double kernelGm = SpiceApi.Instance.GetCelestialBodyInfo(PlanetsAndMoons.Earth.NaifId).GM;
+        var earth = new CelestialBody(PlanetsAndMoons.Earth,
+            gravitationalParameter: new GravitationalParameter(kernelGm, TimeScale.TT));
+
+        Console.WriteLine(PlanetsAndMoons.EarthBody.ReferenceSystem.TimeScale);              // TT
+        Console.WriteLine(PlanetsAndMoons.EarthBody.ReferenceSystem.InertialFrameName);      // GCRF
+        Console.WriteLine(PlanetsAndMoons.EarthBody.ReferenceSystem.GravitationalParameter); // 398600441500000 m³/s² (TT)
+        Console.WriteLine(earth.ReferenceSystem.GravitationalParameter);                     // 398600435507022.6 m³/s² (TT)
+        #endregion
+    }
+
+    // docs/reference/celestial-bodies.md, "Atmospheric Context"
+    internal static double Block03(Time epoch)
+    {
+        #region docs/reference/celestial-bodies.md:3
         // Inputs: epoch (Time)
         var earth = PlanetsAndMoons.EarthBody;
         var context = AtmosphericContext.FromPlanetodetic(
@@ -79,9 +95,9 @@ internal static class CelestialBodiesPage
     }
 
     // docs/reference/celestial-bodies.md, "Local solar time"
-    internal static TimeSpan Block03(Time epoch)
+    internal static TimeSpan Block04(Time epoch)
     {
-        #region docs/reference/celestial-bodies.md:3
+        #region docs/reference/celestial-bodies.md:4
         // Inputs: epoch (Time)
         var earth = PlanetsAndMoons.EarthBody;
         TimeSpan toulouse = earth.LocalSolarTime(1.44 * Constants.Deg2Rad, epoch);                     // true, et2lst_c's

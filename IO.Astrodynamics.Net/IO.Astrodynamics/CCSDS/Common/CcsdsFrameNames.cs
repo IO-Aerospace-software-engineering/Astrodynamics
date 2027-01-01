@@ -59,7 +59,7 @@ internal static class CcsdsFrameNames
     /// <param name="center">The centre of the positions.</param>
     /// <returns>The frame to name.</returns>
     internal static CcsdsReferenceFrame IcrfAxes(ILocalizable center) =>
-        center.NaifId == PlanetsAndMoons.Earth.NaifId ? CcsdsReferenceFrame.GCRF : CcsdsReferenceFrame.ICRF;
+        ReferenceSystem.IsGeocentric(center) ? CcsdsReferenceFrame.GCRF : CcsdsReferenceFrame.ICRF;
 
     /// <summary>
     /// Whether a frame has the axes of the ICRF: <see cref="Frame.ICRF"/>, <see cref="Frame.GCRF"/>, or a frame built by the SPICE
@@ -76,7 +76,7 @@ internal static class CcsdsFrameNames
     /// <exception cref="ArgumentException">The frame is centred on the Earth and the orbit is not (<c>options</c>).</exception>
     internal static void CheckCenter(CcsdsReferenceFrame frame, ILocalizable center, string objectName)
     {
-        if ((frame == CcsdsReferenceFrame.GCRF || IsItrf(frame)) && center.NaifId != PlanetsAndMoons.Earth.NaifId)
+        if ((frame == CcsdsReferenceFrame.GCRF || IsItrf(frame)) && !ReferenceSystem.IsGeocentric(center))
         {
             throw new ArgumentException(
                 $"The orbit of {objectName} is about {center.Name}: the {(IsItrf(frame) ? "ITRF is the frame of" : "GCRF is centred on")} the Earth. Take ICRF.",

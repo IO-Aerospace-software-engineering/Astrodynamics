@@ -134,7 +134,7 @@ public class PropagationFrameTests
         StateVector FinalStateInIcrf(Frames.Frame initialFrame)
         {
             var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch,
-                new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+                GeopotentialModelParameters.Egm2008(10),
                 new Nrlmsise00Model(SpaceWeather.Nominal));
             var moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch);
             var sun = new CelestialBody(Stars.Sun);

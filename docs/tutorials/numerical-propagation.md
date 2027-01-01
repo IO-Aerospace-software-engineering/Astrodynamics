@@ -113,7 +113,7 @@ For higher-fidelity Earth gravity, attach a geopotential model to the central bo
 ```csharp
 // Inputs: epoch (Time)
 var earthWithGeo = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
-    new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+    GeopotentialModelParameters.Egm2008(10));
 ```
 
 The second argument to `GeopotentialModelParameters` is the maximum degree of the spherical harmonic expansion. Higher degrees are more accurate but slower. Degree 10 is a good balance for LEO; degree 70 is available for precision work.

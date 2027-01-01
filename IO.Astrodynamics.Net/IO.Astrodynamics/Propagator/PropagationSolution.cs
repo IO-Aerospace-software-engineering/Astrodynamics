@@ -252,6 +252,12 @@ public sealed class PropagationSolution
     public Frame Frame { get; internal set; }
 
     /// <summary>
+    /// The system of the propagation, that of its central body (<see cref="Observer"/>): the centre, the inertial axes, the
+    /// time scale and the gravitational parameter that the run took together; null for a solution built by hand.
+    /// </summary>
+    public ReferenceSystem ReferenceSystem => (Observer as CelestialBody)?.ReferenceSystem;
+
+    /// <summary>
     /// The options of the propagation of the state transition matrix and of the covariance;
     /// <see cref="CovariancePropagationOptions.None"/> when the propagation did not integrate them, a
     /// <see cref="TlePropagator"/> solution and a solution built otherwise included (decision 56 of #668, decided by S.

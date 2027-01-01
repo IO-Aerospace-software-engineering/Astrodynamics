@@ -111,6 +111,12 @@ internal sealed class PropagationFrameOrientationCache
     /// </summary>
     internal PropagationFrameOrientationCache Earlier { get; init; }
 
+    /// <summary>
+    /// The cache of the axes of the gravity model of the central body, where they are not the frame of the body (a model of
+    /// the Moon in <c>MOON_PA</c>, the body in <c>MOON_ME</c>); null otherwise. Active with this cache.
+    /// </summary>
+    internal PropagationFrameOrientationCache GravityModel { get; init; }
+
     /// <summary>The body-fixed frame of this cache, the frame it was built on.</summary>
     internal Frame Frame => _frame;
 

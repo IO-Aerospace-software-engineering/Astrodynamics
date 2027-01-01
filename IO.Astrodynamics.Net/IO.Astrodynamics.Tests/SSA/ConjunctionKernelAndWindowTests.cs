@@ -44,7 +44,7 @@ public class CrossingEncounterCase : IDisposable
         SecondaryId = id2;
         TestKernels.EnsureSolarSystem();
         T0 = new TimeSystem.Time(2026, 1, 20, 6, 0, 0, TimeScale.UTC).ToTdb();
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, T0);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, T0, gravitationalParameter: TestHelpers.EarthKernelGm);
         var (s1, s2) = states(earth, T0);
 
         Sat1 = new Spacecraft(id1, name + "1", 500.0, s1, 5000.0, new Clock(name + "1_CLK", 256));
@@ -874,11 +874,11 @@ public class ConjunctionKernelAndWindowTests : ConjunctionDensePassTestBase, ICl
         var window2040 = new Window(epoch2040, epoch2040.AddSeconds(600.0));
         StateVector Leo(CelestialBody body) => new(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), body, epoch2040,
             Frames.Frame.ICRF);
-        var pointMass = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch2040);
+        var pointMass = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch2040, gravitationalParameter: TestHelpers.EarthKernelGm);
         var free = new Spacecraft(-620004, "PCK2040", 100.0, Leo(pointMass), 1000.0, new Clock("PCK2040_CLK", 256));
         free.Propagate(window2040, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { pointMass }, CovariancePropagation = CovariancePropagationOptions.None });
         var withField = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch2040,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10), gravitationalParameter: TestHelpers.EarthKernelGm);
         var bound = new Spacecraft(-620005, "PCK2040F", 100.0, Leo(withField), 1000.0, new Clock("PCK2040F_CLK", 256));
         Assert.Throws<InvalidOperationException>(() => bound.Propagate(window2040, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { withField }, CovariancePropagation = CovariancePropagationOptions.None }));
 

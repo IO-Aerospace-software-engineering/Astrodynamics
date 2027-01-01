@@ -154,7 +154,7 @@ public class BackwardPropagationReferenceTests
         var fields = Lines("orbits").Single(line => line[0] == name);
         var values = fields.Skip(1).Select(Number).ToArray();
         var state = new StateVector(new Vector3(values[1], values[2], values[3]), new Vector3(values[4], values[5], values[6]),
-            new CelestialBody(PlanetsAndMoons.Earth), Epoch, Frames.Frame.ICRF);
+            new CelestialBody(PlanetsAndMoons.Earth, gravitationalParameter: TestHelpers.EarthKernelGm), Epoch, Frames.Frame.ICRF);
         return (state, values[0]);
     }
 

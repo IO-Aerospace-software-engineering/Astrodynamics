@@ -63,7 +63,7 @@ public class LightTimeCorrectionTests
         TestKernels.EnsureSolarSystem();
         _reference = JsonDocument.Parse(File.ReadAllText("Data/LightTimeReference/light_time_reference.json")).RootElement;
         _epochs = _reference.GetProperty("epochs_tdb").EnumerateArray().Select(e => TimeSystem.Time.CreateTdb(e.GetDouble())).ToArray();
-        _earth = new CelestialBody(PlanetsAndMoons.Earth);
+        _earth = new CelestialBody(PlanetsAndMoons.Earth, gravitationalParameter: TestHelpers.EarthKernelGm);
         _moon = new CelestialBody(PlanetsAndMoons.Moon);
         _sun = new CelestialBody(Stars.Sun);
         var site = _reference.GetProperty("site");

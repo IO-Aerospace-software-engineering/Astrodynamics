@@ -79,9 +79,10 @@ public sealed record PropagationCase(Window Window, Spacecraft Spacecraft, IRead
         var centralNaif = BodyResolver.ResolveNaif(inputs.CentralBody);
 
         // The field of the table of spec.md section 12.1, its GM and radius on the whole field, central term included,
-        // as GMAT applies the header of a .cof (decision 18 of #457), at every degree of the file, 0 included; without a
-        // field ("none" and 0), the central body is a point mass with its kernel GM
+        // as GMAT applies the header of a .cof, at every degree of the file, 0 included: the GM of the model is that of the
+        // body; without a field ("none" and 0), the central body is a point mass with its kernel GM
         GeopotentialModelParameters geoParams = null;
+        var gm = BodyResolver.KernelGm(centralNaif);
         if (string.Equals(inputs.GeopotentialModel, GeopotentialFieldCatalog.None, StringComparison.OrdinalIgnoreCase))
         {
             if (inputs.GeopotentialDegree != 0)
@@ -92,11 +93,13 @@ public sealed record PropagationCase(Window Window, Spacecraft Spacecraft, IRead
         }
         else
         {
-            geoParams = GeopotentialFieldCatalog.Resolve(inputs.GeopotentialModel, centralNaif.NaifId)
-                .Parameters(dataPath, inputs.GeopotentialDegree);
+            var field = GeopotentialFieldCatalog.Resolve(inputs.GeopotentialModel, centralNaif.NaifId);
+            geoParams = field.Parameters(dataPath, inputs.GeopotentialDegree);
+            gm = field.GravitationalParameter;
         }
 
-        var centralBody = new CelestialBody(centralNaif, frame, epoch, geoParams, DragAtmosphere(inputs.ForceModel.Drag, centralNaif));
+        var centralBody = new CelestialBody(centralNaif, frame, epoch, geoParams, DragAtmosphere(inputs.ForceModel.Drag, centralNaif),
+            gravitationalParameter: gm);
 
         // Build initial state vector
         var sv = BuildStateVector(inputs.Orbit, centralBody, epoch, frame);

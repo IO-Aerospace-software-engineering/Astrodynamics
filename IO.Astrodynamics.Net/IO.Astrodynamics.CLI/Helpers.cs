@@ -442,7 +442,10 @@ public class Helpers
             : new Frame(name);
     }
 
-    /// <summary>The embedded EGM2008 model of the Earth to <paramref name="degree"/>, read from a fresh stream.</summary>
+    /// <summary>The embedded EGM2008 model of the Earth to <paramref name="degree"/>, read from a fresh stream: its own constants, in the
+    /// body-fixed frame of the Earth of the command (the ITRS with <c>--eop</c>).</summary>
     internal static GeopotentialModelParameters EarthGeopotential(ushort degree) =>
-        new(typeof(PropagateCommand).Assembly.GetManifestResourceStream("IO.Astrodynamics.CLI.Data.EGM2008_to100_TideFree.txt"), degree);
+        new(typeof(PropagateCommand).Assembly.GetManifestResourceStream("IO.Astrodynamics.CLI.Data.EGM2008_to100_TideFree.txt"), degree,
+            PlanetsAndMoons.Earth, PlanetsAndMoons.EarthBody.Frame, GeopotentialModelParameters.Egm2008(0).GravitationalParameter,
+            GeopotentialModelParameters.Egm2008(0).ReferenceRadius);
 }

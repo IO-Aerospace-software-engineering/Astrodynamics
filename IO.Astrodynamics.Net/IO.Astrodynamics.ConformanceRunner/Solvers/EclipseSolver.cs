@@ -58,14 +58,11 @@ public class EclipseSolver : ICategorySolver
     private static readonly OccultationType[] EventTypes = [OccultationType.Full, OccultationType.Annular, OccultationType.Partial];
 
     private readonly string _conformanceTestsPath;
-    private readonly TwoBodyTrajectory _trajectory;
 
-    /// <param name="conformanceTestsPath">The root of the suite, whose <c>data/</c> holds the kernels of the cases and
-    /// the field file that carries a case GM.</param>
+    /// <param name="conformanceTestsPath">The root of the suite, whose <c>data/</c> holds the kernels of the cases.</param>
     public EclipseSolver(string conformanceTestsPath)
     {
         _conformanceTestsPath = conformanceTestsPath;
-        _trajectory = new TwoBodyTrajectory(conformanceTestsPath);
     }
 
     public string Category => "eclipse";
@@ -178,9 +175,8 @@ public class EclipseSolver : ICategorySolver
             throw new ArgumentException("The eclipse category takes Keplerian elements.");
         }
 
-        double gm = TwoBodyTrajectory.Gm(inputs.GmKm3S2, body);
-        var centralBody = _trajectory.CentralBody(body, gm, epoch);
-        var spacecraft = new Spacecraft(-999, "ConformanceTestSC", 100.0, TwoBodyTrajectory.KeplerianState(kep, body, centralBody, gm, epoch), 1000.0,
+        var centralBody = TwoBodyTrajectory.CentralBody(body, inputs.GmKm3S2, epoch);
+        var spacecraft = new Spacecraft(-999, "ConformanceTestSC", 100.0, TwoBodyTrajectory.KeplerianState(kep, centralBody, epoch), 1000.0,
             new Clock("ConfClk", 65536));
         TwoBodyTrajectory.Propagate(spacecraft, searchWindow, Tolerance);
         return spacecraft;

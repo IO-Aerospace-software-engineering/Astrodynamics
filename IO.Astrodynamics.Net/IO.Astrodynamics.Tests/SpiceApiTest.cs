@@ -1798,8 +1798,9 @@ public partial class SpiceApiTest
     void Propagate2BodiesAndConicOverloads()
     {
         var sv = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7656.2204182967143, 0.0),
-            TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
-        var gm = TestHelpers.EarthAtJ2000.GM;
+            TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+        // An overload given no GM takes that of the kernel pool, BODY399_GM
+        var gm = TestHelpers.EarthWithKernelGm.GM;
         var explicitGm = SpiceApi.Instance.Propagate2Bodies(sv, gm, TimeSpan.FromSeconds(60.0));
         var byDuration = SpiceApi.Instance.Propagate2Bodies(sv, TimeSpan.FromSeconds(60.0));
         var byEpoch = SpiceApi.Instance.Propagate2Bodies(sv, TimeSystem.Time.J2000Tdb.AddSeconds(60.0));
@@ -1809,7 +1810,7 @@ public partial class SpiceApiTest
         Assert.Equal(explicitGm.Velocity, byEpoch.Velocity);
 
         const double a = 6800000.0;
-        var ke = new KeplerianElements(a, 0.0, 0.0, 0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+        var ke = new KeplerianElements(a, 0.0, 0.0, 0.0, 0.0, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
         var state = SpiceApi.Instance.ConvertConicElementsToStateVector(ke);
         double positionError = (state.Position - new Vector3(a, 0.0, 0.0)).Magnitude();
         double velocityError = (state.Velocity - new Vector3(0.0, System.Math.Sqrt(gm / a), 0.0)).Magnitude();
@@ -1819,7 +1820,7 @@ public partial class SpiceApiTest
         Assert.Equal(0.0, velocityError);
 
         // The same circular equatorial orbit as equinoctial elements (p = a, f = g = h = k = 0, the longitude 0), through eqncpv
-        var equinoctial = new IO.Astrodynamics.OrbitalParameters.EquinoctialElements(a, 0.0, 0.0, 0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+        var equinoctial = new IO.Astrodynamics.OrbitalParameters.EquinoctialElements(a, 0.0, 0.0, 0.0, 0.0, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
         var fromEquinoctial = SpiceApi.Instance.ConvertEquinoctialElementsToStateVector(equinoctial);
         double equinoctialPositionError = (fromEquinoctial.Position - new Vector3(a, 0.0, 0.0)).Magnitude();
         double equinoctialVelocityError = (fromEquinoctial.Velocity - new Vector3(0.0, System.Math.Sqrt(gm / a), 0.0)).Magnitude();

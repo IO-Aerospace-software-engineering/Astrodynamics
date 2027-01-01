@@ -22,8 +22,8 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void CreateWithOrbitalParameter()
         {
-            LaunchSite site = new LaunchSite(33, "l1", TestHelpers.EarthAtJ2000, new Planetodetic(1.0, 2.0, 3.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)), default, new AzimuthRange(1.0, 2.0));
-            Site recoverySite = new Site(34, "l2", TestHelpers.EarthAtJ2000, new Planetodetic(1.0, 2.0, 3.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
+            LaunchSite site = new LaunchSite(33, "l1", TestHelpers.EarthWithKernelGm, new Planetodetic(1.0, 2.0, 3.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)), default, new AzimuthRange(1.0, 2.0));
+            Site recoverySite = new Site(34, "l2", TestHelpers.EarthWithKernelGm, new Planetodetic(1.0, 2.0, 3.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             Launch launch = new Launch(site, recoverySite, TestHelpers.Moon.InitialOrbitalParameters, IO.Astrodynamics.Constants.CivilTwilight, true);
             Assert.NotNull(launch);
             Assert.Equal(site, launch.LaunchSite);
@@ -37,7 +37,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         {
             var epoch = new TimeSystem.Time(2021, 6, 2, TimeScale.TDB);
 
-            var earth = TestHelpers.Earth;
+            var earth = TestHelpers.EarthWithKernelGm;
             LaunchSite site = new LaunchSite(33, "l1", earth, new Planetodetic(-81.0 * IO.Astrodynamics.Constants.Deg2Rad, 28.5 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)), default,
                 new AzimuthRange(0.0, 6.0));
             Site recoverySite = new Site(34, "l2", earth, new Planetodetic(-81.0 * IO.Astrodynamics.Constants.Deg2Rad, 28.5 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
@@ -71,7 +71,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         {
             var epoch = new TimeSystem.Time(2021, 6, 2, TimeScale.TDB);
 
-            var earth = TestHelpers.Earth;
+            var earth = TestHelpers.EarthWithKernelGm;
             LaunchSite site = new LaunchSite(33, "l1", earth, new Planetodetic(-81.0 * IO.Astrodynamics.Constants.Deg2Rad, 28.5 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)), default,
                 new AzimuthRange(0.0, 6.0));
             Site recoverySite = new Site(34, "l2", earth, new Planetodetic(-81.0 * IO.Astrodynamics.Constants.Deg2Rad, 28.5 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
@@ -96,7 +96,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         {
             var epoch = new TimeSystem.Time(2021, 6, 2, TimeScale.TDB);
 
-            var earth = TestHelpers.Earth;
+            var earth = TestHelpers.EarthWithKernelGm;
             LaunchSite site = new LaunchSite(33, "l1", earth, new Planetodetic(-104.0 * IO.Astrodynamics.Constants.Deg2Rad, -41.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)),
                 default,
                 new AzimuthRange(0.0, 6.0));
@@ -122,7 +122,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         {
             var epoch = new TimeSystem.Time(2021, 6, 2, TimeScale.TDB);
 
-            var earth = TestHelpers.Earth;
+            var earth = TestHelpers.EarthWithKernelGm;
             LaunchSite site = new LaunchSite(33, "l1", earth, new Planetodetic(-104.0 * IO.Astrodynamics.Constants.Deg2Rad, -41.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)),
                 new AzimuthRange(0.0, 6.0));
             Site recoverySite = new Site(34, "l2", earth, new Planetodetic(-104.0 * IO.Astrodynamics.Constants.Deg2Rad, -41.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
@@ -155,10 +155,10 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void GetInertialInsertionVelocity_NearCircularTarget_IsTheCircularVelocity()
         {
-            LaunchSite site = new LaunchSite(33, "l1", TestHelpers.EarthAtJ2000, new Planetodetic(1.0, 2.0, 3.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)), default, new AzimuthRange(1.0, 2.0));
-            Site recoverySite = new Site(34, "l2", TestHelpers.EarthAtJ2000, new Planetodetic(1.0, 2.0, 3.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
+            LaunchSite site = new LaunchSite(33, "l1", TestHelpers.EarthWithKernelGm, new Planetodetic(1.0, 2.0, 3.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)), default, new AzimuthRange(1.0, 2.0));
+            Site recoverySite = new Site(34, "l2", TestHelpers.EarthWithKernelGm, new Planetodetic(1.0, 2.0, 3.0, IO.Astrodynamics.Coordinates.ReferenceEllipsoid.Of(IO.Astrodynamics.SolarSystemObjects.PlanetsAndMoons.EarthBody)));
             var launch = new Launch(site, recoverySite, PerigeeHeightManeuverTests.Issue686Elements(), IO.Astrodynamics.Constants.CivilTwilight, true);
-            double error = System.Math.Abs(launch.GetInertialInsertionVelocity() / System.Math.Sqrt(TestHelpers.EarthAtJ2000.GM / 7178e3) - 1.0);
+            double error = System.Math.Abs(launch.GetInertialInsertionVelocity() / System.Math.Sqrt(TestHelpers.EarthWithKernelGm.GM / 7178e3) - 1.0);
             System.Console.WriteLine($"MEASURE #686 issue elements: insertion velocity against sqrt(GM/r) {error:E3}");
             Assert.True(error <= PerigeeHeightManeuverTests.Issue686Tolerance, $"{error:E3}");
         }

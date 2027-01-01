@@ -124,7 +124,7 @@ internal static class NumericalPropagationPage
         #region docs/tutorials/numerical-propagation.md:5
         // Inputs: epoch (Time)
         var earthWithGeo = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
         #endregion
     }
 

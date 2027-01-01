@@ -71,7 +71,7 @@ internal static class TlePage
         // Inputs: window (Window), tle (Tle)
         var start = window.StartDate.ToTdb();
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10), new Nrlmsise00Model(SpaceWeather.Nominal));
+            GeopotentialModelParameters.Egm2008(10), new Nrlmsise00Model(SpaceWeather.Nominal));
         var sgp4 = tle.ToStateVector(start);
         var spacecraft = new Spacecraft(-1001, "ISS", 420000.0, new StateVector(sgp4.Position, sgp4.Velocity, earth, start, Frame.TEME), 450000.0,
             new Clock("iss", 65536), 1600.0, 2.2);

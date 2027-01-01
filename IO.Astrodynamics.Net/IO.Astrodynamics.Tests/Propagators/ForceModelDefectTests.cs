@@ -95,7 +95,7 @@ public class ForceModelDefectTests
         new(PlanetsAndMoons.Earth, geopotentialModelParameters: geopotential, atmosphericModel: atmosphere);
 
     private static GeopotentialModelParameters Egm2008(ushort degree) =>
-        new(System.IO.Path.Combine(Constants.SolarSystemKernelPath.ToString(), "EGM2008_to70_TideFree"), degree);
+        GeopotentialModelParameters.Egm2008(degree);
 
     /// <summary>An Earth whose GM differs from that of the kernels by 1e-3.</summary>
     private sealed class HeavierEarth : CelestialBody

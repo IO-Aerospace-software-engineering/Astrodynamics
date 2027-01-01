@@ -60,7 +60,7 @@ public class ThirdBodyPerturbation : ForceBase
         if (4.0 * rhoMag2 < djMag2)
         {
             double rhoMag = System.Math.Sqrt(rhoMag2);
-            return (rho * (1.0 / (rhoMag2 * rhoMag)) + dj * (1.0 / (djMag2 * djMag))) * -PerturbingBody.GM;
+            return (rho * (1.0 / (rhoMag2 * rhoMag)) + dj * (1.0 / (djMag2 * djMag))) * -PerturbingBody.EphemerisGM;
         }
 
         // Battin's q parameter: q = r . (r - 2*d_j) / |d_j|^2
@@ -79,7 +79,7 @@ public class ThirdBodyPerturbation : ForceBase
 
         // a = -mu_j / |r - d_j|^3 * (r + f(q) * d_j)
         // Equivalent to: -mu_j / (|d_j|^3 * (1+q)^(3/2)) * (r + f(q) * d_j)
-        var acceleration = (r + dj * fq) * (-PerturbingBody.GM / rMinusDjMag3);
+        var acceleration = (r + dj * fq) * (-PerturbingBody.EphemerisGM / rMinusDjMag3);
 
         return acceleration;
     }
@@ -105,7 +105,7 @@ public class ThirdBodyPerturbation : ForceBase
         in ForceEvaluationContext context, Span<double> dadr, Span<double> dadv)
     {
         var rho = stateVector.Position - PerturbingBodyPosition(stateVector.Epoch, stateVector.Frame);
-        PointMassPartials.Accumulate(rho, PerturbingBody.GM, dadr);
+        PointMassPartials.Accumulate(rho, PerturbingBody.EphemerisGM, dadr);
     }
 
     /// <summary>

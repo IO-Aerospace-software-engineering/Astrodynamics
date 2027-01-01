@@ -13,9 +13,9 @@ using Xunit.Abstractions;
 namespace IO.Astrodynamics.Tests.Body;
 
 /// <summary>
-/// The gravitational parameter of the central term of a geopotential (decision 18 of #457): the GM of the body by
-/// default (D2-A of #444), or the GM of the model with <see cref="GeopotentialCentralTerm.ModelGravitationalParameter"/>,
-/// in the acceleration and in its partials alike.
+/// The central term of a geopotential is the point mass of its body, with the one GM of that body: that of a geocentric orbit
+/// by default for the Earth, which is EGM2008's, or the one given to the body, in the acceleration and in its partials alike.
+/// The harmonics keep the constants of the model.
 /// </summary>
 public class GeopotentialCentralTermTests
 {
@@ -39,85 +39,41 @@ public class GeopotentialCentralTermTests
 
     private static GeopotentialGravitationalField FieldOf(CelestialItem body) => (GeopotentialGravitationalField)body.Field;
 
-    private static CelestialBody Earth(ushort degree, GeopotentialCentralTerm centralTerm) =>
-        new(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch,
-            new GeopotentialModelParameters(Model, degree) { CentralTerm = centralTerm });
+    /// <summary>The Earth with a field, with the GM the library gives it or that of the kernels, given.</summary>
+    private static CelestialBody Earth(ushort degree, bool kernelGm = false) =>
+        new(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, GeopotentialTestModels.OfEarth(Model, degree),
+            gravitationalParameter: kernelGm ? TestHelpers.EarthKernelGm : null);
 
     [Fact]
-    public void ByDefault_TheCentralTermTakesTheGmOfTheBody()
+    public void TheField_TakesTheConstantsOfItsModel_AndTheGmOfItsBody()
     {
-        // Arrange
-        var parameters = new[]
-        {
-            new GeopotentialModelParameters(Model, 10), new GeopotentialModelParameters(ModelStream(), 10),
-            new GeopotentialModelParameters(Model, 10, 3.9e14, 6.4e6),
-            new GeopotentialModelParameters(ModelStream(), 10, 3.9e14, 6.4e6)
-        };
+        // Arrange: a model of other constants than those of the Earth
+        var parameters = GeopotentialTestModels.OfEarth(ModelStream(), 10, 3.9e14, 6.4e6);
 
         // Act
-        var fields = Array.ConvertAll(parameters,
-            p => FieldOf(new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, p)));
-        var withoutBody = new GeopotentialGravitationalField(new StreamReader(ModelStream()), 10);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, parameters);
+        var given = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, parameters,
+            gravitationalParameter: TestHelpers.EarthKernelGm);
 
-        // Assert
-        Assert.Equal(GeopotentialCentralTerm.BodyGravitationalParameter, default(GeopotentialCentralTerm));
-        Assert.All(parameters, p => Assert.Equal(GeopotentialCentralTerm.BodyGravitationalParameter, p.CentralTerm));
-        Assert.All(fields, f => Assert.Equal(GeopotentialCentralTerm.BodyGravitationalParameter, f.CentralTerm));
-        Assert.Equal(GeopotentialCentralTerm.BodyGravitationalParameter, withoutBody.CentralTerm);
+        // Assert: the model never changes the GM of the body, which every point-mass computation reads
+        Assert.Equal(3.9e14, FieldOf(earth).GravitationalParameter);
+        Assert.Equal(6.4e6, FieldOf(earth).ReferenceRadius);
+        Assert.Equal(Egm2008Gm, earth.GM);
+        Assert.Equal(3.9e14, FieldOf(given).GravitationalParameter);
+        Assert.Equal(TestHelpers.EarthKernelGm.Value, given.GM);
     }
 
-    [Fact]
-    public void WithTheModelCentralTerm_TheFieldTakesIt_AndTheBodyKeepsItsGm()
-    {
-        // Arrange
-        var byPath = new GeopotentialModelParameters(Model, 10)
-            { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter };
-        var byStream = new GeopotentialModelParameters(ModelStream(), 10, 3.9e14, 6.4e6)
-            { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter };
-        var reference = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch);
-
-        // Act
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, byPath);
-        var other = new CelestialBody(PlanetsAndMoons.Earth.NaifId, Frames.Frame.ICRF, Epoch, byStream);
-
-        // Assert: the field takes the option and the constants of the model; the GM of the body, which every other
-        // point-mass computation reads, and the name of the model in the CDM do not change
-        Assert.Equal(GeopotentialCentralTerm.ModelGravitationalParameter, byPath.CentralTerm);
-        Assert.Equal(GeopotentialCentralTerm.ModelGravitationalParameter, FieldOf(earth).CentralTerm);
-        Assert.Equal(Egm2008Gm, FieldOf(earth).GravitationalParameter);
-        Assert.Equal(Egm2008Radius, FieldOf(earth).ReferenceRadius);
-        Assert.Equal("EGM2008", FieldOf(earth).ModelName);
-        Assert.Equal(reference.GM, earth.GM);
-        Assert.Equal(GeopotentialCentralTerm.ModelGravitationalParameter, FieldOf(other).CentralTerm);
-        Assert.Equal(3.9e14, FieldOf(other).GravitationalParameter);
-        Assert.Equal(reference.GM, other.GM);
-    }
-
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(2)]
-    public void CentralTerm_NotAMember_Throws(int value)
-    {
-        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new GeopotentialModelParameters(Model, 10) { CentralTerm = (GeopotentialCentralTerm)value });
-        Assert.Equal("CentralTerm", exception.ParamName);
-    }
-
-    public static TheoryData<GeopotentialCentralTerm, string, bool> DegreeZeroCases
+    public static TheoryData<bool, string, bool> DegreeZeroCases
     {
         get
         {
-            var data = new TheoryData<GeopotentialCentralTerm, string, bool>();
-            foreach (var centralTerm in new[]
-                     {
-                         GeopotentialCentralTerm.BodyGravitationalParameter,
-                         GeopotentialCentralTerm.ModelGravitationalParameter
-                     })
+            var data = new TheoryData<bool, string, bool>();
+            foreach (var kernelGm in new[] { false, true })
             {
                 foreach (var state in new[] { "LEO", "GEO", "polar" })
                 {
-                    data.Add(centralTerm, state, false);
-                    data.Add(centralTerm, state, true);
+                    data.Add(kernelGm, state, false);
+                    data.Add(kernelGm, state, true);
                 }
             }
 
@@ -126,24 +82,23 @@ public class GeopotentialCentralTermTests
     }
 
     /// <summary>
-    /// A field of degree 0 is the point mass of the GM of its central term: the GM of the body by default, the GM of the
-    /// model (EGM2008's for the Earth) with the option, in the acceleration and in its partials, for a state in ICRF and
-    /// in the Earth-fixed frame.
+    /// A field of degree 0 is the point mass of the GM of its body: that of a geocentric orbit by default, the one given
+    /// otherwise, in the acceleration and in its partials, for a state in ICRF and in the Earth-fixed frame.
     /// </summary>
     [Theory]
     [MemberData(nameof(DegreeZeroCases))]
-    public void DegreeZero_IsThePointMassOfTheGmOfTheCentralTerm(GeopotentialCentralTerm centralTerm, string stateName,
+    public void DegreeZero_IsThePointMassOfTheGmOfTheBody(bool kernelGm, string stateName,
         bool earthFixed)
     {
         // Arrange
-        var earth = Earth(0, centralTerm);
+        var earth = Earth(0, kernelGm);
         var state = State(stateName, earth);
         if (earthFixed)
         {
             state = state.ToFrame(earth.Frame).ToStateVector();
         }
 
-        double gm = centralTerm == GeopotentialCentralTerm.ModelGravitationalParameter ? Egm2008Gm : earth.GM;
+        double gm = kernelGm ? TestHelpers.EarthKernelGm.Value : Egm2008Gm;
         var position = state.Position;
         double r = position.Magnitude();
         var expected = position * (-gm / (r * r * r));
@@ -167,9 +122,10 @@ public class GeopotentialCentralTermTests
         // Assert
         double error = (acceleration - expected).Magnitude() / expected.Magnitude();
         double partialsError = RelativeFrobenius(partials, expectedPartials);
-        double fromTheOther = (acceleration - position * (-(gm == earth.GM ? Egm2008Gm : earth.GM) / (r * r * r)))
+        double otherGm = kernelGm ? Egm2008Gm : TestHelpers.EarthKernelGm.Value;
+        double fromTheOther = (acceleration - position * (-otherGm / (r * r * r)))
             .Magnitude() / expected.Magnitude();
-        _output.WriteLine($"MEASURE central term with the model GM (decision 18 of #457), degree 0, {centralTerm}, " +
+        _output.WriteLine($"MEASURE central term, degree 0, GM of the {(kernelGm ? "kernels" : "geocentric orbit")}, " +
                           $"{stateName}, {(earthFixed ? "Earth-fixed" : "ICRF")}: acceleration {error:E2}, partials " +
                           $"{partialsError:E2} from the point mass; {fromTheOther:E3} from the point mass of the other GM");
         // Bounds, twice the worst of the twelve cases over Linux, Windows and macOS arm64 (CI of 77b509c, 2026-10-27, the worst on Linux:
@@ -179,28 +135,28 @@ public class GeopotentialCentralTermTests
         Assert.True(error < 1.7e-15, $"acceleration {error:E2}");
         Assert.True(partialsError < 1.2e-15, $"partials {partialsError:E2}");
         Assert.Equal(samePartials, partials);
-        Assert.True(System.Math.Abs(fromTheOther - System.Math.Abs(Egm2008Gm / earth.GM - 1.0)) < 1e-12,
+        Assert.True(System.Math.Abs(fromTheOther - System.Math.Abs(otherGm / gm - 1.0)) < 1e-12,
             $"{fromTheOther:E3}");
     }
 
     /// <summary>
     /// A field of degree 0 reads no orientation of its body (lot 4 of #457): at an epoch the Earth orientation file of the
     /// tests does not cover (it ends on 2026-05-11), its acceleration and its partials are the point mass of the GM of its
-    /// central term, the closed form in the same arithmetic, bit for bit, where a rotation to the Earth-fixed frame would
+    /// body, the closed form in the same arithmetic, bit for bit, where a rotation to the Earth-fixed frame would
     /// have read no orientation.
     /// </summary>
     [Theory]
-    [InlineData(GeopotentialCentralTerm.BodyGravitationalParameter)]
-    [InlineData(GeopotentialCentralTerm.ModelGravitationalParameter)]
-    public void DegreeZero_ReadsNoOrientationOfTheBody(GeopotentialCentralTerm centralTerm)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DegreeZero_ReadsNoOrientationOfTheBody(bool kernelGm)
     {
         // Arrange
         var epoch = new TimeSystem.Time(2030, 1, 1, 0, 0, 0, TimeScale.TDB);
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch,
-            new GeopotentialModelParameters(Model, 0) { CentralTerm = centralTerm });
+            GeopotentialTestModels.OfEarth(Model, 0), gravitationalParameter: kernelGm ? TestHelpers.EarthKernelGm : null);
         var state = new KeplerianElements(6778137.0, 0.0005, 51.6 * Deg, 20.0 * Deg, 15.0 * Deg, 0.0, earth, epoch,
             Frames.Frame.ICRF).ToStateVector();
-        double gm = centralTerm == GeopotentialCentralTerm.ModelGravitationalParameter ? Egm2008Gm : earth.GM;
+        double gm = kernelGm ? TestHelpers.EarthKernelGm.Value : Egm2008Gm;
         var position = state.Position;
         double r = position.Magnitude();
         var expectedPartials = new double[9];
@@ -217,7 +173,7 @@ public class GeopotentialCentralTermTests
     }
 
     /// <summary>
-    /// The field of degree 2 of the Earth with the option against the whole field of EGM2008 written in Cartesian
+    /// The field of degree 2 of the Earth against the whole field of EGM2008 written in Cartesian
     /// coordinates, central term included, with its GM and radius (<see cref="GeopotentialConstantsTests.DegreeTwo"/>),
     /// independently of the Legendre functions and Cunningham recursions of the library.
     /// </summary>
@@ -226,11 +182,11 @@ public class GeopotentialCentralTermTests
     [InlineData(7178137.0, -60.0, -120.0)]
     [InlineData(6878137.0, 85.0, 10.0)]
     [InlineData(42164137.0, 0.05, 75.0)]
-    public void DegreeTwo_WithTheModelCentralTerm_IsTheClosedFormFieldOfEgm2008(double radius, double latitude,
+    public void DegreeTwo_IsTheClosedFormFieldOfEgm2008(double radius, double latitude,
         double longitude)
     {
         // Arrange: a body-fixed position, so that no rotation enters
-        var earth = Earth(2, GeopotentialCentralTerm.ModelGravitationalParameter);
+        var earth = Earth(2);
         double phi = latitude * Deg, lambda = longitude * Deg;
         var position = new Vector3(radius * System.Math.Cos(phi) * System.Math.Cos(lambda),
             radius * System.Math.Cos(phi) * System.Math.Sin(lambda), radius * System.Math.Sin(phi));
@@ -260,29 +216,29 @@ public class GeopotentialCentralTermTests
 
         double error = (acceleration - expected).Magnitude() / expected.Magnitude();
         double partialsError = RelativeFrobenius(partials, expectedPartials);
-        _output.WriteLine($"MEASURE central term with the model GM (decision 18 of #457), degree 2 at {radius:F0} m, " +
+        _output.WriteLine($"MEASURE central term, degree 2 at {radius:F0} m, " +
                           $"{latitude}°, {longitude}°: acceleration {error:E2}, partials {partialsError:E2} from the " +
                           "closed form of EGM2008");
         // Bounds, twice the worst of the four positions over Linux, Windows and macOS arm64 (CI of 77b509c, 2026-10-27, the worst on Linux:
         // acceleration 3.8e-16, partials 2.9e-10 at GEO, where the central differences of the closed form lose ε r / h,
-        // 4.7e-10); the GM of the body in the central term would leave 1.5e-8 in both
+        // 4.7e-10); the GM of the kernels in the central term would leave 1.5e-8 in both
         Assert.True(error < 7.7e-16, $"acceleration {error:E2}");
         Assert.True(partialsError < 5.9e-10, $"partials {partialsError:E2}");
     }
 
     /// <summary>
-    /// With the option, the field of the Earth for a state relative to the solar system barycentre, as a propagation in
-    /// SSB mode evaluates it, is the field for the same state relative to the Earth: the option is the field's, whatever
+    /// The field of the Earth for a state relative to the solar system barycentre, as a propagation in
+    /// SSB mode evaluates it, is the field for the same state relative to the Earth: the GM is the body's, whatever
     /// the observer of the state.
     /// </summary>
     [Theory]
     [InlineData("LEO")]
     [InlineData("GEO")]
     [InlineData("polar")]
-    public void WithTheModelCentralTerm_AStateRelativeToTheBarycentre_TakesTheSameField(string stateName)
+    public void AStateRelativeToTheBarycentre_TakesTheSameField(string stateName)
     {
         // Arrange
-        var earth = Earth(10, GeopotentialCentralTerm.ModelGravitationalParameter);
+        var earth = Earth(10);
         var state = State(stateName, earth);
         var relativeToSsb = state.RelativeTo(Barycenters.SolarSystemBarycenter, Aberration.None).ToStateVector();
 
@@ -297,7 +253,7 @@ public class GeopotentialCentralTermTests
         // Assert: the translation to the barycentre and back rounds the position to its last bits at 1.5e11 m
         double error = (acceleration - expected).Magnitude() / expected.Magnitude();
         double partialsError = RelativeFrobenius(partials, expectedPartials);
-        _output.WriteLine($"MEASURE central term with the model GM (decision 18 of #457), {stateName} relative to the " +
+        _output.WriteLine($"MEASURE central term, {stateName} relative to the " +
                           $"SSB: acceleration {error:E2}, partials {partialsError:E2} from the same state relative to the Earth");
         // Bounds, twice the worst of the three states over Linux, Windows and macOS arm64 (CI of 77b509c, 2026-10-27, the worst on Linux:
         // acceleration 1.7e-12, partials 2.6e-12, LEO); the other GM would leave 1.5e-8
@@ -305,40 +261,22 @@ public class GeopotentialCentralTermTests
         Assert.True(partialsError < 5.3e-12, $"partials {partialsError:E2}");
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnotherBody_WithTheModelCentralTerm_IsBitIdenticalToTheGmOfTheBody(bool ownConstants)
-    {
-        // Arrange: the Moon, whose field takes its kernel GM without constants, or the same given explicitly: its model
-        // GM is then the GM of the body, and the option changes nothing
-        var reference = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch);
-        GeopotentialModelParameters Parameters(GeopotentialCentralTerm centralTerm) => ownConstants
-            ? new GeopotentialModelParameters(Model, 10, reference.GM, reference.EquatorialRadius)
-                { CentralTerm = centralTerm }
-            : new GeopotentialModelParameters(Model, 10) { CentralTerm = centralTerm };
-        var withBody = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch,
-            Parameters(GeopotentialCentralTerm.BodyGravitationalParameter));
-        var withModel = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch,
-            Parameters(GeopotentialCentralTerm.ModelGravitationalParameter));
-        var state = new KeplerianElements(1.938e6, 0.01, 1.0, 0.3, 0.2, 0.1, withModel, Epoch, Frames.Frame.ICRF)
-            .ToStateVector();
-
-        // Act and assert
-        AssertBitIdentical(withBody, withModel, state);
-    }
-
+    /// <summary>
+    /// The Earth given the GM of a geocentric orbit, or the same GM counted in TDB seconds, is the Earth of the library, bit
+    /// for bit for the first and to the rounding of the change of seconds for the second.
+    /// </summary>
     [Fact]
-    public void Earth_WithTheGmOfTheBodyGivenExplicitly_IsBitIdenticalToTheDefault()
+    public void Earth_WithItsGmGivenExplicitly_HasTheSameField()
     {
         // Arrange
-        var byDefault = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch,
-            new GeopotentialModelParameters(Model, 10));
-        var explicitly = Earth(10, GeopotentialCentralTerm.BodyGravitationalParameter);
-        var state = State("LEO", explicitly);
+        var byDefault = Earth(10);
+        CelestialBody Given(GravitationalParameter gm) =>
+            new(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, GeopotentialTestModels.OfEarth(Model, 10), gravitationalParameter: gm);
+        var inTt = new GravitationalParameter(Egm2008Gm, TimeScale.TT);
 
         // Act and assert
-        AssertBitIdentical(byDefault, explicitly, state);
+        AssertBitIdentical(byDefault, Given(inTt), State("LEO", byDefault));
+        Assert.Equal(byDefault.GM, Given(inTt.In(TimeScale.TDB)).GM, 0.1);
     }
 
     private static void AssertBitIdentical(CelestialBody expected, CelestialBody actual, StateVector state)
@@ -355,6 +293,34 @@ public class GeopotentialCentralTermTests
         Assert.Equal(expectedAcceleration.Y, acceleration.Y);
         Assert.Equal(expectedAcceleration.Z, acceleration.Z);
         Assert.Equal(expectedPartials, partials);
+    }
+
+    /// <summary>
+    /// The attraction of a body and its partials take the GM of that body, whatever the GM of the object its state is about:
+    /// the observer of a state is often another object of the same identifier (#1136).
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public void AStateAboutAnotherObjectOfTheBody_IsAttractedWithTheGmOfTheBody(ushort degree)
+    {
+        // Arrange: one position, about the body and about an Earth of the other GM
+        var earth = Earth(degree, kernelGm: true);
+        var own = State("LEO", earth);
+        var other = new StateVector(own.Position, own.Velocity, Earth(degree), own.Epoch, own.Frame);
+
+        // Act
+        var expected = earth.EvaluateGravitationalAcceleration(own);
+        var actual = earth.EvaluateGravitationalAcceleration(other);
+        var expectedPartials = new double[9];
+        var actualPartials = new double[9];
+        earth.TryAccumulateGravitationalPositionPartials(own, expectedPartials);
+        earth.TryAccumulateGravitationalPositionPartials(other, actualPartials);
+
+        // Assert
+        Assert.NotEqual(earth.GM, ((CelestialItem)other.Observer).GM);
+        Assert.Equal(expected, actual);
+        Assert.Equal(expectedPartials, actualPartials);
     }
 
     /// <summary>LEO 400 km at 51.6°, GEO, or a polar LEO at 89.9° of latitude, in ICRF.</summary>
