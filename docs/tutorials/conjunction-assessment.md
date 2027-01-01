@@ -341,8 +341,7 @@ Watch for these indicators:
   propagated covariance has left the domain where the probability was
   measured to agree with a Monte Carlo.
 - **Comparing with another service**: most services give a 2D probability. On a
-  slow encounter (`LowRelativeVelocityEncounter`), or when an uncertainty of
-  kilometres bends with the orbit, it can be far below the real one: see
+  slow encounter, or when an uncertainty of kilometres bends with the orbit, it can be far below the real one: see
   [The probability of collision](../reference/conjunction-assessment.md#the-probability-of-collision).
 - **Hard-body radius**: Setting this too large inflates probability
   artificially. Use realistic physical dimensions.

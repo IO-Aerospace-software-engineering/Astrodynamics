@@ -50,7 +50,10 @@ AAS 23-398, 2023).
   line of orbits, between where it is given and the known object: the maximum of Frisbee (2015), on the real motion
   (`CollisionProbability.FrisbeeMax`), and `SingleCovarianceMaximumPcUsed` is raised. It is not a bound of every uncertainty
   that can be imagined: one of the velocity too can give more in a slow encounter. Hiding either of the two covariances of
-  the 53 encounters gave at least the probability each time.
+  the 53 encounters gave at least the probability each time. When the known uncertainty is long enough to bend with the orbit,
+  the worst line is not that of the closest approach but of a date up to minutes away, at up to twice the probability: the
+  search reads the whole approach, and no node of a grid of dates and lengths was above it (`ExpectedCollisionsTests`, eight
+  encounters, the grid 0.02 % to 5 % below).
 - **Both are missing.** There is no probability, and `CovarianceUnavailable` is raised.
 
 ### The 2D probability, by its name
@@ -61,7 +64,9 @@ TCA, to compare with a service that gives it. No analysis, ranking, avoidance op
 ### Cost
 
 About 1 to 4 ms for a fast encounter, and 50 to 600 ms for two objects that stay together for an orbit (one core of a
-2.1 GHz Xeon, 2027-01-01). The 2D probability takes 0.2 ms. `Screen` computes it only for the candidates
+2.1 GHz Xeon, 2027-01-01). The 2D probability takes 0.2 ms. The greatest probability with one covariance only takes 20 to
+40 ms, and 0.2 to 0.4 s when the known uncertainty bends with the orbit: about 6 s for a search of 18 burns, which has
+one or several to compute for each. `Screen` computes it only for the candidates
 closer than `MaxMissDistanceMeters`.
 
 ## Covariance at TCA
@@ -215,7 +220,49 @@ probability only to ±50 % or worse. `NonlinearCovariancePropagation` therefore 
 domain, not a measured failure. No new measurement bears on the threshold: the encounters of #403 below reach ν = 0.37
 at most.
 
-@@SLOW@@
+### Slow encounters
+
+Two objects on neighbouring orbits meet slowly, and the one turns about the centre of the Earth while the other passes: the
+relative motion is not a straight line. The probability of the library follows that motion, and needs no warning. A 2D
+probability does not: it can be half of the real one, or half as much again, with no speed or size that tells where.
+`EncounterQualityFlags.LowRelativeVelocityEncounter` and its two thresholds, which tried to, are removed in 14.0.0
+([#1137](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1137)).
+
+**What one encounter counts.** The probability goes from the farthest point before the closest approach to the farthest after,
+half an orbit at most on each side. Two objects on neighbouring orbits come close again about every half orbit, and with an
+along-track uncertainty of kilometres they can also collide away from the closest approach: what happens between the two
+farthest points is in the probability of this encounter, and the rest in that of the next, which `AnalyzeAll` lists.
+
+It is an expected number of collisions: a pair that meets, parts and meets again within the encounter counts twice. The
+number is then a little above the share of the pairs that meet at least once, on the safe side (1.07 and 1.11 times in the
+two rows below where this happens).
+
+**Measured against a Monte Carlo** of the two orbits, each pair propagated exactly in the two-body problem
+(`FosterMonteCarloValidationTests`, `LongValidation`, 2027-01-01, 3e6 pairs a row): a LEO at 700 km, 24 h after the
+initial states, a pass 200 m away without drift, R = 500 m, initial sigmas of 100 m and 0.1 m/s scaled apart in position (pos)
+and velocity (vel), the relative velocity along the normal (N) or the radial (R). The two last columns divide the
+probability of the library, then the 2D one, by that of the Monte Carlo over the encounter:
+
+| Scales | Relative velocity | Probability | Monte Carlo | 99 % interval | Library / MC | 2D / MC |
+|---|---|---|---|---|---|---|
+| pos × 1, vel × 1 | 3 m/s, N | 7.113e-3 | 7.099e-3 | [6.975e-3, 7.225e-3] | 1.002 | 0.997 |
+| pos × 1, vel × 1 | 2 m/s, N | 7.164e-3 | 7.152e-3 | [7.027e-3, 7.278e-3] | 1.002 | 0.991 |
+| pos × 1, vel × 1 | 1.5 m/s, N | 7.234e-3 | 7.221e-3 | [7.095e-3, 7.348e-3] | 1.002 | 0.984 |
+| pos × 1, vel × 1 | 0.3 m/s, N | 5.390e-3 | 4.876e-3 | [4.773e-3, 4.981e-3] | 1.105 | 1.541 |
+| pos × 10, vel × 1 | 3 m/s, N | 5.612e-4 | 5.620e-4 | [5.274e-4, 5.982e-4] | 0.999 | 0.856 |
+| pos × 1, vel × 10 | 3 m/s, N | 4.887e-4 | 5.247e-4 | [4.912e-4, 5.597e-4] | 0.931 | 0.980 |
+| pos × 10, vel × 10 | 3 m/s, N | 2.778e-4 | 2.717e-4 | [2.478e-4, 2.972e-4] | 1.023 | 0.898 |
+| pos × 1, vel × 1 | 3 m/s, R | 1.300e-2 | 1.214e-2 | [1.198e-2, 1.231e-2] | 1.071 | 0.547 |
+| pos × 10, vel × 10 | 3 m/s, R | 3.613e-4 | 3.457e-4 | [3.187e-4, 3.743e-4] | 1.045 | 0.470 |
+
+The Monte Carlo counts a pair once, and the two rows at 1.105 and 1.071 are those where pairs meet twice: counted once for
+each meeting, it gives 5.332e-3 and 1.312e-2, within 1.1 % of the library. The row at 0.931 is the limit of the method: with
+velocities scaled alone, each object is uncertain by about 260 km along its track, and the number comes out 6 to 8 % low.
+
+On fast encounters whose along-track spread bends with the orbit, 24 to 72 h after the initial states and up to
+ν = 0.16, the library is within 1.2 % of the Monte Carlo (six encounters, 8.6 km/s), and with drag and
+EGM2008 8×8 over 72 h, the secondary propagated with every force, within its 99 % interval (four encounters).
+
 ## ConjunctionAssessment Methods
 
 | Method | Description |
@@ -408,8 +455,6 @@ The ages of the covariances are `ProtectedCovariance.Age` and `SecondaryCovarian
 | `ReadRangeRateOverWindow` | false | On two propagations, also read the range rate over the whole window, every `MaxEventSearchStep` at most, and bisect each change from negative to positive ([#628](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/628), opt-in by decision 54 of #457): finds the minima no minimum of the Hermite seeds (slow co-orbital passes at long or mixed steps), about 6 times the cost of the search on a fast pass; `ArgumentException` where the search is sampled (R18 of #668) |
 | `SecondaryHardBodyRadiusMeters` | null | Hard-body radius of a secondary that gives none (5 m when null); a value that differs from the radius a secondary spacecraft gives throws (see the table above, [#683](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/683)) |
 | `BisectionToleranceSeconds` | 1e-9 s | TCA refinement tolerance; the epochs have a resolution of 100 ns, which bounds the refinement below this value: below a tick the bisection ends on a bracket one tick wide and returns its tick nearer the zero, half a tick from it at most ([#624](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/624)); a tolerance of a tick or more ends on the middle of its bracket, in ticks, the middle of each step of the bisection being taken in ticks too (#624: through `TimeSpan.FromSeconds` it could fall a tick low) |
-| `LowRelativeSpeedThresholdMetersPerSecond` | 1 m/s | Below this relative speed, `LowRelativeVelocityEncounter` is raised |
-| `EncounterArcThresholdRadians` | 2.5 | At or above this encounter arc θ = n (R + 3σ_v) / v_rel, `LowRelativeVelocityEncounter` is raised too ([Slow encounters](#slow-encounters)); `double.PositiveInfinity` off |
 | `StaleCovarianceThreshold` | 60 s | Covariance age beyond which `StaleCovarianceUsed` is raised (covariance held in RTN) |
 | `CovariancePropagation` | `Covariance` mode, no noise, no consider parameter | Propagation of the covariance of the participants to TCA; `CovariancePropagationOptions.None` for the covariance held in RTN, null throwing `ArgumentNullException` in `init` (R06 of #668, structuring choice 3, decided by S. Guillet, 2026-11-19: null held it in RTN before 11.0.0, and is Auto in `PropagationOptions`). `StateTransitionOnly` and `IncludeInStepControl` are rejected (`ArgumentException`), as is a consider parameter whose force a propagated participant lacks |
 | `ComputeNonlinearityIndex` | false | Whether the non-linearity index of each propagated covariance is computed (12 STM propagations per participant) |
@@ -420,8 +465,7 @@ read by `Analyze` and `AnalyzeAll` and contained in `ScreeningOptions.Analysis` 
 (structuring choice 2 of #668). A value out of its range throws where it is set, at init, naming the property (D1
 of #668; before 11.0.0, at the start of the analysis): a `SampleStep` or a `MaxEventSearchStep` that is not positive and
 a `SecondaryHardBodyRadiusMeters` that is not finite or is negative `ArgumentOutOfRangeException`, a
-`NonlinearityIndexThreshold` that is not positive and finite and an `EncounterArcThresholdRadians` that is NaN, zero
-or negative `ArgumentOutOfRangeException`, a `CovariancePropagation`
+`NonlinearityIndexThreshold` that is not positive and finite `ArgumentOutOfRangeException`, a `CovariancePropagation`
 of `StateTransitionOnly` or with `IncludeInStepControl` `ArgumentException`.
 
 ## The probability a better knowledge could reach
@@ -471,9 +515,8 @@ Console.WriteLine($"Pc {now:E2}, up to {couldReach:E2} if the orbits were better
   state (r × v = 0: at rest, at the centre, a radial motion) does not define: `Analyze`, `AnalyzeAll`,
   `EvaluateAvoidance` and the CDM export throw `InvalidOperationException` for a protected or secondary state at TCA
   that is rectilinear (#687; a matrix with zero rows was used before 11.0.0).
-- `EncounterQualityFlags.LowRelativeVelocityEncounter` says that the encounter is slow, or long for the size of its
-  covariance ([Slow encounters](#slow-encounters)): a 2D probability of it, from another service, can be wrong. The
-  probability of the library is not in doubt.
+- A 2D probability of a slow encounter, or of one whose uncertainty bends with the orbit, from another service, can be
+  far from that of the library ([Slow encounters](#slow-encounters)).
 - `EncounterQualityFlags.TcaAtWindowEnd` says that the window holds no close approach: the TCA is the closest window end
   (for `AvoidanceOption.MitigatedEncounter`, the end past which the burn carries the encounter, 13.3.0),
   where the objects are in general still closing or already receding, their closest approach outside the window; widen

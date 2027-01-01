@@ -114,9 +114,9 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         // output states, the encounter moved at the rounding level (miss 5.2e-10 m, Pc 3.1e-13 relative; the avoidance
         // option's miss 5.4e-9 m, Pc 4.9e-11 relative; Linux x64, 2026-12-11)
         // #1137 (recaptured, an intended change, decided by S. Guillet, 2027-01-01): the probability is the expected number
-        // of collisions, where it was the 2D Pc: the seven probabilities alone move (the encounter's 6.9e-6, the options'),
-        // every other value bit for bit, compared with 13.10.0 on Linux x64, 2027-01-01
-        ["conjunction-covariance-nonlinearity-avoidance"] = new[] { "F29F768CD8634090D482B5D3771E78376136EB63B45543DC6DDFE2A7770B1962" },
+        // of collisions, where it was the 2D Pc: the seven probabilities alone move (by 2e-6 to 1e-5 relative), the 954
+        // other values bit for bit those of main (94a340f6), compared value by value on Linux x64, 2027-01-01
+        ["conjunction-covariance-nonlinearity-avoidance"] = new[] { "FE7D3AFE50A4FEB04E8BFA08BFC5998F285134141B81FB7894BB6E041E1BB826" },
     };
 
     private readonly CdmPropagatedCovarianceCase _conjunction;

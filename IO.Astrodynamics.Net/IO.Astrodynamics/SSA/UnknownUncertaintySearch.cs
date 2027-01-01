@@ -34,8 +34,9 @@ internal sealed class UnknownUncertaintySearch
     private const double SmallestShare = 0.5;
     private const double SurveyError = 1.0e-2;
 
-    // A round of a climb that gains less than this is the last one
+    // A round of a climb that gains less than this is the last one, on the estimate and on the surveys, which are known to 1 %
     private const double SmallestGain = 1.0e-3;
+    private const double SurveyedSmallestGain = 1.0e-2;
 
     // How many times further than a round went its direction is followed
     private const double LongestStride = 4.0;
@@ -44,6 +45,9 @@ internal sealed class UnknownUncertaintySearch
     // beside the greatest values, and the lengths read there beside that of the distance, in ln
     private const int SurveyedIntervals = 24;
     private const double SurveyedLogarithm = 0.6;
+
+    // A node of that reading under this share of the greatest, or of the top reached from it, leads to no higher one
+    private const double SurveyedShare = 0.7;
 
     // How far the length of the uncertainty is searched, in ln, around the distance of the two means, and the errors of a
     // maximum, in ln and as a share of the interval of its date: the value moves to their second order only
@@ -102,7 +106,7 @@ internal sealed class UnknownUncertaintySearch
         var dates = ExpectedCollisions.DatesOf(_known, _unknown, _radius, _before, _after);
         var climbed = Tops(dates, Estimate).Take(ApproximateClimbs)
             .Select(top => Climb(Estimate, top, (dates.Where(date => date < top.Seconds).DefaultIfEmpty(top.Seconds).Max(),
-                dates.Where(date => date > top.Seconds).DefaultIfEmpty(top.Seconds).Min()), (dates[^1] - dates[0], LongestLogarithm), (DateTolerance, LogarithmTolerance))).ToList();
+                dates.Where(date => date > top.Seconds).DefaultIfEmpty(top.Seconds).Min()), (dates[^1] - dates[0], LongestLogarithm), (DateTolerance, LogarithmTolerance), SmallestGain)).ToList();
 
         // The line at the closest approach too: the estimate can be far too high at a date when the two are far apart
         climbed.Add(Lengthen(Estimate, (Estimate(0.0, 0.0), 0.0, 0.0), LogarithmTolerance));
@@ -148,18 +152,21 @@ internal sealed class UnknownUncertaintySearch
 
         // The lengths, at the dates that count
         greatest = dates.Values.Max();
-        var nodes = dates.Where(date => date.Value > SmallestShare * greatest).SelectMany(date => new[]
+        var nodes = dates.Where(date => date.Value > SurveyedShare * greatest).SelectMany(date => new[]
         {
             (Value: Survey(date.Key, -SurveyedLogarithm), Seconds: date.Key, Logarithm: -SurveyedLogarithm), (Value: date.Value, Seconds: date.Key, Logarithm: 0.0),
             (Value: Survey(date.Key, SurveyedLogarithm), Seconds: date.Key, Logarithm: SurveyedLogarithm)
         }).OrderByDescending(node => node.Value).ToList();
+        double highest = 0.0;
         for (int i = 0; i < nodes.Count; i++)
         {
             var node = nodes[i];
-            if (node.Value > 0.0 && !nodes.Take(i).Any(higher => System.Math.Abs(higher.Seconds - node.Seconds) < 2.1 * step &&
+            if (node.Value > SurveyedShare * highest && !nodes.Take(i).Any(higher => System.Math.Abs(higher.Seconds - node.Seconds) < 2.1 * step &&
                                                                  System.Math.Abs(higher.Logarithm - node.Logarithm) < 1.1 * SurveyedLogarithm))
             {
-                yield return Climb(Survey, node, (from, to), (2.0 * step, SurveyedLogarithm), (SurveyedDateTolerance, SurveyedLogarithmTolerance));
+                var top = Climb(Survey, node, (from, to), (2.0 * step, SurveyedLogarithm), (SurveyedDateTolerance, SurveyedLogarithmTolerance), SurveyedSmallestGain);
+                highest = System.Math.Max(highest, top.Value);
+                yield return top;
             }
         }
     }
@@ -176,7 +183,7 @@ internal sealed class UnknownUncertaintySearch
     // The top reached from a line, one variable after the other, then both together
     private static (double Value, double Seconds, double Logarithm) Climb(Func<double, double, double> function,
         (double Value, double Seconds, double Logarithm) top, (double From, double To) dates, (double Seconds, double Logarithm) reach,
-        (double Seconds, double Logarithm) tolerance)
+        (double Seconds, double Logarithm) tolerance, double gain)
     {
         void Try(Func<double, (double Seconds, double Logarithm)> line, double low, double high, double precision)
         {
@@ -192,12 +199,12 @@ internal sealed class UnknownUncertaintySearch
             double logarithm = top.Logarithm, from = System.Math.Max(before.Seconds - reach.Seconds, dates.From),
                 to = System.Math.Min(before.Seconds + reach.Seconds, dates.To);
             Try(x => (x, logarithm), from, to, tolerance.Seconds * (to - from));
-            if (!(top.Value > (1.0 + SmallestGain) * before.Value))
+            if (!(top.Value > (1.0 + gain) * before.Value))
             {
                 break;
             }
 
-            // The date and the length go together: further in the direction that the two took (M. J. D. Powell, 1964)
+            // The date and the length go together: further in the direction that the two took
             var after = top;
             Try(x => (System.Math.Clamp(before.Seconds + x * (after.Seconds - before.Seconds), dates.From, dates.To),
                     System.Math.Clamp(before.Logarithm + x * (after.Logarithm - before.Logarithm), -LongestLogarithm, LongestLogarithm)),
