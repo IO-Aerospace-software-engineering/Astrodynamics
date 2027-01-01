@@ -121,17 +121,20 @@ public class BackwardPropagationTests
     /// <summary>
     /// The state found, propagated forwards with the same settings, comes back to the state given: every force about the
     /// Earth, the Moon with the Earth and the Sun, Mars alone and the solar system barycentre (TDB seconds), an inertial
-    /// frame that is not ICRF. The bounds are at least twice the worst of Linux, Windows and macOS arm64 (2026-12-28), but that of
-    /// the barycentre: its error is the rounding of a heliocentric state, whose value at one start is a draw. Over 60
+    /// frame that is not ICRF. The bounds are at least twice the worst of Linux, Windows and macOS arm64 (2026-12-28), but those
+    /// of "earth", "ecliptic" and the barycentre, whose value at one start is a draw. With an adaptive step and every
+    /// force, over 60 starts 1 mm apart (2027-01-01): "earth" median 0.8 mm, worst 3.2 mm (3.1 mm with the GM of the
+    /// kernels, 13.10.0), 3.5 mm at this start on Windows; "ecliptic" median 1.8 mm, worst 3.9 mm; about twice the worst.
+    /// The error of the barycentre is the rounding of a heliocentric state. Over 60
     /// starts 1 mm apart it goes up to 92 mm (median 24 mm), up to 112 mm for a run forwards then back, and it grows as
     /// the tolerance tightens (medians 12, 24 and 89 mm at 1e-11, 1e-12 and 1e-13): about twice the worst of these.
     /// </summary>
     [Theory]
-    [InlineData("earth", 3e-3)]
+    [InlineData("earth", 7e-3)]
     [InlineData("moon", 3e-4)]
     [InlineData("mars", 1e-4)]
     [InlineData("ssb", 0.2)]
-    [InlineData("ecliptic", 5e-3)]
+    [InlineData("ecliptic", 8e-3)]
     [InlineData("fixed step", 3e-3)]
     public void TheStateFound_PropagatedForwards_ComesBackToTheState(string name, double bound)
     {
