@@ -83,9 +83,18 @@ never equal to a set of elements, its own included ([Keplerian Elements](kepleri
 | `PerigeeVector()` / `ApogeeVector()` | Apse position vectors, a(1 − e) P̂ (q P̂ within 1e-6 of e = 1, #737) and −a(1 + e) P̂, the apoapsis of an ellipse only (an open orbit throws `InvalidOperationException`, #737): P̂ the perifocal axis of the elements (Ω, ω, i), defined at e = 0 (at ω from the node); for a state, the part of its eccentricity vector in its orbit plane, normalized, or its unit node vector when that part is zero, x̂ for an equatorial orbit (#686); for a TLE, the axis of its osculating elements at its epoch; mean elements throw, as `ToStateVector()` and `EccentricityVector()` do |
 | `PerigeeVelocity()` / `ApogeeVelocity()` | Apse velocities (m/s) |
 
-The elements above are those of the position and the velocity as the state holds them: give a state in a rotating frame
-(ITRF93, TIRS, a body-fixed frame) in an inertial one first, `state.ToFrame(Frame.ICRF)`, since its velocity is relative to
-axes that turn ([#1131](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1131)).
+The velocity of a state in a rotating frame (ITRF93, TIRS, a body-fixed frame) is relative to axes that turn, and no conic
+describes the motion on them. Its elements are therefore those of the same state in ICRF ([#1131](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1131),
+13.10.0; before, those of the relative velocity: a semi-major axis of 6252 km for 6975 km in low orbit):
+
+- the numbers (`SemiMajorAxis()`, `Inclination()`, `TrueAnomaly()`, `Period()`, ...) are those of
+  `state.ToFrame(Frame.ICRF)`, the angles of the plane counted from the equator of the ICRF;
+- `ToKeplerianElements`, `ToEquinoctial` and `AtEpoch` return elements whose `Frame` is `Frame.ICRF`;
+- the vectors (`SpecificAngularMomentum()`, `EccentricityVector()`, `AscendingNodeVector()`, `PerigeeVector()`,
+  `ApogeeVector()`) are the same vectors on the axes of the frame of the state.
+
+A state in an inertial frame (ICRF, GCRF, ECLIPJ2000, TEME, ...) has its elements in that frame, as before, bit for bit.
+Elements built by hand in a rotating frame are not converted: give them in an inertial one.
 
 A rectilinear state (r × v = 0: a radial motion, a zero velocity, the centre) or a non-finite one has no orbit plane and
 no RTN frame, and every member that reads the plane throws `InvalidOperationException` (#687; SPICE `oscltx` signals
