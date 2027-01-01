@@ -18,5 +18,15 @@ python3 tools/nasa_encounters/extract_cases.py /tmp/cases IO.Astrodynamics.Net/I
 
 Two terms of the covariances of Alfano's case 6 differ across the diagonal: the upper triangle repeats a neighbour, the lower one is taken.
 
+`extract_density.py` and `density.m` give what `density.csv` holds, the 53 encounters with the error of the air density that the two objects share: the
+comments `DCP` of the messages, and the result of NASA's own program without and with its correction, which NASA does not publish. They need the whole archive of
+the CARA Analysis Tools at the same commit and Octave 8 or later; about 40 minutes on four cores, `1:4:53` to `4:4:53` in parallel:
+
+```bash
+python3 tools/nasa_encounters/extract_density.py prepare <CARA>/DataFiles/PcTestCaseCDMs <encounters.csv> /tmp/density
+octave-cli tools/nasa_encounters/density.m <CARA>/DistributedMatlab /tmp/density/inputs.txt /tmp/density/results.txt 1:53
+python3 tools/nasa_encounters/extract_density.py write <CARA>/DataFiles/PcTestCaseCDMs <encounters.csv> /tmp/density <density.csv>
+```
+
 The files themselves are under the NASA Open Source Agreement 1.3 and are not in this repository: only numbers, names and dates are kept,
 with their source. What the results are is in `docs/guides/validation.md`, "Against Real Encounters Of NASA".

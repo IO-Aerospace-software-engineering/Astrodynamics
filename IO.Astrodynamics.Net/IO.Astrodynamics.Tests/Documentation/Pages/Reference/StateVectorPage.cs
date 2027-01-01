@@ -83,4 +83,17 @@ internal static class StateVectorPage
         var sv = new StateVector(position, velocity, earth, epoch, covarianceMatrix);
         #endregion
     }
+
+    // docs/reference/state-vector.md, "The Error of the Air"
+    internal static void Block04(StateVector state, CelestialBody earth)
+    {
+        #region docs/reference/state-vector.md:4
+        // Inputs: state (StateVector, with its covariance), earth (CelestialBody)
+        // The density known to 15 %; an air twice as dense would move the object by 130 m down, 42 km along its track and 5 m across it
+        var error = new AtmosphereError(earth, relativeDensityError: 0.15,
+            positionSensitivityRtn: new Vector3(-130.0, 42000.0, 5.0), velocitySensitivityRtn: new Vector3(-46.0, 0.07, 0.09));
+        var known = state.WithAtmosphereError(error);
+        Console.WriteLine(known.AtmosphereError.IsNone);
+        #endregion
+    }
 }

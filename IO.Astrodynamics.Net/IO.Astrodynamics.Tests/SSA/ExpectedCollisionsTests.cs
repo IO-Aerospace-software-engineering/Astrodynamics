@@ -184,7 +184,7 @@ public class ExpectedCollisionsTests
         var (first, second, radius) = Encounter("METOP-A");
         (double Probability, TimeSystem.Time? Meeting) With(params double[] burns)
         {
-            var (probability, meeting) = new EncounterProbability(first, first.Covariance, second, second.Covariance, radius,
+            var (probability, meeting) = new EncounterProbability(new PairUncertainty(first, second), radius,
                 [..burns.Select(seconds => first.Epoch.AddSeconds(seconds))]).Compute();
             return (probability!.Value, meeting);
         }

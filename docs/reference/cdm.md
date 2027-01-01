@@ -269,6 +269,21 @@ propagation has there, less the fuel of the burns done by TCA, a burn at TCA inc
 it is `GetTotalMass()`. Before 13.4.0 it was the mass at the end of the propagation, the burns after TCA included:
 999.537 kg for a spacecraft of 1000 kg whose one burn, 1 m/s at an Isp of 220 s, came 30 minutes after the encounter.
 
+### The error of the air
+
+For an object whose covariance says what comes from the density of the air, the CDM writes it in the words that the service of space-track.org uses, in
+the comments of its state, and `Cdm.ToStateVector` reads it again (14.0.0):
+
+```text
+COMMENT DCP Density Forecast Uncertainty = 0.15
+COMMENT DCP Sensitivity Vector RTN Pos = -131.4 42018.4 5.1 [m]
+COMMENT DCP Sensitivity Vector RTN Vel = -46.3 0.073 0.089 [m/sec]
+```
+
+When the probability counts that error once for the two objects, a comment beside it says so: the two covariances of the message alone give another
+number. The standard has no field for either. The density that the comments speak of is that of the body at the centre of the message; the error of
+another air is not written.
+
 ### Propagated covariance
 
 For a participant whose covariance was propagated (`CovarianceSource.Propagated`):
@@ -450,6 +465,10 @@ Console.WriteLine(encounter);
 The alerts of space-track.org give the radius that the service used, the effect of the density of the air and other values in
 their comments, which the standard has no field for. `Comments` of each block holds them as written, and `CdmNotes.Read(cdm)` finds the values, with the
 limits that the observations pass ([What an alert says in its comments](space-track.md#what-an-alert-says-in-its-comments), 13.9.0).
+
+The effect of the density of the air (the comments `DCP`) goes to the state that `ToStateVector` gives, `StateVector.AtmosphereError`, and
+`ToEncounter` counts it once for the two objects (14.0.0, [The air that two objects share](../guides/shared-air-density.md)). `COLLISION_PROBABILITY`
+of the message stays as it is written.
 
 ## See Also
 

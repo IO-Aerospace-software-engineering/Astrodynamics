@@ -23,7 +23,7 @@ internal sealed class EquinoctialUncertainty : OrbitUncertainty
 
     private readonly int _sense;
 
-    private EquinoctialUncertainty(double gm, int sense, double[] elements, double[] root) : base(gm, elements, root)
+    private EquinoctialUncertainty(double gm, int sense, double[] elements, double[] root, double[] common) : base(gm, elements, root, common)
     {
         _sense = sense;
     }
@@ -34,7 +34,7 @@ internal sealed class EquinoctialUncertainty : OrbitUncertainty
     /// <summary>
     /// The uncertainty of a state given by the square root of its covariance; null when its orbit is not closed.
     /// </summary>
-    internal static EquinoctialUncertainty Of(double[] position, double[] velocity, double[] stateRoot, double gm)
+    internal static EquinoctialUncertainty Of(double[] position, double[] velocity, double[] stateRoot, double gm, double[] common = null)
     {
         if (!(gm > 0.0))
         {
@@ -53,13 +53,14 @@ internal sealed class EquinoctialUncertainty : OrbitUncertainty
             return null;
         }
 
-        var orbit = new EquinoctialUncertainty(gm, sense, elements, new double[Dimension * Dimension]);
+        var orbit = new EquinoctialUncertainty(gm, sense, elements, new double[Dimension * Dimension], common is null ? null : new double[Dimension]);
         var derivatives = new double[Dimension * Dimension];
         orbit.Evaluate(elements, 0.0, new double[Dimension], derivatives);
-        return orbit.SetRoot(derivatives, stateRoot) ? orbit : null;
+        return orbit.SetRoot(derivatives, stateRoot, common) ? orbit : null;
     }
 
-    private protected override OrbitUncertainty With(double[] root) => new EquinoctialUncertainty(GM, _sense, Elements, root);
+    private protected override OrbitUncertainty With(double[] root, double[] common = null) =>
+        new EquinoctialUncertainty(GM, _sense, Elements, root, common);
 
     /// <inheritdoc />
     internal override bool IsValid(double[] elements) => IsClosed(elements);
@@ -194,8 +195,8 @@ internal sealed class EquinoctialUncertainty : OrbitUncertainty
         return [System.Math.Sqrt(gm / semiMajorAxis) / semiMajorAxis, k, h, q, p, System.Math.Atan2(sin, cos) + h * cos - k * sin];
     }
 
-    // The square root of the covariance of the elements, J⁻¹ S: false when the derivatives cannot be inverted
-    private bool SetRoot(double[] derivatives, double[] stateRoot)
+    // The square root of the covariance of the elements, J⁻¹ S, and what the error shared moves of them, J⁻¹ g: false when the derivatives cannot be inverted
+    private bool SetRoot(double[] derivatives, double[] stateRoot, double[] common)
     {
         // Every unknown and every equation near 1: lengths in semi-major axes, speeds in n a, the mean motion in n
         double n = Elements[0], a = System.Math.Cbrt(GM / (n * n));
@@ -211,6 +212,15 @@ internal sealed class EquinoctialUncertainty : OrbitUncertainty
             }
         }
 
-        return Array.TrueForAll(Root, double.IsFinite);
+        if (common is not null)
+        {
+            var moved = scaled.Solve(Vector<double>.Build.Dense(Dimension, i => common[i] / (i < 3 ? a : n * a)));
+            for (int i = 0; i < Dimension; i++)
+            {
+                Common[i] = moved[i] * (i == 0 ? n : 1.0);
+            }
+        }
+
+        return Array.TrueForAll(Root, double.IsFinite) && (Common is null || Array.TrueForAll(Common, double.IsFinite));
     }
 }

@@ -131,9 +131,44 @@ public class NasaEncountersTests
         Assert.Contains(cdm.Validate().Warnings, warning => warning.Message.StartsWith("CD_AREA_OVER_MASS is -0.048677"));
     }
 
-    private static EncounterCase Search(NasaEncounter row, out double secondsFromTheMessage)
+    /// <summary>
+    /// The same 53 encounters with what their messages say of the density of the air, whose error the two objects share: the probability is that of
+    /// NASA's program with its correction. Without it the risk is up to 16 times too high, or 2.8 times too low.
+    /// Two encounters, of 1.4e-10 and 2.8e-12, stay 4e-3 away: NASA's program looks for the most probable meeting without the shared error and
+    /// counts it afterwards, the library counts it in the search (with NASA's search in the library: 3.5e-6 and 3.4e-6).
+    /// </summary>
+    [Fact]
+    public void WithTheErrorOfTheAirThatTheTwoShare_TheExpectedCollisionsOfNasa()
     {
-        var cdm = Cdm.Parse(row.Message());
+        var densities = NasaEncounter.Read("density.csv").ToDictionary(row => row.Id);
+        double largest = 0.0, largestOfTheRarest = 0.0;
+        foreach (var row in Rows)
+        {
+            var density = densities[row.Id];
+            var alone = Search(row, out _);
+            var shared = Search(row, out _, density);
+            Assert.Equal(CommonAtmosphereError.NotKnown, alone.EncounterState.CommonAtmosphereError);
+            Assert.Equal(CommonAtmosphereError.Counted, shared.EncounterState.CommonAtmosphereError);
+            double expected = density["Nc3D_Shared"], probability = shared.ProbabilityOfCollision!.Value;
+            Write($"{row.Name1}, {row.Name2}: {alone.ProbabilityOfCollision:E4} alone, {probability:E4} shared, NASA {expected:E4}, gap {probability / expected - 1.0:E1}");
+            if (expected < 1e-9)
+            {
+                largestOfTheRarest = Largest(largestOfTheRarest, probability, expected);
+            }
+            else
+            {
+                largest = Largest(largest, probability, expected);
+            }
+        }
+
+        Write($"largest relative gap {largest:E2}, {largestOfTheRarest:E2} under 1e-9");
+        Assert.True(largest <= 3.5e-4, $"gap {largest}");
+        Assert.True(largestOfTheRarest <= 5e-3, $"gap {largestOfTheRarest}");
+    }
+
+    private static EncounterCase Search(NasaEncounter row, out double secondsFromTheMessage, NasaEncounter density = null)
+    {
+        var cdm = Cdm.Parse(row.Message(density));
         var tca = cdm.ToStateVector(CdmObjectRole.Object1).Epoch;
         var first = new Spacecraft(Interlocked.Decrement(ref _nextId), row.Name1, 500.0, cdm.ToStateVector(CdmObjectRole.Object1));
         var second = TrackedObject.FromState(cdm.ToStateVector(CdmObjectRole.Object2), row.Name2, naifId: Interlocked.Decrement(ref _nextId));

@@ -71,7 +71,7 @@ public class NasaCasesTests
 
         // A burn at each end stops the approach there, as the Monte Carlo did
         TimeSystem.Time[] ends = [first.Epoch.AddSeconds(-limit), first.Epoch.AddSeconds(limit)];
-        var probability = new EncounterProbability(first, first.Covariance, second, second.Covariance, radius, ends).Compute().Probability!.Value;
+        var probability = new EncounterProbability(new PairUncertainty(first, second), radius, ends).Compute().Probability!.Value;
 
         double half = (row["PcSDMCHi"] - row["PcSDMCLo"]) / 2.0;
         double widths = System.Math.Abs(probability - row["PcSDMC"]) / half;

@@ -3,8 +3,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Math;
+using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.SpaceTrack;
@@ -29,6 +31,8 @@ public sealed class CdmObjectNotes
     // An area is written with few digits: 78.5 m² for the disc of 5 m gives 4.9988 m
     private const double UsualRadiusRounding = 0.005;
 
+    private readonly (double Error, Vector3 Position, Vector3 Velocity)? _atmosphere;
+
     internal CdmObjectNotes(CdmSegment segment, Time tca)
     {
         var data = segment.Data;
@@ -44,6 +48,7 @@ public sealed class CdmObjectNotes
         DensityForecastUncertainty = CdmCommentReader.Number(Comments, null, "DCP Density Forecast Uncertainty");
         DensitySensitivityPosition = CdmCommentReader.Vector(Comments, "m", "DCP Sensitivity Vector RTN Pos", "DCP Sensitivity Vector Position");
         DensitySensitivityVelocity = CdmCommentReader.Vector(Comments, "m/s", "DCP Sensitivity Vector RTN Vel", "DCP Sensitivity Vector Velocity");
+        (_atmosphere, AtmosphereErrorRefusal) = ReadAtmosphere(data?.CovarianceMatrix?.StateCovarianceRtn);
         MaximumWeightedRms = segment.Metadata?.ObjectType switch
         {
             ObjectType.Payload => PayloadMaximumWeightedRms,
@@ -88,7 +93,8 @@ public sealed class CdmObjectNotes
 
     /// <summary>The relative uncertainty (one sigma) of the forecast density of the air on the orbit of the object,
     /// <c>DCP Density Forecast Uncertainty</c>; null when it is not given.</summary>
-    /// <remarks>The library reads it and the two sensitivities; its probabilities do not use them.</remarks>
+    /// <remarks>With the two sensitivities it gives the <see cref="OrbitalParameters.StateVector.AtmosphereError"/> of the states of the
+    /// message (<see cref="Cdm.ToStateVector"/>), which the probabilities count once for the two objects.</remarks>
     public double? DensityForecastUncertainty { get; }
 
     /// <summary>The change of position at the encounter for a relative change of 1 of the density of the air, in m along the RTN axes
@@ -99,9 +105,43 @@ public sealed class CdmObjectNotes
     /// of the object, <c>DCP Sensitivity Vector RTN Vel</c>; null when it is not given.</summary>
     public Vector3? DensitySensitivityVelocity { get; }
 
+    /// <summary>Why the states of the message are read without what it says of the density of the air
+    /// (<see cref="Cdm.ToStateVector"/>): an incomplete or negative value, or a displacement larger than the covariance of the
+    /// message; null when it is taken, and when the message says nothing of it.</summary>
+    public string? AtmosphereErrorRefusal { get; }
+
     /// <summary>The limits that the observations of the object pass, by the fields of the CDM; a field it does not hold passes
     /// none.</summary>
     public TrackingIssues TrackingIssues { get; }
+
+    /// <summary>The error of the density of the air of <paramref name="body"/> that the message gives for the state of the object; null
+    /// when it gives none, or one that is refused (<see cref="AtmosphereErrorRefusal"/>).</summary>
+    internal AtmosphereError? AtmosphereErrorOf(CelestialBody body) =>
+        _atmosphere is var (error, position, velocity) ? new AtmosphereError(body, error, position, velocity) : null;
+
+    // A density known exactly, or that moves nothing, is none whatever is left out
+    private ((double, Vector3, Vector3)? Values, string? Refusal) ReadAtmosphere(in Matrix? covarianceRtn)
+    {
+        if (DensityForecastUncertainty is null && DensitySensitivityPosition is null && DensitySensitivityVelocity is null || covarianceRtn is not { } covariance)
+        {
+            return (null, null);
+        }
+
+        if (DensityForecastUncertainty == 0.0 || DensitySensitivityPosition == Vector3.Zero && DensitySensitivityVelocity == Vector3.Zero)
+        {
+            return ((0.0, Vector3.Zero, Vector3.Zero), null);
+        }
+
+        if (DensityForecastUncertainty is not { } error || DensitySensitivityPosition is not { } position || DensitySensitivityVelocity is not { } velocity)
+        {
+            return (null, "the message gives the uncertainty of the density of the air or its effect on the position or on the velocity, not the three");
+        }
+
+        var refusal = error < 0.0
+            ? "the message gives a negative uncertainty of the density of the air"
+            : AtmosphereError.RefusalFor(covariance, error, position, velocity);
+        return refusal is null ? ((error, position, velocity), null) : (null, refusal);
+    }
 
     private static double? RadiusOf(double? area)
     {

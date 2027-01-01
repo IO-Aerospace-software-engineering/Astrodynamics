@@ -1,6 +1,8 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using System.Collections.Generic;
+using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Propagator.Forces;
 
 namespace IO.Astrodynamics.Propagator.Variational;
@@ -40,13 +42,15 @@ namespace IO.Astrodynamics.Propagator.Variational;
 /// The standard deviations of the consider parameters, Pp = diag(σ²) (C4); null for none. Each needs the covariance and
 /// its column of Ψ in <paramref name="Parameters"/>.
 /// </param>
+/// <param name="AtmosphereBody">The body whose air the drag takes, null without drag or with that of several bodies.</param>
 internal sealed record VariationalOptions(
     ForceParameters Parameters = ForceParameters.None,
     IProcessNoiseModel ProcessNoise = null,
     bool IncludeInStepControl = false,
     int? GeopotentialPartialsDegree = null,
     bool PropagateCovariance = false,
-    ConsiderParameters ConsiderParameters = null);
+    ConsiderParameters ConsiderParameters = null,
+    CelestialBody AtmosphereBody = null);
 
 /// <summary>
 /// The force parameters taken as consider parameters: uncertain, not estimated, constant, with their standard
@@ -54,6 +58,12 @@ internal sealed record VariationalOptions(
 /// P = Φ P0 Φᵀ + Ψc Pp Ψcᵀ + Q, and the extended covariance [[P, Ψc Pp], [Pp Ψcᵀ, Pp]]
 /// (<see cref="PropagationSolution.GetExtendedCovariance"/>).
 /// </summary>
+/// <remarks>
+/// The drag coefficient and the density of the air act on the same acceleration, and only their product moves the satellite. They
+/// are two parameters because the first error is that of one object, and the second that of every object in the same air: given
+/// here, the density makes the <see cref="OrbitalParameters.StateVector.AtmosphereError"/> of the propagated states, which a
+/// collision probability counts once for two objects.
+/// </remarks>
 public sealed record ConsiderParameters
 {
     /// <summary>
@@ -62,9 +72,13 @@ public sealed record ConsiderParameters
     /// <param name="dragCoefficientSigma">Standard deviation of Cd, dimensionless; null when Cd is not one.</param>
     /// <param name="reflectivityCoefficientSigma">Standard deviation of Cr, dimensionless; null when Cr is not one.
     /// </param>
+    /// <param name="relativeDensitySigma">Standard deviation of the density of the air, relative: 0.2 for 20 %; 0 for an air
+    /// known to move nothing by its error; null when it is not one.</param>
     /// <exception cref="ArgumentOutOfRangeException">A standard deviation is negative or not finite.</exception>
-    public ConsiderParameters(double? dragCoefficientSigma = null, double? reflectivityCoefficientSigma = null)
+    public ConsiderParameters(double? dragCoefficientSigma = null, double? reflectivityCoefficientSigma = null,
+        double? relativeDensitySigma = null)
     {
+        RelativeDensitySigma = Validate(relativeDensitySigma, nameof(relativeDensitySigma));
         DragCoefficientSigma = Validate(dragCoefficientSigma, nameof(dragCoefficientSigma));
         ReflectivityCoefficientSigma = Validate(reflectivityCoefficientSigma, nameof(reflectivityCoefficientSigma));
     }
@@ -75,9 +89,38 @@ public sealed record ConsiderParameters
     /// <summary>Standard deviation of Cr, dimensionless; null when Cr is not a consider parameter.</summary>
     public double? ReflectivityCoefficientSigma { get; }
 
-    /// <summary>The parameters with a standard deviation.</summary>
+    /// <summary>Standard deviation of the density of the air, relative to that of the atmospheric model; null when it is not a
+    /// consider parameter.</summary>
+    public double? RelativeDensitySigma { get; }
+
+    /// <summary>The parameters with a standard deviation, in the order of the extended covariance.</summary>
+    internal IReadOnlyList<ForceParameter> Ordered
+    {
+        get
+        {
+            var ordered = new List<ForceParameter>(3);
+            if (DragCoefficientSigma.HasValue)
+            {
+                ordered.Add(ForceParameter.DragCoefficient);
+            }
+
+            if (ReflectivityCoefficientSigma.HasValue)
+            {
+                ordered.Add(ForceParameter.ReflectivityCoefficient);
+            }
+
+            if (RelativeDensitySigma.HasValue)
+            {
+                ordered.Add(ForceParameter.AtmosphericDensity);
+            }
+
+            return ordered.AsReadOnly();
+        }
+    }
+
+    /// <summary>The columns of Ψ that the parameters with a standard deviation need: that of Cd for the density too.</summary>
     internal ForceParameters Parameters =>
-        (DragCoefficientSigma.HasValue ? ForceParameters.DragCoefficient : ForceParameters.None) |
+        (DragCoefficientSigma.HasValue || RelativeDensitySigma.HasValue ? ForceParameters.DragCoefficient : ForceParameters.None) |
         (ReflectivityCoefficientSigma.HasValue ? ForceParameters.ReflectivityCoefficient : ForceParameters.None);
 
     private static double? Validate(double? sigma, string name)

@@ -27,6 +27,41 @@ For conjunction assessment and CDM workflows:
 
 @@VMC@@
 
+### The air that two objects share
+
+The correction of the error of the air density that two objects share
+([#1142](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1142), 14.0.0,
+[why it matters](shared-air-density.md)) is checked in three ways, 2027-01-01.
+
+**Against NASA, on its 53 real encounters.** NASA publishes the alerts, whose comments give the effect of the air, and the probabilities without the
+correction. Its program `Pc3D_Hall` (CARA Analysis Tools, commit `43f0160f`) was run with its correction on (`tools/nasa_encounters/density.m`).
+Of the 53, 51 agree within 3e-4 and two within 4e-3 (`NasaEncountersTests`). Of the encounters that the correction takes across the limit of 1e-4:
+
+| Encounter | Without | With, NASA | With, library |
+|---|---|---|---|
+| HST, DELTA 2 R/B(1) | 6.121e-4 | 5.969e-5 | 5.969e-5 |
+| TERRA, SL-16 DEB | 1.080e-4 | 7.855e-5 | 7.855e-5 |
+| ICON, PSLV DEB | 1.601e-4 | 8.038e-5 | 8.038e-5 |
+| AQUA, FENGYUN 1C DEB | 3.711e-5 | 1.025e-4 | 1.025e-4 |
+
+The two others are of two passes of TROPICS PATHFINDER and LINCS2, of probability 1.4e-10 and 2.8e-12: NASA's program looks for the most
+probable meeting without the error that the two share and counts that error afterwards; the library counts it in the search. With the search of
+NASA's program in the library the two gaps are 3.5e-6 and 3.4e-6.
+
+**Against collisions counted one by one** (`CommonAtmosphereErrorTests`). Two satellites known 4 h before they meet, their density known to 20 %; each of 4000
+draws is two whole propagations with the drag, from two states drawn in their covariances and one density for the two:
+
+| Encounter | Counted | With the shared error | Independent errors |
+|---|---|---|---|
+| Earth, 350 km, tracks 138° apart | 0.308 ± 0.007 | 0.302 | 0.227 |
+| Earth, 350 km, tracks 52° apart | 0.134 ± 0.005 | 0.132 | 0.102 |
+| Mars, 150 km, tracks 115° apart | 0.249 ± 0.007 | 0.244 | 0.047 |
+
+**The displacement that a propagation gives**, against two whole propagations in an air 1 % denser and 1 % lighter
+(`AtmosphereErrorPropagationTests`): within 1e-7 of it over 6 h about the Earth and Mars, forwards and back in time, with and without a burn, and from a
+state that already holds an error of the air. A burn given along the axes of the satellite turns with the state, which the covariance across
+a burn does not count, as [documented](../reference/covariance-propagation.md): 3e-4 to 6e-4 of the displacement there.
+
 ## Conformance Tests
 
 The conformance cases come from the

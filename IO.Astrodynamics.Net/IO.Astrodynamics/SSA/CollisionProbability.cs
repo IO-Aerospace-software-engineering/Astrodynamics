@@ -85,7 +85,7 @@ public static class CollisionProbability
             return null;
         }
 
-        return ConjunctionAssessment.Foster2DAt(object1, object1.Covariance.Value, object2, object2.Covariance.Value, combinedHardBodyRadiusMeters);
+        return ConjunctionAssessment.Foster2DAt(new PairUncertainty(object1, object2), combinedHardBodyRadiusMeters);
     }
 
     /// <summary>
@@ -178,7 +178,7 @@ public static class CollisionProbability
     }
 
     private static EncounterProbability Encounter(StateVector object1, StateVector object2, double radius) =>
-        new(object1, object1.Covariance, object2, object2.Covariance, radius);
+        new(new PairUncertainty(object1, object2), radius);
 
     private static void CheckReduction(double maximumReduction)
     {

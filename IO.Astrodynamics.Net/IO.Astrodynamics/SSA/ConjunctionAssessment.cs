@@ -634,7 +634,7 @@ public static class ConjunctionAssessment
                 burnState.Frame);
             var postBurn = covarianceRtn.HasValue
                 ? new StateVector(afterBurn.Position, afterBurn.Velocity, afterBurn.Observer, burnEpoch, afterBurn.Frame,
-                    afterBurn.RotateCovarianceFromRtn(covarianceRtn.Value))
+                    afterBurn.RotateCovarianceFromRtn(covarianceRtn.Value), held.Atmosphere)
                 : afterBurn;
 
             var window = new Window(burnEpoch, _end);
@@ -786,8 +786,9 @@ public static class ConjunctionAssessment
                 }
             }
 
-            var postBurn = new StateVector(burnState.Position, burnState.Velocity + deltaV, burnState.Observer, burnEpoch,
-                burnState.Frame, covariance);
+            var afterBurn = new StateVector(burnState.Position, burnState.Velocity + deltaV, burnState.Observer, burnEpoch, burnState.Frame);
+            var postBurn = new StateVector(afterBurn.Position, afterBurn.Velocity, afterBurn.Observer, burnEpoch, afterBurn.Frame,
+                covariance, burnState.AtmosphereError?.Along(burnState, afterBurn));
             var context = Context(burnEpoch);
             // Never below the mass without fuel: the fuel spent is at most the fuel on board (#801 part 2)
             var trial = CloneSpacecraft(_encounterCase.ProtectedSpacecraft, postBurn,
@@ -2754,7 +2755,10 @@ public static class ConjunctionAssessment
             qualityFlags |= EncounterQualityFlags.NonlinearCovariancePropagation;
         }
 
-        var combinedCovarianceIcrf = BuildCombinedCovarianceIcrf(protectedCovariance, secondaryCovariance, ref qualityFlags);
+        FlagCovariances(protectedCovariance, secondaryCovariance, ref qualityFlags);
+        var pair = new PairUncertainty(protectedState, protectedCovariance.CovarianceInertial, protectedCovariance.Atmosphere, secondaryState,
+            secondaryCovariance.CovarianceInertial, secondaryCovariance.Atmosphere);
+        var combinedCovarianceIcrf = pair.Combined();
 
         var combinedCovarianceRtn = RotateCovarianceToRtn(combinedCovarianceIcrf, protectedState);
 
@@ -2765,8 +2769,7 @@ public static class ConjunctionAssessment
         }
 
         double combinedHardBodyRadius = protectedSpacecraft.HardBodyRadius + options.SecondaryHardBodyRadiusMeters!.Value;
-        var encounterProbability = new EncounterProbability(protectedState, protectedCovariance.CovarianceInertial, secondaryState,
-            secondaryCovariance.CovarianceInertial, combinedHardBodyRadius, protectedSource.Burns.Concat(secondarySource.Burns));
+        var encounterProbability = new EncounterProbability(pair, combinedHardBodyRadius, protectedSource.Burns.Concat(secondarySource.Burns));
         var collisionRisk = BuildCollisionRisk(
             relativeState,
             combinedCovarianceIcrf,
@@ -2785,7 +2788,8 @@ public static class ConjunctionAssessment
             qualityFlags)
         {
             ProtectedTrajectory = protectedSource.Trajectory,
-            SecondaryTrajectory = secondarySource.Trajectory
+            SecondaryTrajectory = secondarySource.Trajectory,
+            CommonAtmosphereError = pair.Atmosphere
         };
 
         return new EncounterCase(
@@ -2847,7 +2851,7 @@ public static class ConjunctionAssessment
     {
         return covariance.Source == CovarianceSource.Propagated
             ? new StateVector(state.Position, state.Velocity, state.Observer, state.Epoch, state.Frame,
-                covariance.CovarianceInertial)
+                covariance.CovarianceInertial, covariance.Atmosphere)
             : state;
     }
 
@@ -2871,30 +2875,15 @@ public static class ConjunctionAssessment
 
     // --- Covariance handling ---
 
-    private static Matrix BuildCombinedCovarianceIcrf(
-        EncounterCovariance protectedCovariance,
-        EncounterCovariance secondaryCovariance,
+    private static void FlagCovariances(EncounterCovariance protectedCovariance, EncounterCovariance secondaryCovariance,
         ref EncounterQualityFlags qualityFlags)
     {
-        var combined = new Matrix(6, 6);
-        bool hasCovariance = false;
-
-        if (protectedCovariance.CovarianceInertial.HasValue)
-        {
-            combined = protectedCovariance.CovarianceInertial.Value;
-            hasCovariance = true;
-        }
-        else
+        if (!protectedCovariance.CovarianceInertial.HasValue)
         {
             qualityFlags |= EncounterQualityFlags.MissingProtectedCovariance;
         }
 
-        if (secondaryCovariance.CovarianceInertial.HasValue)
-        {
-            combined = combined + secondaryCovariance.CovarianceInertial.Value;
-            hasCovariance = true;
-        }
-        else
+        if (!secondaryCovariance.CovarianceInertial.HasValue)
         {
             qualityFlags |= EncounterQualityFlags.MissingSecondaryCovariance;
         }
@@ -2904,8 +2893,6 @@ public static class ConjunctionAssessment
         {
             qualityFlags |= EncounterQualityFlags.CovarianceRemediated;
         }
-
-        return hasCovariance ? combined : new Matrix(6, 6);
     }
 
     private static Matrix RotateCovarianceToRtn(Matrix covarianceIcrf, StateVector referenceState)
@@ -3037,11 +3024,11 @@ public static class ConjunctionAssessment
     /// <summary>
     /// The 2D probability of two states at TCA in ICRF about one observer, with their covariances.
     /// </summary>
-    internal static double? Foster2DAt(StateVector state1, in Matrix covariance1, StateVector state2, in Matrix covariance2, double combinedRadius)
+    internal static double? Foster2DAt(PairUncertainty pair, double combinedRadius)
     {
-        var relative = BuildRelativeState(state1, state2);
+        var relative = BuildRelativeState(pair.State1, pair.State2);
         var (miss2D, cov2D) = ProjectOntoEncounterPlane(relative.RelativePositionInertial, relative.RelativeVelocityInertial,
-            ExtractPositionCovariance(covariance1 + covariance2));
+            ExtractPositionCovariance(pair.Combined()));
         return ComputeFosterCollisionProbability(miss2D, cov2D, combinedRadius);
     }
 

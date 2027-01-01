@@ -72,6 +72,8 @@ When the covariance of the protected participant was propagated to the encounter
 - its initial covariance is the covariance at the burn plus the execution error of the burn, P(t_b) + B L_e Bᵀ,
   B = [0 ; I], L_e the covariance of the model of Gates for the ΔV of the option (`AvoidanceSearchOptions.ExecutionError`,
   `ManeuverExecutionError`; none by default);
+- the error of the air that the two objects share is carried through the burn and counted once in the probability of each option, as in that of
+  the encounter ([The error of the air](conjunction-assessment.md#the-error-of-the-air-that-two-objects-share), 14.0.0);
 - with consider parameters, it starts from the extended covariance at the burn, so that the correlation of the state
   and of Cd and Cr carries over: P = Φ P0 Φᵀ + Φ C0 Ψcᵀ + Ψc C0ᵀ Φᵀ + Ψc Pp Ψcᵀ + Q, C0 = cov(δx(t_b), δp);
 - the secondary participant keeps one resolution of its covariance for all the options; without a propagated

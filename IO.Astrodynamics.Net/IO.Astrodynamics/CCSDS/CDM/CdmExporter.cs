@@ -138,6 +138,10 @@ internal static class CdmExporter
         if (probability.HasValue)
         {
             comments.Add(ExpectedCollisionsComment);
+            if (encounterCase.EncounterState.CommonAtmosphereError == CommonAtmosphereError.Counted)
+            {
+                comments.Add(CommonAtmosphereComment);
+            }
         }
 
         return new CdmRelativeMetadataData
@@ -202,12 +206,30 @@ internal static class CdmExporter
                 AdditionalParameters = BuildAdditionalParameters(source, hardBodyRadiusMeters, state.Epoch, covariance),
                 StateVector = new CdmStateVector
                 {
+                    Comments = AtmosphereComments(covariance.Atmosphere, state).ToArray(),
                     PositionMeters = state.Position,
                     VelocityMetersPerSecond = state.Velocity
                 },
                 CovarianceMatrix = covarianceMatrix
             }
         };
+    }
+
+    // The error of the density of the air of the object, in the words of the service of space-track.org, which Cdm.ToStateVector reads:
+    // they name no body, so that of another body than the centre of the message is not written
+    private static IEnumerable<string> AtmosphereComments(AtmosphereError? error, StateVector state)
+    {
+        if (error == null || error.Body.NaifId != state.Observer.NaifId)
+        {
+            yield break;
+        }
+
+        yield return $"DCP Density Forecast Uncertainty = {CcsdsValues.Format(error.RelativeDensityError)}";
+        yield return $"DCP Sensitivity Vector RTN Pos = {Format(error.PositionSensitivityRtn)} [m]";
+        yield return $"DCP Sensitivity Vector RTN Vel = {Format(error.VelocitySensitivityRtn)} [m/sec]";
+
+        static string Format(in Vector3 vector) =>
+            $"{CcsdsValues.Format(vector.X)} {CcsdsValues.Format(vector.Y)} {CcsdsValues.Format(vector.Z)}";
     }
 
     // The source of a propagated covariance, its process noise and its non-linearity index, in the comments of the data
@@ -225,7 +247,7 @@ internal static class CdmExporter
         {
             yield return string.Create(CultureInfo.InvariantCulture,
                 $"Consider parameters: Cd sigma {FormatSigma(consider.DragCoefficientSigma)}, Cr sigma " +
-                $"{FormatSigma(consider.ReflectivityCoefficientSigma)}.");
+                $"{FormatSigma(consider.ReflectivityCoefficientSigma)}{(consider.RelativeDensitySigma is { } density ? $", relative density of the air sigma {FormatSigma(density)}" : "")}.");
         }
 
         if (covariance.NonlinearityIndex is { } index)
@@ -507,6 +529,11 @@ internal static class CdmExporter
     internal const string ExpectedCollisionsComment =
         "COLLISION_PROBABILITY is the expected number of collisions over the encounter (D. T. Hall, Expected Collision Rates for " +
         "Tracked Satellites, 2021), not a 2D probability.";
+
+    // Written beside the probability when the error that the two objects share is counted once: the covariances of the message alone
+    // give another number
+    internal const string CommonAtmosphereComment =
+        "COLLISION_PROBABILITY counts once the error of the density of the air that both objects share (DCP comments of each object).";
 
     private static string CreateMessageId(EncounterCase encounterCase)
     {

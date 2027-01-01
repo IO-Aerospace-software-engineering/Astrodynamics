@@ -23,11 +23,12 @@ internal abstract class OrbitUncertainty
 
     private protected const double TwoPi = 2.0 * System.Math.PI;
 
-    private protected OrbitUncertainty(double gm, double[] elements, double[] root)
+    private protected OrbitUncertainty(double gm, double[] elements, double[] root, double[] common)
     {
         GM = gm;
         Elements = elements;
         Root = root;
+        Common = common;
     }
 
     /// <summary>The gravitational parameter of the center, in m³/s².</summary>
@@ -36,8 +37,14 @@ internal abstract class OrbitUncertainty
     /// <summary>The elements at the closest approach.</summary>
     internal double[] Elements { get; }
 
-    /// <summary>The square root S of the covariance of the elements, 6 × 6 row-major.</summary>
+    /// <summary>The square root S of the covariance of the elements, 6 × 6 row-major: that of the errors of this object alone
+    /// when it shares one with the other (<see cref="Common"/>).</summary>
     internal double[] Root { get; }
+
+    /// <summary>What one sigma of the error that the two objects share moves of the elements, 6 values; null without
+    /// one.</summary>
+    /// <remarks>The covariance of the elements is then S Sᵀ + g gᵀ.</remarks>
+    internal double[] Common { get; }
 
     /// <summary>The period of the orbit, or for an open one that of a circular orbit at its distance,
     /// in s: the time that the encounter is read over.</summary>
@@ -53,7 +60,9 @@ internal abstract class OrbitUncertainty
     /// <param name="state">The state.</param>
     /// <param name="covariance">Its covariance, 6 × 6, in the frame of the state.</param>
     /// <param name="remediated">Whether the rounding of its terms had made it negative.</param>
-    internal static OrbitUncertainty FromState(StateVector state, in Math.Matrix covariance, out bool remediated)
+    /// <param name="common">What one sigma of the error that the two objects share moves of the state, 6 values in its frame,
+    /// counted in <paramref name="covariance"/> too; null without one.</param>
+    internal static OrbitUncertainty FromState(StateVector state, in Math.Matrix covariance, out bool remediated, double[] common = null)
     {
         remediated = false;
         if (PropagatorBase.RemediateInitialCovariance(covariance, state, out var clipped, out _) != null)
@@ -64,7 +73,7 @@ internal abstract class OrbitUncertainty
         remediated = clipped is not null;
         double gm = state.Observer is CelestialItem { GM: > 0.0 and < double.PositiveInfinity } center ? center.GM : 0.0;
         return FromCartesian([state.Position.X, state.Position.Y, state.Position.Z], [state.Velocity.X, state.Velocity.Y, state.Velocity.Z],
-            clipped ?? covariance, gm);
+            clipped ?? covariance, gm, common);
     }
 
     /// <summary>
@@ -76,17 +85,22 @@ internal abstract class OrbitUncertainty
     /// The orbit and the uncertainty of a position and a velocity, their covariance positive but for its rounding; null for a
     /// state that has no orbit.
     /// </summary>
-    internal static OrbitUncertainty FromCartesian(double[] position, double[] velocity, Math.Matrix covariance, double gm)
+    internal static OrbitUncertainty FromCartesian(double[] position, double[] velocity, Math.Matrix covariance, double gm, double[] common = null)
     {
-        var root = SquareRoot(covariance);
-        return (OrbitUncertainty)EquinoctialUncertainty.Of(position, velocity, root, gm) ?? CartesianUncertainty.Of(position, velocity, root, gm);
+        var root = SquareRoot(covariance, common);
+        return (OrbitUncertainty)EquinoctialUncertainty.Of(position, velocity, root, gm, common) ??
+               CartesianUncertainty.Of(position, velocity, root, gm, common);
     }
 
     /// <summary>The same orbit, its sigmas multiplied by a factor.</summary>
-    internal OrbitUncertainty Scaled(double factor) => With(Array.ConvertAll(Root, value => value * factor));
+    internal OrbitUncertainty Scaled(double factor) => With(Array.ConvertAll(Root, value => value * factor),
+        Common is null ? null : Array.ConvertAll(Common, value => value * factor));
+
+    /// <summary>The same orbit without the error that it shares.</summary>
+    internal OrbitUncertainty Alone() => With(Root);
 
     /// <summary>The same orbit with another square root of the covariance of its elements.</summary>
-    private protected abstract OrbitUncertainty With(double[] root);
+    private protected abstract OrbitUncertainty With(double[] root, double[] common = null);
 
     /// <summary>Whether elements are those of an orbit of this kind.</summary>
     internal abstract bool IsValid(double[] elements);
@@ -149,8 +163,12 @@ internal abstract class OrbitUncertainty
     /// </summary>
     private protected abstract double[] DifferenceTo(double[] position, double[] velocity, double seconds);
 
-    // S = D V √Λ of a covariance D (V Λ Vᵀ) D, D its sigmas: the correlations, free of units, are decomposed
-    private static double[] SquareRoot(Math.Matrix covariance)
+    /// <summary>
+    /// S = D V √Λ of a covariance D (V Λ Vᵀ) D, D its sigmas: the correlations, free of units, are decomposed. With an error that
+    /// two objects share, g for one sigma, that of the covariance without it, P − g gᵀ, in the units of P: what rounding leaves
+    /// under zero is taken as zero.
+    /// </summary>
+    internal static double[] SquareRoot(Math.Matrix covariance, double[] common = null)
     {
         var sigmas = new double[Dimension];
         for (int i = 0; i < Dimension; i++)
@@ -160,6 +178,12 @@ internal abstract class OrbitUncertainty
 
         var correlation = Matrix<double>.Build.Dense(Dimension, Dimension, (i, j) => i == j ? 1.0
             : sigmas[i] > 0.0 && sigmas[j] > 0.0 ? 0.5 * (covariance.Get(i, j) + covariance.Get(j, i)) / sigmas[i] / sigmas[j] : 0.0);
+        if (common is not null)
+        {
+            var shared = Vector<double>.Build.Dense(Dimension, i => sigmas[i] > 0.0 ? common[i] / sigmas[i] : 0.0);
+            correlation -= shared.OuterProduct(shared);
+        }
+
         var decomposition = correlation.Evd(Symmetricity.Symmetric);
         var root = new double[Dimension * Dimension];
         for (int i = 0; i < Dimension; i++)

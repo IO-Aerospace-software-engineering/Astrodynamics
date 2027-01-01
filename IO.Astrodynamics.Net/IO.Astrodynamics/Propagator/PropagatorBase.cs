@@ -464,7 +464,7 @@ public abstract class PropagatorBase : IPropagator
             throw InitialCovarianceError(participant, reason);
         }
 
-        return new CovarianceModel(symmetrized, options);
+        return new CovarianceModel(symmetrized, options, (participant as Spacecraft)?.DragCoefficient ?? 1.0, initial.ToStateVector());
     }
 
     /// <summary>

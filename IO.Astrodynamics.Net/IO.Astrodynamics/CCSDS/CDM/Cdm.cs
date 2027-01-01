@@ -10,6 +10,7 @@ using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.SolarSystemObjects;
+using IO.Astrodynamics.SpaceTrack;
 using IO.Astrodynamics.Ssa;
 using IO.Astrodynamics.TimeSystem;
 
@@ -268,7 +269,10 @@ public sealed class Cdm
     /// frame of the process (#994): the ITRS (an <see cref="ItrsFrame"/>) of
     /// <see cref="Configuration.EarthOrientationParameters"/> when they are set, <see cref="Frame.ITRF93"/> otherwise, its
     /// covariance the RTN covariance turned on the state in ICRF, then carried into that frame
-    /// (<see cref="StateVector.ToFrame"/>). Without a covariance, the state alone.
+    /// (<see cref="StateVector.ToFrame"/>). Without a covariance, the state alone. With what the comments of the message say of the
+    /// density of the air (<c>DCP Density Forecast Uncertainty</c> and the two <c>DCP Sensitivity Vector</c> of space-track.org and
+    /// of NASA), its <see cref="StateVector.AtmosphereError"/>; a message that contradicts itself there is read without it, and
+    /// <see cref="CdmObjectNotes.AtmosphereErrorRefusal"/> says why.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="role"/> is not a role of the enumeration.</exception>
     /// <exception cref="InvalidOperationException">The segment holds no state vector (a CDM built by hand: the reader
@@ -287,6 +291,7 @@ public sealed class Cdm
         var epoch = RelativeMetadataData.Tca;
         var observer = OrbitCenter(segment.Metadata?.OrbitCenter, epoch, role);
         var covarianceRtn = segment.Data.CovarianceMatrix?.StateCovarianceRtn;
+        var atmosphere = observer is CelestialBody body ? new CdmObjectNotes(segment, epoch).AtmosphereErrorOf(body) : null;
         switch (segment.Metadata?.ReferenceFrame)
         {
             case CdmReferenceFrame.Eme2000:
@@ -297,7 +302,7 @@ public sealed class Cdm
                     ? new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, Eme2000Frame.Instance).ToFrame(Frame.ICRF)
                     : new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, Frame.ICRF);
                 return covarianceRtn is { } rtn
-                    ? new StateVector(inertial.Position, inertial.Velocity, observer, epoch, Frame.ICRF, inertial.RotateCovarianceFromRtn(rtn))
+                    ? new StateVector(inertial.Position, inertial.Velocity, observer, epoch, Frame.ICRF, inertial.RotateCovarianceFromRtn(rtn), atmosphere)
                     : inertial;
             }
             case CdmReferenceFrame.Itrf:
@@ -319,7 +324,7 @@ public sealed class Cdm
 
                 // Turned on the RTN axes of the state in ICRF, then carried into the Earth-fixed frame (#1129)
                 return new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, earthFixed,
-                    fixedState.RotateCovarianceFromRtn(rtn));
+                    fixedState.RotateCovarianceFromRtn(rtn), atmosphere);
             }
             default:
                 throw new InvalidOperationException($"The segment of {role} names no REF_FRAME.");

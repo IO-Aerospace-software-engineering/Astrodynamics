@@ -64,6 +64,11 @@ internal sealed class CollisionRate
     private readonly double[] _root1 = new double[N * N];
     private readonly double[] _root2 = new double[N * N];
 
+    // What one sigma of the error that the two objects share moves of the state of each, and of the relative one; null without one
+    private readonly double[] _shared1;
+    private readonly double[] _shared2;
+    private readonly double[] _shared;
+
     // The relative state at the date read last: mean, covariance, inverse and axes of the covariance of the position
     private readonly double[] _mean = new double[N];
     private readonly double[] _covariance = new double[N * N];
@@ -75,6 +80,11 @@ internal sealed class CollisionRate
         _first = first;
         _second = second;
         _radius = radius;
+        if (first.Common is not null && second.Common is not null)
+        {
+            (_shared1, _shared2, _shared) = (new double[N], new double[N], new double[N]);
+        }
+
         Restart();
     }
 
@@ -233,7 +243,9 @@ internal sealed class CollisionRate
                 along2[j] = _root2[j] * pull[0] + _root2[N + j] * pull[1] + _root2[2 * N + j] * pull[2];
             }
 
-            if (!Move(_first, _elements1, along1, share) || !Move(_second, _elements2, along2, -share))
+            // The error that the two share has one value for both
+            double common = _shared is null ? 0.0 : -(_shared[0] * pull[0] + _shared[1] * pull[1] + _shared[2] * pull[2]);
+            if (!Move(_first, _elements1, along1, common, share) || !Move(_second, _elements2, along2, common, -share))
             {
                 break;
             }
@@ -307,6 +319,12 @@ internal sealed class CollisionRate
                     share1 += _inverse[3 * i + j] * _root1[N * i + k] * _root1[N * j + k];
                     share2 += _inverse[3 * i + j] * _root2[N * i + k] * _root2[N * j + k];
                 }
+
+                if (_shared is not null)
+                {
+                    share1 += _inverse[3 * i + j] * _shared1[i] * _shared1[j];
+                    share2 += _inverse[3 * i + j] * _shared2[i] * _shared2[j];
+                }
             }
         }
 
@@ -375,7 +393,7 @@ internal sealed class CollisionRate
     }
 
     // The elements where an object of the pair goes: its mean plus the pull through its uncertainty, or a share of the way
-    private static bool Move(OrbitUncertainty orbit, double[] elements, ReadOnlySpan<double> along, double share)
+    private bool Move(OrbitUncertainty orbit, double[] elements, ReadOnlySpan<double> along, double common, double share)
     {
         double sign = System.Math.Sign(share);
         share = System.Math.Abs(share);
@@ -385,6 +403,11 @@ internal sealed class CollisionRate
             for (int j = 0; j < N; j++)
             {
                 value += sign * orbit.Root[N * i + j] * along[j];
+            }
+
+            if (_shared is not null)
+            {
+                value += orbit.Common[i] * common;
             }
 
             elements[i] += share * (value - elements[i]);
@@ -412,6 +435,21 @@ internal sealed class CollisionRate
 
         Multiply(_derivatives1, _first.Root, _root1);
         Multiply(_derivatives2, _second.Root, _root2);
+        if (_shared is not null)
+        {
+            for (int i = 0; i < N; i++)
+            {
+                _shared1[i] = _shared2[i] = 0.0;
+                for (int j = 0; j < N; j++)
+                {
+                    _shared1[i] += _derivatives1[N * i + j] * _first.Common[j];
+                    _shared2[i] += _derivatives2[N * i + j] * _second.Common[j];
+                }
+
+                _shared[i] = _shared2[i] - _shared1[i];
+            }
+        }
+
         for (int i = 0; i < N; i++)
         {
             for (int j = 0; j <= i; j++)
@@ -420,6 +458,11 @@ internal sealed class CollisionRate
                 for (int k = 0; k < N; k++)
                 {
                     value += _root1[N * i + k] * _root1[N * j + k] + _root2[N * i + k] * _root2[N * j + k];
+                }
+
+                if (_shared is not null)
+                {
+                    value += _shared[i] * _shared[j];
                 }
 
                 _covariance[N * i + j] = _covariance[N * j + i] = value;
