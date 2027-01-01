@@ -33,6 +33,7 @@ public class GravitationalAcceleration : ForceBase
 
     // The points of the body in the ephemeris cache, resolved once per cache (#956)
     private PropagationEphemerisCache.BodyPoints _bodyPoints;
+    private TideRaisers _tideRaisers;
 
     /// <summary>The gravitational field this force evaluates: its own, or that of the body.</summary>
     internal GravitationalField Field => _field ?? CelestialItem.Field;
@@ -109,8 +110,27 @@ public class GravitationalAcceleration : ForceBase
             return null;
         }
 
-        field.TideBodies = EphemerisCache;
+        field.TideBodies = CachedTideRaisers();
         return field;
+    }
+
+    // The Moon and the Sun of the ephemeris cache, resolved once per cache, in one field as the points of the bodies (#956)
+    private TideRaisers CachedTideRaisers()
+    {
+        var cache = EphemerisCache;
+        if (cache == null)
+        {
+            return null;
+        }
+
+        var held = _tideRaisers;
+        if (held == null || !ReferenceEquals(held.Cache, cache))
+        {
+            held = new TideRaisers(cache, CelestialItem);
+            _tideRaisers = held;
+        }
+
+        return held.AreHeld ? held : null;
     }
 
     private static void EndTides(GeopotentialGravitationalField field)

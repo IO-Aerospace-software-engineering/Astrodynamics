@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.Intrinsics;
 using System.Threading;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Physics;
 using IO.Astrodynamics.TimeSystem;
 using Vector3 = IO.Astrodynamics.Math.Vector3;
 
@@ -217,8 +219,7 @@ internal sealed class PropagationEphemerisCache
     private Vector3 GetPosition(BodyPoints body, in Time epoch)
     {
         var points = body.Points;
-        // The exact time of the state being evaluated when the epoch is its label, the label otherwise (#389)
-        double t = StageTime.SecondsFrom(epoch, _originTicks);
+        double t = SecondsOf(epoch);
         if (OutsideTheGrid(points, t))
         {
             if (t < 0.0 && Earlier != null && Earlier.TryGetBody(body.Body.NaifId, body.Aberration, out var earlier))
@@ -241,6 +242,46 @@ internal sealed class PropagationEphemerisCache
         }
 
         return new Vector3(px, py, pz);
+    }
+
+    /// <summary>
+    /// The seconds of <paramref name="epoch"/> from the origin of the grid: those of the exact time of the state being
+    /// evaluated when the epoch is its label, those of the label otherwise (#389).
+    /// </summary>
+    internal double SecondsOf(in Time epoch) => StageTime.SecondsFrom(epoch, _originTicks);
+
+    /// <summary>The identifier of this cache, a number that keeps nothing alive.</summary>
+    internal long Id => _id;
+
+    /// <summary>
+    /// The interpolated positions of the Moon and the Sun of this cache at <paramref name="t"/>, the
+    /// <see cref="SecondsOf"/> of <paramref name="epoch"/>, in one pass: those of
+    /// <see cref="BodyPoints.GetPosition"/>.
+    /// </summary>
+    internal TideRaiserPositions GetPositions(BodyPoints moon, BodyPoints sun, in Time epoch, double t)
+    {
+        if (OutsideTheGrid(moon.Points, t))
+        {
+            return new TideRaiserPositions(GetPosition(moon, epoch), GetPosition(sun, epoch));
+        }
+
+        var weights = Weights(moon.Points, t, out int startIdx);
+        var moonPoints = moon.Points.AsSpan(startIdx, InterpolationOrder);
+        var sunPoints = sun.Points.AsSpan(startIdx, InterpolationOrder);
+        var x = Vector128<double>.Zero;
+        var y = Vector128<double>.Zero;
+        var z = Vector128<double>.Zero;
+        for (int i = 0; i < InterpolationOrder; i++)
+        {
+            double weight = weights[i];
+            ref readonly var m = ref moonPoints[i];
+            ref readonly var s = ref sunPoints[i];
+            x += Vector128.Create(m.Position.X, s.Position.X) * weight;
+            y += Vector128.Create(m.Position.Y, s.Position.Y) * weight;
+            z += Vector128.Create(m.Position.Z, s.Position.Z) * weight;
+        }
+
+        return new TideRaiserPositions(x, y, z);
     }
 
     // The interpolated state of a body of this cache, the data provider's outside the grid (#626)

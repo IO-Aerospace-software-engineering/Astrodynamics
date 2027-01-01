@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
@@ -771,60 +772,84 @@ public class GeopotentialGravitationalField : GravitationalField
     internal bool HasTides => _tide != null;
 
     /// <summary>
-    /// The ephemeris cache the Moon and the Sun are read from, set by the force of a propagation around each evaluation;
-    /// without it, or for a body or an origin it does not hold, they are read from the data provider.
+    /// The Moon and the Sun in the ephemeris cache of a propagation, set by its force around each evaluation; without them,
+    /// or for a state in another frame than that of the cache, they are read from the data provider.
     /// </summary>
-    internal PropagationEphemerisCache TideBodies { get; set; }
+    internal TideRaisers TideBodies { get; set; }
+
+    // What the coefficients of the tables of the acceleration were last computed at: the cache (0 for none), the time on its
+    // grid and the label of the state, the axes and the rotation to them. The acceleration, its partials and the stages of
+    // one time share one tide.
+    private long _tideCacheId;
+    private double _tideSeconds;
+    private Time _tideEpoch;
+    private Frame _tideAxes;
+    private Quaternion _tideRotation;
 
     // The static coefficients plus the tide at the epoch of the state, in the tables of the acceleration
     private void ApplyTide(StateVector stateVector, Frame fixedFrame, in Quaternion toFixed)
     {
         var observer = (CelestialBody)stateVector.Observer;
-        var moon = TideRaiser(PlanetsAndMoons.MoonBody, observer, stateVector);
-        var sun = TideRaiser(Stars.SunBody, observer, stateVector);
+        var epoch = stateVector.Epoch;
+        TideRaiserPositions positions;
+        double moonGM, sunGM, seconds = 0.0;
+        long cacheId = 0;
+        if (TideBodies is { } raisers && raisers.Cache.Frame == stateVector.Frame)
+        {
+            cacheId = raisers.Cache.Id;
+            seconds = raisers.Cache.SecondsOf(epoch);
+            if (cacheId == _tideCacheId && seconds.Equals(_tideSeconds) && epoch.EqualsExact(_tideEpoch) &&
+                ReferenceEquals(fixedFrame, _tideAxes) && toFixed.Equals(_tideRotation))
+            {
+                return;
+            }
+
+            positions = raisers.Read(epoch, seconds);
+            moonGM = raisers.MoonGM;
+            sunGM = raisers.SunGM;
+        }
+        else
+        {
+            positions = new TideRaiserPositions(
+                TideRaiserFromProvider(PlanetsAndMoons.MoonBody, observer, epoch, stateVector.Frame),
+                TideRaiserFromProvider(Stars.SunBody, observer, epoch, stateVector.Frame));
+            moonGM = PlanetsAndMoons.MoonBody.EphemerisGM;
+            sunGM = Stars.SunBody.EphemerisGM;
+        }
+
         if (stateVector.Frame != fixedFrame)
         {
-            moon = moon.Rotate(toFixed);
-            sun = sun.Rotate(toFixed);
+            positions = positions.Rotate(toFixed);
         }
 
         var (gm, radius) = HarmonicsConstants(observer);
-        Span<double> dC = stackalloc double[SolidEarthTide.Size];
-        Span<double> dS = stackalloc double[SolidEarthTide.Size];
-        _tide.Evaluate(moon, sun, PlanetsAndMoons.MoonBody.EphemerisGM / gm, Stars.SunBody.EphemerisGM / gm, radius,
-            stateVector.Epoch, fixedFrame, dC, dS);
-        for (int i = GeodesyLegendreRecursion.Index(FirstHarmonicDegree, 0); i < SolidEarthTide.Size; i++)
-        {
-            _c[i] = _staticC[i] + dC[i];
-            _s[i] = _staticS[i] + dS[i];
-        }
+        _tideCacheId = 0;
+        _tide.Evaluate(positions, moonGM / gm, sunGM / gm, radius, epoch, fixedFrame, _staticC, _staticS, _c, _s);
+        _tideCacheId = cacheId;
+        _tideSeconds = seconds;
+        _tideEpoch = epoch;
+        _tideAxes = fixedFrame;
+        _tideRotation = toFixed;
     }
+
+    // The factors of the coefficients that the tides change
+    private static readonly double[] TideNormalizationFactors = Enumerable.Range(0, SolidEarthTide.Degree + 1)
+        .SelectMany(n => Enumerable.Range(0, n + 1).Select(m => NormalizationFactor(n, m))).ToArray();
 
     // The coefficients of the acceleration, unnormalized, in the tables of the partials
     private void ApplyTideToPartials(int degree)
     {
+        var factors = TideNormalizationFactors;
         for (int n = FirstHarmonicDegree; n <= System.Math.Min(degree, SolidEarthTide.Degree); n++)
         {
             for (int m = 0; m <= n; m++)
             {
                 int index = GeodesyLegendreRecursion.Index(n, m);
-                double factor = NormalizationFactor(n, m);
+                double factor = factors[index];
                 _unnormalizedC[n][m] = factor * _c[index];
                 _unnormalizedS[n][m] = factor * _s[index];
             }
         }
-    }
-
-    // The geometric position of the Moon or the Sun from the Earth, in the frame of the state
-    private Vector3 TideRaiser(CelestialBody body, CelestialBody earth, StateVector stateVector)
-    {
-        if (TideBodies is { } cache && cache.Observer.NaifId == earth.NaifId && cache.Frame == stateVector.Frame &&
-            cache.TryGetBody(body.NaifId, Aberration.None, out var points))
-        {
-            return points.GetPosition(stateVector.Epoch);
-        }
-
-        return TideRaiserFromProvider(body, earth, stateVector.Epoch, stateVector.Frame);
     }
 
     /// <summary>

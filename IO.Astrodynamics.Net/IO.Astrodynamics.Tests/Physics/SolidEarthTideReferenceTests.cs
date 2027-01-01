@@ -67,6 +67,7 @@ public class SolidEarthTideReferenceTests
         var model = new SolidEarthTide(system == "free" ? TideSystem.TideFree : TideSystem.ZeroTide);
         // The axes that know no measured pole give the solid tide alone
         var axes = tide == "pole" ? (Frames.Frame)itrs : Frames.Frame.ITRF93;
+        var zeros = new double[SolidEarthTide.Size];
         var dC = new double[SolidEarthTide.Size];
         var dS = new double[SolidEarthTide.Size];
         double worst = 0.0;
@@ -75,7 +76,8 @@ public class SolidEarthTideReferenceTests
         {
             // Act
             var epoch = Epoch.AddSeconds(Number(line[2]));
-            model.Evaluate(Position(moon, epoch), Position(sun, epoch), moon.GM / Gm, sun.GM / Gm, Radius, epoch, axes, dC, dS);
+            model.Evaluate(new TideRaiserPositions(Position(moon, epoch), Position(sun, epoch)), moon.GM / Gm, sun.GM / Gm,
+                Radius, epoch, axes, zeros, zeros, dC, dS);
 
             // Assert
             int word = 3;

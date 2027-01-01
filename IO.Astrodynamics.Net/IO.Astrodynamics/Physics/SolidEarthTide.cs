@@ -1,5 +1,6 @@
 // Copyright 2027. Sylvain Guillet (sylvain.guillet@tutamail.com)
 using System;
+using System.Runtime.Intrinsics;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
@@ -41,10 +42,10 @@ internal sealed class SolidEarthTide
     internal const int Size = 15;
 
     // Table 6.3, anelastic Earth: the real and imaginary parts of k_2m and the k+_2m of the degree 4; the real k_3m
-    private static readonly double[] K2Re = { 0.30190, 0.29830, 0.30102 };
-    private static readonly double[] K2Im = { 0.0, -0.00144, -0.00130 };
-    private static readonly double[] K2Plus = { -0.00089, -0.00080, -0.00057 };
-    private static readonly double[] K3 = { 0.093, 0.093, 0.093, 0.094 };
+    private const double K20 = 0.30190, K21 = 0.29830, K22 = 0.30102;
+    private const double K21Im = -0.00144, K22Im = -0.00130;
+    private const double K20Plus = -0.00089, K21Plus = -0.00080, K22Plus = -0.00057;
+    private const double K30 = 0.093, K31 = 0.093, K32 = 0.093, K33 = 0.094;
 
     // Equation 6.14: the permanent part of the zonal tide, A0 H0 k20
     private const double PermanentC20 = 4.4228e-8 * -0.31460 * 0.30190;
@@ -84,74 +85,116 @@ internal sealed class SolidEarthTide
     }
 
     /// <summary>
-    /// The corrections at an epoch, written into <paramref name="dC"/> and <paramref name="dS"/> at
-    /// <see cref="GeodesyLegendreRecursion.Index"/>, those of degree 0 and 1 zero.
+    /// The coefficients at an epoch, those of the model plus the corrections, written into <paramref name="c"/> and
+    /// <paramref name="s"/> at <see cref="GeodesyLegendreRecursion.Index"/> for the degrees 2 to 4; those of degree 0 and 1,
+    /// which no tide changes, are not written.
     /// </summary>
-    /// <param name="moon">The Moon from the centre of the Earth, in the body-fixed axes of the field, in m.</param>
-    /// <param name="sun">The Sun, likewise.</param>
+    /// <param name="raisers">The Moon and the Sun from the centre of the Earth, in the body-fixed axes of the field.</param>
     /// <param name="moonRatio">The GM of the Moon over that of the model.</param>
     /// <param name="sunRatio">The GM of the Sun over that of the model.</param>
     /// <param name="referenceRadius">The reference radius of the model, in m.</param>
     /// <param name="epoch">The epoch.</param>
     /// <param name="axes">The body-fixed axes of the field, which give the pole where they know it.</param>
-    /// <param name="dC">The corrections to C̄_nm, <see cref="Size"/> values.</param>
-    /// <param name="dS">The corrections to S̄_nm, <see cref="Size"/> values.</param>
-    internal void Evaluate(in Vector3 moon, in Vector3 sun, double moonRatio, double sunRatio, double referenceRadius,
-        in Time epoch, Frame axes, Span<double> dC, Span<double> dS)
+    /// <param name="staticC">The C̄_nm of the model, <see cref="Size"/> values or more, as the three others.</param>
+    /// <param name="staticS">The S̄_nm of the model.</param>
+    /// <param name="c">The C̄_nm at the epoch.</param>
+    /// <param name="s">The S̄_nm at the epoch.</param>
+    internal void Evaluate(in TideRaiserPositions raisers, double moonRatio, double sunRatio, double referenceRadius,
+        in Time epoch, Frame axes, ReadOnlySpan<double> staticC, ReadOnlySpan<double> staticS, Span<double> c, Span<double> s)
     {
-        dC.Clear();
-        dS.Clear();
-        AddNominal(moon, moonRatio, referenceRadius, dC, dS);
-        AddNominal(sun, sunRatio, referenceRadius, dC, dS);
-        AddFrequencyDependence(epoch, (axes as ItrsFrame)?.MeasuredParameters, dC, dS);
-        dC[Index(2, 0)] -= _permanentC20;
+        staticC = staticC[..Size];
+        staticS = staticS[..Size];
+        c = c[..Size];
+        s = s[..Size];
+
+        // The corrections of degree 2, changed by the two steps and the pole tide; those of degree 3 and 4 by the first only
+        var tide = Nominal(raisers, moonRatio, sunRatio, referenceRadius, staticC, staticS, c, s);
+        AddFrequencyDependence(epoch, (axes as ItrsFrame)?.MeasuredParameters, ref tide);
+
+        c[Index(2, 0)] = staticC[Index(2, 0)] + (tide.C20 - _permanentC20);
+        s[Index(2, 0)] = staticS[Index(2, 0)];
+        c[Index(2, 1)] = staticC[Index(2, 1)] + tide.C21;
+        s[Index(2, 1)] = staticS[Index(2, 1)] + tide.S21;
+        c[Index(2, 2)] = staticC[Index(2, 2)] + tide.C22;
+        s[Index(2, 2)] = staticS[Index(2, 2)] + tide.S22;
+    }
+
+    // The corrections of degree 2
+    private ref struct Degree2
+    {
+        internal double C20, C21, S21, C22, S22;
     }
 
     private static int Index(int n, int m) => GeodesyLegendreRecursion.Index(n, m);
 
-    // Step 1 for one body. With u the unit vector to the body, P̄_nm(sin Φ) e^(-imλ) is a polynomial of u_z times
-    // (u_x - i u_y)^m
-    private static void AddNominal(in Vector3 body, double ratio, double referenceRadius, Span<double> dC, Span<double> dS)
+    // Step 1, the Moon in the first lane and the Sun in the second, then their sum. With u the unit vector to a body,
+    // P̄_nm(sin Φ) e^(-imλ) is a polynomial of u_z times (u_x - i u_y)^m
+    private static Degree2 Nominal(in TideRaiserPositions raisers, double moonRatio, double sunRatio, double referenceRadius,
+        ReadOnlySpan<double> staticC, ReadOnlySpan<double> staticS, Span<double> c, Span<double> s)
     {
-        double r = body.Magnitude();
-        double x = body.X / r, y = body.Y / r, z = body.Z / r;
-        double a = referenceRadius / r;
-        double f2 = ratio * a * a * a / 5.0;
-        double f3 = ratio * a * a * a * a / 7.0;
+        var one = Vector128<double>.One;
+        var x = raisers.X;
+        var y = raisers.Y;
+        var z = raisers.Z;
+        var r = Vector128.Sqrt(x * x + y * y + z * z);
+        x /= r;
+        y /= r;
+        z /= r;
+        var a = Vector128.Create(referenceRadius) / r;
+        var cubed = Vector128.Create(moonRatio, sunRatio) * a * a * a;
+        var f2 = cubed / 5.0;
+        var f3 = cubed * a / 7.0;
 
         // (u_x - i u_y)^2 and (u_x - i u_y)^3
-        double x2 = x * x - y * y, y2 = -2.0 * x * y;
-        double x3 = x2 * x + y2 * y, y3 = y2 * x - x2 * y;
+        var x2 = x * x - y * y;
+        var y2 = -2.0 * x * y;
+        var x3 = x2 * x + y2 * y;
+        var y3 = y2 * x - x2 * y;
 
-        AddDegree2(0, f2 * Sqrt5Half * (3.0 * z * z - 1.0), 0.0, dC, dS);
-        double p = f2 * Sqrt15 * z;
-        AddDegree2(1, p * x, -p * y, dC, dS);
+        // Degree 3, k_3m real
+        var fiveZ2 = 5.0 * z * z;
+        c[Index(3, 0)] = staticC[Index(3, 0)] + Vector128.Sum(K30 * f3 * Sqrt7Half * z * (fiveZ2 - 3.0 * one));
+        s[Index(3, 0)] = staticS[Index(3, 0)];
+        var p = K31 * f3 * Sqrt42Quarter * (fiveZ2 - one);
+        c[Index(3, 1)] = staticC[Index(3, 1)] + Vector128.Sum(p * x);
+        s[Index(3, 1)] = staticS[Index(3, 1)] + Vector128.Sum(p * y);
+        p = K32 * f3 * Sqrt105Half * z;
+        c[Index(3, 2)] = staticC[Index(3, 2)] + Vector128.Sum(p * x2);
+        s[Index(3, 2)] = staticS[Index(3, 2)] - Vector128.Sum(p * y2);
+        p = K33 * f3 * Sqrt70Quarter;
+        c[Index(3, 3)] = staticC[Index(3, 3)] + Vector128.Sum(p * x3);
+        s[Index(3, 3)] = staticS[Index(3, 3)] - Vector128.Sum(p * y3);
+
+        // Degree 2, re + i im of each order, and the degree 4 it raises: ΔC̄ - i ΔS̄ = k (re + i im), with k_2m and k+_2m
+        var re0 = f2 * Sqrt5Half * (3.0 * z * z - one);
+        p = f2 * Sqrt15 * z;
+        var re1 = p * x;
+        var im1 = -p * y;
         p = f2 * Sqrt15 / 2.0;
-        AddDegree2(2, p * x2, p * y2, dC, dS);
-
-        dC[Index(3, 0)] += K3[0] * f3 * Sqrt7Half * z * (5.0 * z * z - 3.0);
-        p = K3[1] * f3 * Sqrt42Quarter * (5.0 * z * z - 1.0);
-        dC[Index(3, 1)] += p * x;
-        dS[Index(3, 1)] += p * y;
-        p = K3[2] * f3 * Sqrt105Half * z;
-        dC[Index(3, 2)] += p * x2;
-        dS[Index(3, 2)] -= p * y2;
-        p = K3[3] * f3 * Sqrt70Quarter;
-        dC[Index(3, 3)] += p * x3;
-        dS[Index(3, 3)] -= p * y3;
-    }
-
-    // ΔC̄ - i ΔS̄ = k (re + i im), of degree 2 with k_2m and of degree 4 with k+_2m
-    private static void AddDegree2(int m, double re, double im, Span<double> dC, Span<double> dS)
-    {
-        dC[Index(2, m)] += K2Re[m] * re - K2Im[m] * im;
-        dS[Index(2, m)] -= K2Re[m] * im + K2Im[m] * re;
-        dC[Index(4, m)] += K2Plus[m] * re;
-        dS[Index(4, m)] -= K2Plus[m] * im;
+        var re2 = p * x2;
+        var im2 = p * y2;
+        c[Index(4, 0)] = staticC[Index(4, 0)] + Vector128.Sum(K20Plus * re0);
+        s[Index(4, 0)] = staticS[Index(4, 0)];
+        c[Index(4, 1)] = staticC[Index(4, 1)] + Vector128.Sum(K21Plus * re1);
+        s[Index(4, 1)] = staticS[Index(4, 1)] - Vector128.Sum(K21Plus * im1);
+        c[Index(4, 2)] = staticC[Index(4, 2)] + Vector128.Sum(K22Plus * re2);
+        s[Index(4, 2)] = staticS[Index(4, 2)] - Vector128.Sum(K22Plus * im2);
+        c[Index(4, 3)] = staticC[Index(4, 3)];
+        s[Index(4, 3)] = staticS[Index(4, 3)];
+        c[Index(4, 4)] = staticC[Index(4, 4)];
+        s[Index(4, 4)] = staticS[Index(4, 4)];
+        return new Degree2
+        {
+            C20 = Vector128.Sum(K20 * re0),
+            C21 = Vector128.Sum(K21 * re1 - K21Im * im1),
+            S21 = -Vector128.Sum(K21 * im1 + K21Im * re1),
+            C22 = Vector128.Sum(K22 * re2 - K22Im * im2),
+            S22 = -Vector128.Sum(K22 * im2 + K22Im * re2)
+        };
     }
 
     // Step 2 and the pole tide
-    private void AddFrequencyDependence(in Time epoch, IEarthOrientationParameters parameters, Span<double> dC, Span<double> dS)
+    private void AddFrequencyDependence(in Time epoch, IEarthOrientationParameters parameters, ref Degree2 tide)
     {
         double seconds = epoch.ConvertTo(TimeScale.TDB).TimeSpanFromJ2000().TotalSeconds;
         double position = seconds / NodeSeconds;
@@ -175,18 +218,18 @@ internal sealed class SolidEarthTide
         // θ_g + π, from the node at the rate of the sidereal time
         var (sin, cos) = System.Math.SinCos(_before.SiderealAngle + SiderealRate * NodeSeconds * w);
 
-        dC[Index(2, 0)] += zonal;
+        tide.C20 += zonal;
 
         // ΔC̄21 - i ΔS̄21 = -i e^(i(θ_g + π)) D
         double re = cos * diurnalRe - sin * diurnalIm;
         double im = cos * diurnalIm + sin * diurnalRe;
-        dC[Index(2, 1)] += im;
-        dS[Index(2, 1)] += re;
+        tide.C21 += im;
+        tide.S21 += re;
 
         // ΔC̄22 - i ΔS̄22 = e^(2i(θ_g + π)) E
         double cos2 = cos * cos - sin * sin, sin2 = 2.0 * sin * cos;
-        dC[Index(2, 2)] += cos2 * semiRe - sin2 * semiIm;
-        dS[Index(2, 2)] -= cos2 * semiIm + sin2 * semiRe;
+        tide.C22 += cos2 * semiRe - sin2 * semiIm;
+        tide.S22 -= cos2 * semiIm + sin2 * semiRe;
 
         if (parameters != null)
         {
@@ -200,8 +243,8 @@ internal sealed class SolidEarthTide
             }
 
             double m1 = m1Before + w * (m1After - m1Before), m2 = m2Before + w * (m2After - m2Before);
-            dC[Index(2, 1)] += PoleAmplitude * (m1 + PolePhase * m2);
-            dS[Index(2, 1)] += PoleAmplitude * (m2 - PolePhase * m1);
+            tide.C21 += PoleAmplitude * (m1 + PolePhase * m2);
+            tide.S21 += PoleAmplitude * (m2 - PolePhase * m1);
         }
     }
 

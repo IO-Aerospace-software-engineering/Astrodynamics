@@ -186,16 +186,16 @@ public class SolidEarthTideTests
         var parameters = EarthOrientation.From2025.Value;
         var itrs = new ItrsFrame(parameters);
         var model = new SolidEarthTide(TideSystem.TideFree);
-        var moon = new Vector3(3.8e8, 0.0, 0.0);
-        var sun = new Vector3(0.0, 1.5e11, 0.0);
+        var raisers = new TideRaiserPositions(new Vector3(3.8e8, 0.0, 0.0), new Vector3(0.0, 1.5e11, 0.0));
+        var zeros = new double[SolidEarthTide.Size];
         double Pole(in TimeSystem.Time epoch, Frames.Frame axes)
         {
             var with = new double[SolidEarthTide.Size];
             var without = new double[SolidEarthTide.Size];
             var sWith = new double[SolidEarthTide.Size];
             var sWithout = new double[SolidEarthTide.Size];
-            model.Evaluate(moon, sun, 0.0123, 332946.0, Radius, epoch, axes, with, sWith);
-            model.Evaluate(moon, sun, 0.0123, 332946.0, Radius, epoch, Frames.Frame.ITRF93, without, sWithout);
+            model.Evaluate(raisers, 0.0123, 332946.0, Radius, epoch, axes, zeros, zeros, with, sWith);
+            model.Evaluate(raisers, 0.0123, 332946.0, Radius, epoch, Frames.Frame.ITRF93, zeros, zeros, without, sWithout);
             int index = GeodesyLegendreRecursion.Index(2, 1);
             return double.Hypot(with[index] - without[index], sWith[index] - sWithout[index]);
         }
