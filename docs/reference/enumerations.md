@@ -542,6 +542,16 @@ Who gave the radius of an object of an alert (`CdmObjectNotes.HardBodyRadiusSour
 | `Operator` | Its operator |
 | `Service` | The service, for its own computation |
 
+## RadarSize
+
+The size of an object seen by radar, in the public list of space-track.org (`PublicConjunctionObject.RadarSize`), in the `IO.Astrodynamics.SpaceTrack` namespace. Since 13.10.0.
+
+| Value | Description |
+|-------|-------------|
+| `Small` | Under 0.1 m² |
+| `Medium` | From 0.1 m² to 1 m² |
+| `Large` | Over 1 m² |
+
 ## TrackingIssues
 
 The limits that the observations behind an alert pass (`CdmObjectNotes.TrackingIssues`, flags), in the `IO.Astrodynamics.SpaceTrack` namespace; the limits are in [Space-Track](space-track.md#trackingissues). Since 13.9.0.

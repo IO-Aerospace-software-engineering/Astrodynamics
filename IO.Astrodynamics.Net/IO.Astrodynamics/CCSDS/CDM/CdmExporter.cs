@@ -98,14 +98,16 @@ internal static class CdmExporter
                 encounterCase.ProtectedState,
                 RotateCovarianceToRtn(protectedCovariance.CovarianceInertial!.Value, encounterCase.ProtectedState),
                 protectedRadius,
-                protectedCovariance),
+                protectedCovariance,
+                options.ProtectedStateSource),
             BuildSegment(
                 secondaryMetadata,
                 encounterCase.SecondaryObject,
                 encounterCase.SecondaryState,
                 RotateCovarianceToRtn(secondaryCovariance.CovarianceInertial!.Value, encounterCase.SecondaryState),
                 secondaryRadius,
-                secondaryCovariance)
+                secondaryCovariance,
+                options.SecondaryStateSource)
         };
 
         var header = new CdmHeader
@@ -162,7 +164,8 @@ internal static class CdmExporter
         StateVector state,
         Matrix covarianceRtn,
         double hardBodyRadiusMeters,
-        EncounterCovariance covariance)
+        EncounterCovariance covariance,
+        CdmStateSource? stateSource)
     {
         var dataComments = new List<string>();
         if (covariance.FromInitialState)
@@ -178,12 +181,18 @@ internal static class CdmExporter
             covarianceMatrix = WithConsiderParameters(covarianceMatrix, source, state, covariance.Solution);
         }
 
+        if (stateSource != null)
+        {
+            dataComments.AddRange(stateSource.Comments);
+        }
+
         return new CdmSegment
         {
             Metadata = metadata,
             Data = new CdmData
             {
                 Comments = dataComments,
+                OdParameters = stateSource?.Copied,
                 AdditionalParameters = BuildAdditionalParameters(source, hardBodyRadiusMeters, state.Epoch, covariance),
                 StateVector = new CdmStateVector
                 {

@@ -837,6 +837,15 @@ public sealed record CdmExportOptions
 
     public CdmParticipantMetadata? SecondaryParticipantMetadata { get; init; }
 
+    /// <summary>The message received that the state of the protected object comes from, which the CDM then names, with the measurements
+    /// it gives of the object; null, the default, writes nothing of it. The library cannot know where a state comes from: it is to be
+    /// said.</summary>
+    public CdmStateSource? ProtectedStateSource { get; init; }
+
+    /// <summary>The message received that the state of the secondary object comes from, as
+    /// <see cref="ProtectedStateSource"/>.</summary>
+    public CdmStateSource? SecondaryStateSource { get; init; }
+
     public bool IncludeRelativeStateVector { get; init; } = true;
 
     public bool IncludeScreeningWindow { get; init; } = true;

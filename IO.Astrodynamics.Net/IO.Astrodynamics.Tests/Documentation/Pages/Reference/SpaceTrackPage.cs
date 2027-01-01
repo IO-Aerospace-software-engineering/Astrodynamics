@@ -105,8 +105,28 @@ internal static class SpaceTrackPage
         if (other.TrackingIssues != TrackingIssues.None)
         {
             Console.WriteLine($"Look at the observations: {other.TrackingIssues}");
+            Console.WriteLine($"Last one {other.LastObservationAge?.TotalDays:F1} days before the encounter, weighted residual up to {other.MaximumWeightedRms}");
         }
         #endregion
         return notes;
+    }
+
+    // docs/reference/space-track.md, "The public list"
+    internal static PublicConjunctionList Block03(string path)
+    {
+        #region docs/reference/space-track.md:3
+        // Inputs: path (string), the file downloaded from the site
+        PublicConjunctionList list = PublicConjunctionList.Load(path);
+        foreach (PublicConjunction encounter in list.LatestByEncounter())
+        {
+            Console.WriteLine($"{encounter.Object1.Name} and {encounter.Object2.Name}, {encounter.Tca}: {encounter.MissDistanceMeters} m, probability {encounter.CollisionProbability}");
+        }
+
+        foreach (UnreadRow row in list.UnreadRows)
+        {
+            Console.WriteLine($"Row {row.Row} not read. {row.Reason}");
+        }
+        #endregion
+        return list;
     }
 }

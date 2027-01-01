@@ -7,7 +7,8 @@
 [space-track.org](https://www.space-track.org) is the site where the 18th and 19th Space Defense Squadrons of the United States
 warn satellite operators of close approaches. An operator sends two files there: the trajectory it plans, and a notification of
 each maneuver. The library writes both as the *Spaceflight Safety Handbook for Satellite Operators* asks for them (version 1.7,
-April 2023), gives the names that the site reads, and finds in the alerts received what the service writes in their comments.
+April 2023), gives the names that the site reads, finds in the alerts received what the service writes in their comments, and
+reads the public list of the encounters.
 
 **No file written by the library was sent to the service yet.** Whether it takes them is not known. The library sends nothing:
 the operator uploads the files with its own account.
@@ -188,6 +189,7 @@ if (other.HardBodyRadiusMeters is { } radius)
 if (other.TrackingIssues != TrackingIssues.None)
 {
     Console.WriteLine($"Look at the observations: {other.TrackingIssues}");
+    Console.WriteLine($"Last one {other.LastObservationAge?.TotalDays:F1} days before the encounter, weighted residual up to {other.MaximumWeightedRms}");
 }
 ```
 
@@ -198,6 +200,8 @@ if (other.TrackingIssues != TrackingIssues.None)
 | `CollisionAreaRadiusMeters` | The radius of the disc of `AREA_PC`, √(A/π), for an object whose radius no comment gives: 11.3 m for 400 m2. Null without an area, and for one that is only the disc of a usual radius (5, 3 or 1 m, within 5 mm). It takes the place of no radius that is said (13.10.0) |
 | `DensityForecastUncertainty`, `DensitySensitivityPosition`, `DensitySensitivityVelocity` | How the error of the forecast density of the air moves the object at the encounter. The probabilities of the library do not use them |
 | `TrackingIssues` | The limits that the observations pass, below |
+| `MaximumWeightedRms`, `MinimumResidualsAcceptedPercent` | Two of these limits: that of the weighted residual for the type of the object, and 80 %. Since 13.10.0 |
+| `LastObservationAge` | The time from the last observation (`TIME_LASTOB_END`, or `TIME_LASTOB_START` without it) to the encounter; null when the alert gives neither. Since 13.10.0 |
 | `Comments` | Every comment of the object, as written |
 
 `CdmNotes.CombinedHardBodyRadiusMeters` is the radius of the two objects together, `HBR` in the comments of the encounter or just before
@@ -212,7 +216,60 @@ on the observations behind an alert. An alert that passes one says less than its
 |-------|-------|
 | `LastObservationTooOld` | The last observation is older before the encounter than the span of the observations used (`ACTUAL_OD_SPAN`) |
 | `FewResidualsAccepted` | Fewer than 80 % of the residuals were accepted (`RESIDUALS_ACCEPTED`) |
-| `HighWeightedRms` | The weighted residuals (`WEIGHTED_RMS`) are over 1.5 for a satellite, 2 for a rocket stage, 5 for a debris or an unknown object |
+| `HighWeightedRms` | The weighted residuals (`WEIGHTED_RMS`) are over `MaximumWeightedRms`: 1.5 for a satellite, 2 for a rocket stage, 5 for a debris, an object of another type or without one |
+
+## The public list
+
+An account that operates neither of the two objects is not given the whole alert. It sees the public list (`cdm_public`), in JSON or in
+CSV: for each encounter its date, its distance and its probability, and the number, the name, the type and the size of each object.
+`PublicConjunctionList` reads it, since 13.10.0:
+
+```csharp
+using IO.Astrodynamics.SpaceTrack;
+
+// Inputs: path (string), the file downloaded from the site
+PublicConjunctionList list = PublicConjunctionList.Load(path);
+foreach (PublicConjunction encounter in list.LatestByEncounter())
+{
+    Console.WriteLine($"{encounter.Object1.Name} and {encounter.Object2.Name}, {encounter.Tca}: {encounter.MissDistanceMeters} m, probability {encounter.CollisionProbability}");
+}
+
+foreach (UnreadRow row in list.UnreadRows)
+{
+    Console.WriteLine($"Row {row.Row} not read. {row.Reason}");
+}
+```
+
+**Nothing can be computed from it**: it gives neither the position of the objects nor their uncertainty. The whole alert is a
+[CDM](cdm.md), which the operator of the satellite receives.
+
+| Member of `PublicConjunctionList` | Description |
+|-----------------------------------|-------------|
+| `Load`, `Parse`, `TryLoad`, `TryParse` | Read a file or a text; a text that is no such list throws `FormatException` |
+| `IsPublicList(text)` | Tells such a list from another file, by the names of its fields |
+| `Conjunctions` | The encounters, in the order of the file |
+| `UnreadRows` | The rows that hold no encounter that can be read: the rank of each, from 1, and the reason |
+| `LatestByEncounter()` | The most recent row of each encounter, by its date. Two rows are of one encounter when they name the same two objects less than 10 minutes apart, a tenth of a turn in low orbit |
+
+| Member of `PublicConjunction` | Field | Description |
+|-------------------------------|-------|-------------|
+| `Id` | `CDM_ID` | The number of the alert |
+| `CreationDate` | `CREATED` | When the service wrote it, in UTC |
+| `Tca` | `TCA` | The date of the encounter, in UTC |
+| `MissDistanceMeters` | `MIN_RNG` | The distance in m |
+| `CollisionProbability` | `PC` | The probability; null when it is not given, or is not from 0 to 1 |
+| `IsEmergencyReportable` | `EMERGENCY_REPORTABLE` | Whether the service calls it urgent |
+| `Object1`, `Object2` | | The two objects, below |
+
+| Member of `PublicConjunctionObject` | Field | Description |
+|-------------------------------------|-------|-------------|
+| `NoradCatalogId` | `SAT_1_ID` | The catalogue number |
+| `Name` | `SAT_1_NAME` | The name |
+| `ObjectType` | `SAT1_OBJECT_TYPE` | What it is, as in a CDM |
+| `RadarSize` | `SAT1_RCS` | A [`RadarSize`](enumerations.md#radarsize) |
+| `ServiceRadiusMeters` | `SAT_1_EXCL_VOL` | The radius that the service used in m: 5, 3 or 1 m for an object whose size it does not know |
+
+A row needs `TCA`, `MIN_RNG` and the two numbers. Every other member is null when the list does not give it.
 
 ## What was checked
 
@@ -224,6 +281,8 @@ on the observations behind an alert. An alert that passes one says less than its
   text form for this check, are read with their radii and the effect of the density. These files are not in the repository.
 - **An encounter published by NASA** (volume 2 of the handbook below, the CDM of ICON and a debris) is read as printed: the probability
   at its radius of 4.5 m is 1.6012e-4, NASA's 1.601e-4.
+- **The public list** has no published format. The names of its 16 fields are those of a list downloaded on 2026-12-30, which is not in
+  the repository; the tests read made-up rows that have them.
 - **The notification** has no other public reader. The tests read back each value written, and compare the text with the rules of the
   handbook on made-up files.
 

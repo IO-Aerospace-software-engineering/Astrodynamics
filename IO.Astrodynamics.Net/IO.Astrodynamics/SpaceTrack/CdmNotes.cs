@@ -22,8 +22,8 @@ public sealed class CdmNotes
     private CdmNotes(Cdm cdm)
     {
         Comments = Array.AsReadOnly(cdm.Header.Comments.Concat(cdm.RelativeMetadataData.Comments).ToArray());
-        Object1 = new CdmObjectNotes(cdm.Segments[0], cdm.RelativeMetadataData.TcaUtc);
-        Object2 = new CdmObjectNotes(cdm.Segments[1], cdm.RelativeMetadataData.TcaUtc);
+        Object1 = new CdmObjectNotes(cdm.Segments[0], cdm.RelativeMetadataData.Tca);
+        Object2 = new CdmObjectNotes(cdm.Segments[1], cdm.RelativeMetadataData.Tca);
 
         // NASA writes it after the relative data, so just before OBJECT = OBJECT1: in the text form, a comment there is the first
         // object's. With one for each object, neither is that of the two together.
