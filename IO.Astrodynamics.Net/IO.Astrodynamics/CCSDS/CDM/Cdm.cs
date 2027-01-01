@@ -313,11 +313,9 @@ public sealed class Cdm
                     return fixedState;
                 }
 
-                var inertial = fixedState.ToFrame(Frame.ICRF);
-                var withCovariance = new StateVector(inertial.Position, inertial.Velocity, observer, epoch, Frame.ICRF,
-                    inertial.RotateCovarianceFromRtn(rtn));
+                // Turned on the RTN axes of the state in ICRF, then carried into the Earth-fixed frame (#1129)
                 return new StateVector(state.PositionMeters, state.VelocityMetersPerSecond, observer, epoch, earthFixed,
-                    withCovariance.ToFrame(earthFixed).Covariance);
+                    fixedState.RotateCovarianceFromRtn(rtn));
             }
             default:
                 throw new InvalidOperationException($"The segment of {role} names no REF_FRAME.");
