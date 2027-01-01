@@ -49,6 +49,7 @@ internal sealed class CollisionRate
     private readonly OrbitUncertainty _first;
     private readonly OrbitUncertainty _second;
     private readonly double _radius;
+    private readonly int _nodesPerPanel;
 
     // Where the iterations start: the elements where the last ones settled
     private readonly double[] _start1 = new double[N];
@@ -68,8 +69,9 @@ internal sealed class CollisionRate
     private readonly double[] _covariance = new double[N * N];
     private readonly double[] _inverse = new double[9];
 
-    internal CollisionRate(OrbitUncertainty first, OrbitUncertainty second, double radius)
+    internal CollisionRate(OrbitUncertainty first, OrbitUncertainty second, double radius, bool survey = false)
     {
+        _nodesPerPanel = survey ? NodesPerPanelOfASurvey : NodesPerPanel;
         _first = first;
         _second = second;
         _radius = radius;
@@ -573,6 +575,7 @@ internal sealed class CollisionRate
     // --- An uncertainty narrower than the sphere: rings across its narrowest axis, arcs where the two others let them be ---
 
     private const int NodesPerPanel = 8;
+    private const int NodesPerPanelOfASurvey = 4;
 
     // Where the panels of a Gaussian are cut, in sigmas from its center
     private static readonly double[] Cuts = [-3.5, -1.2, 0.0, 1.2, 3.5];
@@ -627,7 +630,7 @@ internal sealed class CollisionRate
         }
 
         colatitudes[..count].Sort();
-        var (abscissas, weights) = GaussLegendre.Rule(NodesPerPanel);
+        var (abscissas, weights) = GaussLegendre.Rule(_nodesPerPanel);
         Span<double> arcs = stackalloc double[40];
         double sum = 0.0;
         double equator = System.Math.Atan2(speed[1], speed[0]);
@@ -639,7 +642,7 @@ internal sealed class CollisionRate
                 continue;
             }
 
-            for (int i = 0; i < NodesPerPanel; i++)
+            for (int i = 0; i < _nodesPerPanel; i++)
             {
                 var (across, along) = System.Math.SinCos(middle + half * abscissas[i]);
                 double dz = (_radius * along - mean[2]) / sigma[2];
@@ -693,7 +696,7 @@ internal sealed class CollisionRate
         }
 
         arcs[..count].Sort();
-        var (abscissas, weights) = GaussLegendre.Rule(NodesPerPanel);
+        var (abscissas, weights) = GaussLegendre.Rule(_nodesPerPanel);
         double sum = 0.0;
         for (int arc = 0; arc + 1 < count; arc++)
         {
@@ -705,7 +708,7 @@ internal sealed class CollisionRate
                 continue;
             }
 
-            for (int i = 0; i < NodesPerPanel; i++)
+            for (int i = 0; i < _nodesPerPanel; i++)
             {
                 var (sin, cos) = System.Math.SinCos(middle + half * abscissas[i]);
                 double x = across * cos, y = across * sin;

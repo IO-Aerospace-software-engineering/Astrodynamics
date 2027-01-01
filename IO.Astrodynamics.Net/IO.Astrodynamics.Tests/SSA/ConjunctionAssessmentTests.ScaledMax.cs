@@ -79,7 +79,7 @@ public partial class ConjunctionAssessmentTests
             var search = Search(InThePlane(miss[0].GetDouble(), miss[1].GetDouble(), Plane(row.GetProperty("cov1")), Plane(row.GetProperty("cov2"))),
                 row.GetProperty("hbr").GetDouble());
 
-            double maximum = search.Run(row.GetProperty("reduction").GetDouble());
+            double maximum = search.Run(row.GetProperty("reduction").GetDouble())!.Value;
 
             Assert.True(RelativeError(maximum, row.GetProperty("maximum").GetProperty("pc")) <= ScaledMaxBound);
             Assert.InRange(search.Integrals, 1, 200);
@@ -114,7 +114,7 @@ public partial class ConjunctionAssessmentTests
             double[] miss = [distance * System.Math.Cos(direction), distance * System.Math.Sin(direction)];
             var search = Search(InThePlane(miss[0], miss[1], cov1, cov2), 10.0);
 
-            double maximum = search.Run(1000.0);
+            double maximum = search.Run(1000.0)!.Value;
 
             Assert.InRange(search.Integrals, 0, 300);
             for (int j = 0; j <= 6; j++)

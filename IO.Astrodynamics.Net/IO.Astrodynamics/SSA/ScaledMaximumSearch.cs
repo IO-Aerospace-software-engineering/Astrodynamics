@@ -18,6 +18,11 @@ namespace IO.Astrodynamics.Ssa;
 /// on that estimate, then the best ones on the expected number of collisions itself, which alone gives the value.
 /// </para>
 /// <para>
+/// Two objects that stay together for a part of an orbit are not a few straight encounters, and the estimate can then be far
+/// from the truth, or 0. It is compared with the expected number of collisions where it was asked; when it is not
+/// trusted the square is read again, more coarsely, on that number.
+/// </para>
+/// <para>
 /// Two covariances of nearly the same shape in the encounter plane, the usual case of two orbits known along their tracks
 /// to some kilometres, count by their sum almost alone: the probability then has a long and nearly flat ridge, w1 + c w2
 /// constant. A search that compares neighbours advances along it by tiny steps (#1121: up to 1e5 integrals, 18 s).
@@ -34,12 +39,27 @@ internal sealed class ScaledMaximumSearch
     private const int ApproximateClimbs = 6;
     private const int ExactClimbs = 2;
 
+    // The spacing in ln s of the grid read when the estimate cannot be trusted: when it is this many times away from a value
+    // that counts
+    private const double SurveyStep = 1.0;
+    private const double LargestMisjudgment = 1.5;
+    private const double Nothing = 1.0e-15;
+
+    // Two starts this close are on one ridge; the error of a survey
+    private const double SameMaximum = 1.0e-3;
+    private const double SurveyError = 1.0e-2;
+
+    // A start is at most this share below the top it leads to, a maximum being wider than the spacing of the grids
+    private const double LeastStart = 0.5;
+
     // The relative change of the covariance in the finite differences: their truncation moves the maximum to the second
     // order only
     private const double DifferenceStep = 0.05;
 
-    // A climb ends when Newton's step promises less than this relative gain
+    // A climb ends when Newton's step promises less than this relative gain, ten times more when the two stay together, whose
+    // values cost fifty times more
     private const double SmallestGain = 1.0e-4;
+    private const double SmallestGainTogether = 1.0e-3;
     private const int MaximumSteps = 30;
 
     // A collision this sure leaves less than that gain to find
@@ -53,6 +73,8 @@ internal sealed class ScaledMaximumSearch
     private readonly double _before;
     private readonly double _after;
     private readonly ApproximateCollisions _approximation;
+    private double _smallestGain = SmallestGain;
+    private bool _unread;
 
     /// <summary>
     /// Prepares the search for two objects at their closest approach.
@@ -73,19 +95,20 @@ internal sealed class ScaledMaximumSearch
         _approximation = new ApproximateCollisions(radius, before, after);
     }
 
-    /// <summary>
-    /// Gets the number of expected numbers of collisions integrated by the search, which is most of its cost.
-    /// </summary>
+    /// <summary>Gets the number of values integrated, at the end of the search.</summary>
     internal int Integrals { get; private set; }
+
+    /// <summary>Gets the number of values surveyed to about 1 %, which are most of its cost.</summary>
+    internal int Surveys { get; private set; }
 
     /// <summary>Gets the number of estimates.</summary>
     internal int Estimates { get; private set; }
 
     /// <summary>
     /// The greatest value when the sigmas of each object are divided by 1 to <paramref name="maximumReduction"/>;
-    /// 0 when no covariance of the square gives one.
+    /// 0 when no covariance of the square gives one, null when one of those read could not be computed.
     /// </summary>
-    internal double Run(double maximumReduction)
+    internal double? Run(double maximumReduction)
     {
         double logarithm = System.Math.Log(maximumReduction);
         int intervals = (int)System.Math.Ceiling(logarithm / GridStep);
@@ -119,27 +142,64 @@ internal sealed class ScaledMaximumSearch
             }
         }
 
-        var tops = LocalMaxima(grid).Take(ApproximateClimbs)
+        var starts = LocalMaxima(grid).Take(ApproximateClimbs)
             .Select(node => Climb((w1, w2) => Estimate(w1, w2).Value, shares[node.Row], shares[node.Column], lowest))
-            .OrderByDescending(top => top.Value).ToList();
-        double best = 0.0;
-        for (int i = 0, climbs = 0; i < tops.Count && climbs < ExactClimbs && best < Certain; i++)
+            .OrderByDescending(top => top.Value).Select(top => (top.W1, top.W2, Value: Survey(top.W1, top.W2), Estimate: top.Value)).ToList();
+
+        // The estimate leads to the maximum when it tells the truth where it was asked. It does not when the two stay together:
+        // the square is then read on the expected number of collisions itself, whose features are as wide as this coarser grid
+        double here = Estimate(1.0, 1.0).Value;
+        if (starts.Count == 0 || !IsTrusted(here, Survey(1.0, 1.0)) || starts.Exists(start => !IsTrusted(start.Estimate, start.Value)))
         {
-            // The nodes of one ridge reach the same maximum
-            if (i == 0 || tops[i].Value < tops[i - 1].Value * (1.0 - 1.0e-3))
+            _smallestGain = SmallestGainTogether;
+            intervals = (int)System.Math.Ceiling(logarithm / SurveyStep);
+            shares = Enumerable.Range(0, intervals + 1).Select(i => i == intervals ? lowest : System.Math.Exp(-2.0 * logarithm * i / intervals)).ToArray();
+            grid = new double[intervals + 1, intervals + 1];
+            for (int i = 0; i <= intervals; i++)
             {
-                best = System.Math.Max(best, Climb(Exact, tops[i].W1, tops[i].W2, lowest).Value);
-                climbs++;
+                for (int j = 0; j <= intervals; j++)
+                {
+                    grid[i, j] = Survey(shares[i], shares[j]);
+                }
+            }
+
+            starts.AddRange(LocalMaxima(grid).Take(ExactClimbs).Select(node => (shares[node.Row], shares[node.Column], grid[node.Row, node.Column], 0.0)));
+        }
+
+        var tops = new List<(double Value, double W1, double W2)>();
+        foreach (var start in starts.Where(start => start.Value > 0.0).OrderByDescending(start => start.Value))
+        {
+            // The nodes of one ridge reach the same maximum, and a start far below a top climbs to less
+            if (tops.Count < ExactClimbs && !tops.Exists(top => top.Value >= Certain || start.Value < LeastStart * top.Value ||
+                                                                System.Math.Abs(start.Value / top.Value - 1.0) < SameMaximum))
+            {
+                tops.Add(Climb(Survey, start.W1, start.W2, lowest));
             }
         }
 
-        return best;
+        // The value itself, at the highest point; none when a part of the square could not be read
+        double? best = _unread ? null : 0.0;
+        foreach (var top in tops.Where(top => top.Value >= (1.0 - SurveyError) * tops.Max(other => other.Value)))
+        {
+            Integrals++;
+            best = ExpectedCollisions.Of(_first.Scaled(System.Math.Sqrt(top.W1)), _second.Scaled(System.Math.Sqrt(top.W2)), _radius, _before, _after).Value is { } value
+                ? System.Math.Max(best ?? value, value)
+                : null;
+        }
+
+        return _unread ? null : best;
     }
 
-    private double Exact(double w1, double w2)
+    private static bool IsTrusted(double estimate, double value) =>
+        System.Math.Max(estimate, value) < Nothing || estimate > value / LargestMisjudgment && estimate < value * LargestMisjudgment;
+
+    // The expected number of collisions to about 1 %
+    private double Survey(double w1, double w2)
     {
-        Integrals++;
-        return ExpectedCollisions.Of(_first.Scaled(System.Math.Sqrt(w1)), _second.Scaled(System.Math.Sqrt(w2)), _radius, _before, _after).Value ?? 0.0;
+        Surveys++;
+        double? value = ExpectedCollisions.Survey(_first.Scaled(System.Math.Sqrt(w1)), _second.Scaled(System.Math.Sqrt(w2)), _radius, _before, _after);
+        _unread |= value is null;
+        return value ?? 0.0;
     }
 
     private (double Value, double Share1, double Share2) Estimate(double w1, double w2)
@@ -241,7 +301,7 @@ internal sealed class ScaledMaximumSearch
             }
 
             // A step that promises almost nothing is the last one, and a single integral gives what is left
-            if (!(gain > SmallestGain))
+            if (!(gain > _smallestGain))
             {
                 if (linear.Gain >= logarithmic.Gain)
                 {

@@ -25,6 +25,10 @@ internal sealed class ExpectedCollisions
     /// <summary>The relative error beyond which there is no value.</summary>
     private const double LargestError = 1.0e-3;
 
+    // The same two when a search only compares its values
+    private const double ToleranceOfASurvey = 1.0e-2;
+    private const double LargestErrorOfASurvey = 0.2;
+
     private const int MaximumPanels = 400;
 
     // The scan: its first step and the longest one, as shares of the period, and its growth
@@ -42,10 +46,13 @@ internal sealed class ExpectedCollisions
     private readonly double _period;
     private readonly double _before;
     private readonly double _after;
+    private readonly double _tolerance;
+    private readonly double _largestError;
     private bool _unsettled;
 
-    private ExpectedCollisions(CollisionRate rate, double period, double before, double after)
+    private ExpectedCollisions(CollisionRate rate, double period, double before, double after, bool survey)
     {
+        (_tolerance, _largestError) = survey ? (ToleranceOfASurvey, LargestErrorOfASurvey) : (Tolerance, LargestError);
         _rate = rate;
         _period = period;
         _before = before;
@@ -79,6 +86,16 @@ internal sealed class ExpectedCollisions
     }
 
     /// <summary>
+    /// The same to about 1 % and several times cheaper, for a search that compares its values; null when it could not be computed.
+    /// </summary>
+    internal static double? Survey(OrbitUncertainty first, OrbitUncertainty second, double radius, double before, double after)
+    {
+        var collisions = Prepare(first, second, radius, before, after, true);
+        collisions.Integrate();
+        return collisions.Value;
+    }
+
+    /// <summary>
     /// The dates where the two may meet, as <see cref="Of"/> finds them before it integrates.
     /// </summary>
     internal static IReadOnlyList<double> MeetingsOf(OrbitUncertainty first, OrbitUncertainty second, double radius, double before, double after)
@@ -93,12 +110,13 @@ internal sealed class ExpectedCollisions
     internal static IReadOnlyList<double> DatesOf(OrbitUncertainty first, OrbitUncertainty second, double radius, double before, double after) =>
         Prepare(first, second, radius, before, after).Scan().ConvertAll(sample => sample.Seconds);
 
-    private static ExpectedCollisions Prepare(OrbitUncertainty first, OrbitUncertainty second, double radius, double before, double after)
+    private static ExpectedCollisions Prepare(OrbitUncertainty first, OrbitUncertainty second, double radius, double before, double after,
+        bool survey = false)
     {
-        var rate = new CollisionRate(first, second, radius);
+        var rate = new CollisionRate(first, second, radius, survey);
         var (farthestBefore, farthestAfter) = Approach(first, second, rate.StraightMeeting());
         return new ExpectedCollisions(rate, System.Math.Min(first.Period, second.Period), -System.Math.Min(farthestBefore, System.Math.Max(before, 0.0)),
-            System.Math.Min(farthestAfter, System.Math.Max(after, 0.0)));
+            System.Math.Min(farthestAfter, System.Math.Max(after, 0.0)), survey);
     }
 
     /// <summary>
@@ -180,7 +198,7 @@ internal sealed class ExpectedCollisions
         }
 
         int count = panels.Count;
-        while (!_unsettled && error > Tolerance * total && count++ < MaximumPanels)
+        while (!_unsettled && error > _tolerance * total && count++ < MaximumPanels)
         {
             var widest = panels.Dequeue();
             total -= widest.Value;
@@ -193,7 +211,7 @@ internal sealed class ExpectedCollisions
         // The sums again, without the rounding of the differences
         total = panels.UnorderedItems.Sum(item => item.Element.Value);
         error = panels.UnorderedItems.Sum(item => item.Element.Error);
-        if (_unsettled || !(error <= LargestError * total) && total > 0.0)
+        if (_unsettled || !(error <= _largestError * total) && total > 0.0)
         {
             return;
         }

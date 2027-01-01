@@ -89,7 +89,8 @@ internal sealed class EncounterProbability
 
     /// <summary>
     /// The greatest expected number of collisions when the sigmas of each object are divided, by a factor of its own, by up
-    /// to a reduction; never below the probability, null when it is null or when a covariance is unknown.
+    /// to a reduction; never below the probability, null when it is null, when a covariance is unknown or when the search could
+    /// not read a part of what it compares.
     /// </summary>
     internal double? ScaledMaximum(double maximumReduction)
     {
@@ -98,9 +99,14 @@ internal sealed class EncounterProbability
             return null;
         }
 
-        return probability >= 1.0 || _radius <= 0.0
-            ? probability
-            : System.Math.Max(probability, new ScaledMaximumSearch(_orbit1, _orbit2, _radius, _before, _after).Run(maximumReduction));
+        if (probability >= 1.0 || _radius <= 0.0)
+        {
+            return probability;
+        }
+
+        return new ScaledMaximumSearch(_orbit1, _orbit2, _radius, _before, _after).Run(maximumReduction) is { } greatest
+            ? System.Math.Max(probability, greatest)
+            : null;
     }
 
     // Elapsed seconds after an epoch, in its scale, across a leap second too
