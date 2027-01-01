@@ -322,7 +322,7 @@ public class BatchPropagatorTests
         {
             // Each task gets its own CelestialBody with geopotential — thread-safe pattern
             var earth = new CelestialBody(PlanetsAndMoons.Earth,
-                new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+                GeopotentialModelParameters.Egm2008(10));
 
             double r0 = 6800000.0;
             double v0 = System.Math.Sqrt(earth.GM / r0);

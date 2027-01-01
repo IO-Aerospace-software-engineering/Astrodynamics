@@ -1,25 +1,30 @@
 // Copyright 2024. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Physics;
+using IO.Astrodynamics.SolarSystemObjects;
+using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.Body
 {
     /// <summary>
-    /// A geopotential model: its coefficients (a model file, a stream, or EGM2008 embedded in the library), the degree of
-    /// the field, the constants to which the coefficients are normalized and the GM of the central term. A value:
-    /// immutable, equal to another of the same source, degree, constants and central term.
+    /// A gravity model of one body: its coefficients (a model file, a stream, or EGM2008 embedded in the library), the degree
+    /// of the field, and what the coefficients mean: the body they describe, the body-fixed axes they were determined in, and
+    /// the gravitational parameter and the reference radius they are normalized to. A value: immutable, equal to another of
+    /// the same source, degree, body, axes, constants and central term.
     /// </summary>
     /// <remarks>
-    /// The coefficients of a model are normalized to its own gravitational parameter and reference radius, which the
-    /// coefficient file does not carry. Without them (the constructors without constants, and <see cref="Egm2008"/>), the
-    /// harmonics of the Earth (NAIF 399) are evaluated with those of EGM2008 (<see cref="Egm2008GravitationalParameter"/>,
-    /// <see cref="Egm2008ReferenceRadius"/>), the model shipped with the library, and the harmonics of any other body
-    /// with the GM and the equatorial radius of its kernels. The central term takes the GM of the kernels by default, or
-    /// the GM of the model with <see cref="CentralTerm"/> set to
+    /// The coefficient file carries none of this, so a model is not complete without it: the publication of the model gives the
+    /// four. <see cref="Egm2008"/> has those of EGM2008 and is the model of the Earth. A model is refused on another body than
+    /// its own, and its field is computed in its own axes whatever the body-fixed frame the kernels give the body: a model of
+    /// the Moon determined in the principal axes (<c>MOON_PA</c>) is evaluated there, also where <see cref="CelestialBody.Frame"/>
+    /// is <c>MOON_ME</c> or <c>IAU_MOON</c>, about 0.03° (900 m on the surface) away. The central term takes the GM of the body by
+    /// default, or the GM of the model with <see cref="CentralTerm"/> set to
     /// <see cref="GeopotentialCentralTerm.ModelGravitationalParameter"/>.
     /// <para>
     /// One instance builds any number of bodies, on any thread, and is given to any number of propagations
@@ -29,7 +34,7 @@ namespace IO.Astrodynamics.Body
     /// </para>
     /// <para>
     /// Two parameters are equal when they read the same source (the same full path of a model file, EGM2008 embedded, or
-    /// streams of the same bytes) with the same degree, constants and central term (R06 of #668: before 11.0.0 a class
+    /// streams of the same bytes) with the same degree, body, axes, constants and central term (R06 of #668: before 11.0.0 a class
     /// compared by reference, which held the <see cref="StreamReader"/> of its file). Two equal parameters give equal
     /// fields; a propagation also takes as one model two parameters of different sources whose fields hold the same
     /// coefficients (<see cref="Propagator.PropagationOptions.Geopotential"/>).
@@ -71,72 +76,60 @@ namespace IO.Astrodynamics.Body
         private readonly int _degree;
         private readonly GeopotentialCentralTerm _centralTerm;
 
-        /// <summary>
-        /// The parameters of the model file at <paramref name="geopotentialModelPath"/>, to degree
-        /// <paramref name="geopotentialDegree"/>.
-        /// </summary>
-        /// <param name="geopotentialModelPath">The path of the model file, compared by its full path.</param>
-        /// <param name="geopotentialDegree">The degree of the field. Default is 60.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="geopotentialModelPath"/> is null.</exception>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="geopotentialDegree"/> is negative.</exception>
-        /// <exception cref="FileNotFoundException">No file is at <paramref name="geopotentialModelPath"/>.</exception>
-        public GeopotentialModelParameters(string geopotentialModelPath, int geopotentialDegree = 60)
-            : this(FullPathOf(geopotentialModelPath), false, null, geopotentialDegree)
-        {
-        }
+        // The body the coefficients describe, and the axes they were determined in: null for those of the body itself
+        private readonly NaifObject _body;
 
         /// <summary>
-        /// The parameters of the model read from <paramref name="geopotentialModelStream"/>, to degree
-        /// <paramref name="geopotentialDegree"/>. The stream is read to its end here and left open; the parameters keep
-        /// its bytes, compared by value.
-        /// </summary>
-        /// <param name="geopotentialModelStream">The stream of the model.</param>
-        /// <param name="geopotentialDegree">The degree of the field. Default is 60.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="geopotentialModelStream"/> is null.</exception>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="geopotentialDegree"/> is negative.</exception>
-        public GeopotentialModelParameters(Stream geopotentialModelStream, int geopotentialDegree = 60)
-            : this(null, false, ContentOf(geopotentialModelStream), geopotentialDegree)
-        {
-        }
-
-        /// <summary>
-        /// The parameters of the model file at <paramref name="geopotentialModelPath"/>, whose coefficients are
-        /// normalized to the given gravitational parameter and reference radius.
+        /// The gravity model of the file at <paramref name="geopotentialModelPath"/>, with the body, the axes and the constants
+        /// its publication gives.
         /// </summary>
         /// <param name="geopotentialModelPath">The path of the model file, compared by its full path.</param>
         /// <param name="geopotentialDegree">The degree of the field.</param>
-        /// <param name="gravitationalParameter">The gravitational parameter of the model, in m³/s².</param>
-        /// <param name="referenceRadius">The reference radius of the model, in m.</param>
-        /// <exception cref="ArgumentOutOfRangeException">A constant is not finite and positive, or
-        /// <paramref name="geopotentialDegree"/> is negative.</exception>
+        /// <param name="body">The body the model describes, <c>PlanetsAndMoons.Moon</c> for instance.</param>
+        /// <param name="frame">The body-fixed axes in which the coefficients were determined, <c>new Frame("MOON_PA")</c> for
+        /// instance. Axes the data provider does not know are refused when a propagation is built.</param>
+        /// <param name="gravitationalParameter">The gravitational parameter to which the coefficients are normalized, with the
+        /// time scale its publication gives.</param>
+        /// <param name="referenceRadius">The reference radius to which the coefficients are normalized, in m.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="geopotentialModelPath"/>, <paramref name="body"/> or
+        /// <paramref name="frame"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="gravitationalParameter"/> has no value (<c>default</c>).</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="geopotentialDegree"/> is negative, or
+        /// <paramref name="referenceRadius"/> is not finite and above 0.</exception>
         /// <exception cref="FileNotFoundException">No file is at <paramref name="geopotentialModelPath"/>.</exception>
-        public GeopotentialModelParameters(string geopotentialModelPath, int geopotentialDegree,
-            double gravitationalParameter, double referenceRadius)
-            : this(geopotentialModelPath, geopotentialDegree)
+        public GeopotentialModelParameters(string geopotentialModelPath, int geopotentialDegree, INaifObject body, Frame frame,
+            GravitationalParameter gravitationalParameter, double referenceRadius)
+            : this(FullPathOf(geopotentialModelPath), false, null, geopotentialDegree, KnownObject(body),
+                frame ?? throw new ArgumentNullException(nameof(frame)), gravitationalParameter, referenceRadius)
         {
-            GravitationalParameter = Positive(gravitationalParameter, nameof(gravitationalParameter));
-            ReferenceRadius = Positive(referenceRadius, nameof(referenceRadius));
         }
 
         /// <summary>
-        /// The parameters of the model read from <paramref name="geopotentialModelStream"/>, whose coefficients are
-        /// normalized to the given gravitational parameter and reference radius. The stream is read to its end here.
+        /// The gravity model read from <paramref name="geopotentialModelStream"/>, with the body, the axes and the constants its
+        /// publication gives. The stream is read to its end here and left open; the parameters keep its bytes, compared by value.
         /// </summary>
         /// <param name="geopotentialModelStream">The stream of the model.</param>
         /// <param name="geopotentialDegree">The degree of the field.</param>
-        /// <param name="gravitationalParameter">The gravitational parameter of the model, in m³/s².</param>
-        /// <param name="referenceRadius">The reference radius of the model, in m.</param>
-        /// <exception cref="ArgumentOutOfRangeException">A constant is not finite and positive, or
-        /// <paramref name="geopotentialDegree"/> is negative.</exception>
-        public GeopotentialModelParameters(Stream geopotentialModelStream, int geopotentialDegree,
-            double gravitationalParameter, double referenceRadius)
-            : this(geopotentialModelStream, geopotentialDegree)
+        /// <param name="body">The body the model describes, <c>PlanetsAndMoons.Moon</c> for instance.</param>
+        /// <param name="frame">The body-fixed axes in which the coefficients were determined, <c>new Frame("MOON_PA")</c> for
+        /// instance. Axes the data provider does not know are refused when a propagation is built.</param>
+        /// <param name="gravitationalParameter">The gravitational parameter to which the coefficients are normalized, with the
+        /// time scale its publication gives.</param>
+        /// <param name="referenceRadius">The reference radius to which the coefficients are normalized, in m.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="geopotentialModelStream"/>, <paramref name="body"/> or
+        /// <paramref name="frame"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="gravitationalParameter"/> has no value (<c>default</c>).</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="geopotentialDegree"/> is negative, or
+        /// <paramref name="referenceRadius"/> is not finite and above 0.</exception>
+        public GeopotentialModelParameters(Stream geopotentialModelStream, int geopotentialDegree, INaifObject body, Frame frame,
+            GravitationalParameter gravitationalParameter, double referenceRadius)
+            : this(null, false, ContentOf(geopotentialModelStream), geopotentialDegree, KnownObject(body),
+                frame ?? throw new ArgumentNullException(nameof(frame)), gravitationalParameter, referenceRadius)
         {
-            GravitationalParameter = Positive(gravitationalParameter, nameof(gravitationalParameter));
-            ReferenceRadius = Positive(referenceRadius, nameof(referenceRadius));
         }
 
-        private GeopotentialModelParameters(string path, bool embedded, byte[] content, int degree)
+        private GeopotentialModelParameters(string path, bool embedded, byte[] content, int degree, NaifObject body, Frame frame,
+            GravitationalParameter gravitationalParameter, double referenceRadius)
         {
             if (degree < 0)
             {
@@ -148,15 +141,19 @@ namespace IO.Astrodynamics.Body
             _embedded = embedded;
             _content = content;
             _degree = degree;
+            _body = body;
+            Frame = frame;
+            GravitationalParameter = gravitationalParameter.Required(nameof(gravitationalParameter));
+            ReferenceRadius = Positive(referenceRadius, nameof(referenceRadius));
             _modelReader = new Lazy<GeopotentialModelReader>(() => new GeopotentialModelReader(OpenSource()),
                 LazyThreadSafetyMode.ExecutionAndPublication);
         }
 
         /// <summary>
         /// EGM2008, tide free, embedded in the library to degree <see cref="Egm2008MaximumDegree"/> (70), to degree
-        /// <paramref name="degree"/>: the coefficients of <c>EGM2008_to70_TideFree</c>, with EGM2008's constants for the
-        /// Earth (see the remarks of the class), so that the field equals the field of that file at every degree, without
-        /// a file to ship (R06 of #668).
+        /// <paramref name="degree"/>: the model of the Earth, the coefficients of <c>EGM2008_to70_TideFree</c> with EGM2008's
+        /// constants (3.986004415e14 m³/s² in TT, 6378136.3 m), in the body-fixed frame of the Earth (<see cref="CelestialBody.Frame"/>,
+        /// the ITRS once the application has set its Earth orientation parameters), without a file to ship (R06 of #668).
         /// </summary>
         /// <param name="degree">The degree of the field, from 0 to 70.</param>
         /// <returns>The parameters.</returns>
@@ -170,7 +167,8 @@ namespace IO.Astrodynamics.Body
                     $"{Egm2008MaximumDegree}, or the parameters of a model file that goes further.");
             }
 
-            return new GeopotentialModelParameters(null, true, null, degree);
+            return new GeopotentialModelParameters(null, true, null, degree, PlanetsAndMoons.Earth, null,
+                new GravitationalParameter(Egm2008GravitationalParameter, TimeScale.TT), Egm2008ReferenceRadius);
         }
 
         /// <summary>
@@ -191,16 +189,26 @@ namespace IO.Astrodynamics.Body
         /// </remarks>
         public int GeopotentialDegree => _degree;
 
-        /// <summary>
-        /// Gets the gravitational parameter of the model, in m³/s², or null when none was given (see the remarks of
-        /// the class).
-        /// </summary>
-        public double? GravitationalParameter { get; private init; }
+        /// <summary>Gets the NAIF identifier of the body the model describes, the only one it is accepted on.</summary>
+        public int BodyNaifId => _body.NaifId;
+
+        /// <summary>The name of the body, for the messages.</summary>
+        internal string BodyName => _body.Name;
+
+        /// <summary>The name of the model for a CDM, or null when it is not known.</summary>
+        internal string ModelName => _embedded ? "EGM2008" : null;
 
         /// <summary>
-        /// Gets the reference radius of the model, in m, or null when none was given (see the remarks of the class).
+        /// Gets the body-fixed axes in which the coefficients were determined and the field is computed; null for
+        /// <see cref="Egm2008"/>, whose axes are those of the Earth (<see cref="CelestialBody.Frame"/>).
         /// </summary>
-        public double? ReferenceRadius { get; private init; }
+        public Frame Frame { get; }
+
+        /// <summary>Gets the gravitational parameter to which the coefficients are normalized, with its time scale.</summary>
+        public GravitationalParameter GravitationalParameter { get; }
+
+        /// <summary>Gets the reference radius to which the coefficients are normalized, in m.</summary>
+        public double ReferenceRadius { get; }
 
         /// <summary>
         /// Gets or initializes the gravitational parameter of the central term of the field: the GM of the body
@@ -209,9 +217,7 @@ namespace IO.Astrodynamics.Body
         /// so that the whole field takes the constants of the model, as GMAT applies a <c>.cof</c> header.
         /// </summary>
         /// <remarks>
-        /// The GM of the model is <see cref="GravitationalParameter"/>, or without it EGM2008's for the Earth and the
-        /// GM of the kernels for another body (see the remarks of the class): for another body without constants, both
-        /// values give the same field. The option changes the field only: <see cref="CelestialItem.GM"/>, the
+        /// The option changes the field only: <see cref="CelestialItem.GM"/>, the
         /// third-body perturbations and the conversions of orbital parameters keep the GM of the body.
         /// </remarks>
         /// <exception cref="ArgumentOutOfRangeException">The value is not a member of
@@ -233,7 +239,7 @@ namespace IO.Astrodynamics.Body
 
         /// <summary>
         /// Whether <paramref name="other"/> reads the same source (the same full path, EGM2008 embedded, or streams of the
-        /// same bytes) with the same degree, constants and central term.
+        /// same bytes) with the same degree, body, axes, constants and central term.
         /// </summary>
         /// <param name="other">The other parameters.</param>
         /// <returns>Whether both are the same model.</returns>
@@ -248,23 +254,30 @@ namespace IO.Astrodynamics.Body
                    string.Equals(_path, other._path, StringComparison.Ordinal) &&
                    (ReferenceEquals(_content, other._content) ||
                     (_content != null && other._content != null && _content.AsSpan().SequenceEqual(other._content))) &&
+                   BodyNaifId == other.BodyNaifId && Frame == other.Frame &&
                    GravitationalParameter.Equals(other.GravitationalParameter) &&
                    ReferenceRadius.Equals(other.ReferenceRadius) && _centralTerm == other._centralTerm;
         }
 
         /// <summary>
-        /// The model in words, for the messages of a propagation: its source, degree, constants and central term.
+        /// The model in words, for the messages of a propagation: its source, degree, axes, constants and central term.
         /// </summary>
         internal string Description =>
             (_embedded ? "EGM2008 (embedded)" : _path != null ? $"'{_path}'" : $"a stream of {_content.Length} bytes") +
             $" to degree {_degree}" +
-            (GravitationalParameter.HasValue ? $", GM {GravitationalParameter.Value:R} m^3/s^2, radius {ReferenceRadius.Value:R} m" : string.Empty) +
+            (_embedded ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" in {Frame}, GM {GravitationalParameter}, radius {ReferenceRadius:R} m")) +
             (_centralTerm == GeopotentialCentralTerm.ModelGravitationalParameter ? ", central term of the model" : string.Empty);
 
         /// <inheritdoc />
         public override int GetHashCode() =>
-            HashCode.Combine(_degree, _embedded, _path, _content?.Length ?? -1, GravitationalParameter, ReferenceRadius,
+            HashCode.Combine(_degree, _path, _content?.Length ?? -1, BodyNaifId, Frame, GravitationalParameter, ReferenceRadius,
                 _centralTerm);
+
+        private static NaifObject KnownObject(INaifObject body)
+        {
+            ArgumentNullException.ThrowIfNull(body);
+            return new NaifObject(body.NaifId, body.Name);
+        }
 
         private StreamReader OpenSource()
         {

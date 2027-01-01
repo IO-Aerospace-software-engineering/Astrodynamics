@@ -300,7 +300,7 @@ the constants of the model. See [Force Models](force-models.md#the-central-term-
 
 | Value | Description |
 |-------|-------------|
-| `BodyGravitationalParameter` | The GM of the body, from its kernels (the default) |
+| `BodyGravitationalParameter` | The GM of the body, its own or that of the kernels (the default) |
 | `ModelGravitationalParameter` | The GM of the model: the whole field takes the constants of the model, as GMAT applies a `.cof` header |
 
 ## TideSystem

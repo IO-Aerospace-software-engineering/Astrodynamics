@@ -10,7 +10,7 @@ of 10.x was removed in 11.0.0.)
 // Inputs: window (Window), orbit (StateVector)
 // Central body with geopotential, atmosphere, albedo, and thermal properties
 var earth = new CelestialBody(PlanetsAndMoons.Earth,
-    new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+    GeopotentialModelParameters.Egm2008(10),
     new Nrlmsise00Model(SpaceWeather.Nominal),
     albedo: 0.306, thermalEffectiveTemperature: 254.0, thermalEmissivity: 0.95);
 
@@ -85,15 +85,12 @@ barycentres of Jupiter and Saturn as point masses, follows the Moon of the ephem
 var moon = new CelestialBody(PlanetsAndMoons.Moon, Frame.ICRF, Time.J2000Tdb);
 var sun = new CelestialBody(Stars.Sun);
 
-// The Moon moves about the Earth under the attraction of both masses, so the Earth's central term is GM_Earth + GM_Moon:
-// a field of degree 0 with the GM of the model is a point mass of that GM. With the Earth's GM alone, a massless probe
-// started at the Moon's state would end about 54 310 km from the Moon after 25 days
-double gmEarthMoon = PlanetsAndMoons.EarthBody.GM + moon.GM;
-var earthMoonField = new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 0, gmEarthMoon, 6378136.3)
-{
-    CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
-};
-var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Time.J2000Tdb, earthMoonField);
+// The Moon moves about the Earth under the attraction of both masses, so this Earth has the GM of both, added in one
+// time scale. With the Earth's GM alone, a massless probe started at the Moon's state would end about 54 310 km from the
+// Moon after 25 days
+var gmEarth = PlanetsAndMoons.EarthBody.ReferenceSystem.GravitationalParameter.In(TimeScale.TDB);
+var gmEarthMoon = new GravitationalParameter(gmEarth.Value + moon.GM, TimeScale.TDB);
+var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Time.J2000Tdb, gravitationalParameter: gmEarthMoon);
 
 var start = Time.J2000Tdb;
 var end = start.AddDays(25);

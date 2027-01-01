@@ -51,7 +51,7 @@ public class SpiceApiElementConversionTests
     private static CelestialItem Observer(string name) => name switch
     {
         "earth with models" => new CelestialBody(PlanetsAndMoons.Earth, SpiceFrame.ICRF, Epoch,
-            new IO.Astrodynamics.Body.GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10), new EarthStandardAtmosphere()),
+            IO.Astrodynamics.Body.GeopotentialModelParameters.Egm2008(10), new EarthStandardAtmosphere()),
         "barycentre" => new Barycenter(3, Epoch),
         "custom body" => new CustomBody(),
         _ => throw new ArgumentOutOfRangeException(nameof(name))

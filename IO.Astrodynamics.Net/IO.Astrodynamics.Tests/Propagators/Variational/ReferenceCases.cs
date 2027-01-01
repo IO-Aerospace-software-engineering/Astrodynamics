@@ -220,7 +220,6 @@ internal sealed record ReferenceCase(string Name, StateVector InitialState, IRea
 /// </remarks>
 public sealed class ReferenceCases
 {
-    private const string GeopotentialModel = "Data/SolarSystem/EGM2008_to70_TideFree";
     private const double EarthEquatorialRadius = 6378137.0;
     private const double Deg = IO.Astrodynamics.Constants.Deg2Rad;
 
@@ -443,7 +442,7 @@ public sealed class ReferenceCases
 
     private static CelestialBody Earth(ushort degree, bool atmosphere)
     {
-        var geopotential = new GeopotentialModelParameters(GeopotentialModel, degree);
+        var geopotential = GeopotentialModelParameters.Egm2008(degree);
         return atmosphere
             ? new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, geopotential,
                 new Nrlmsise00Model(SpaceWeather.Nominal))

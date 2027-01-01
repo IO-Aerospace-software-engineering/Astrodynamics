@@ -42,7 +42,6 @@ namespace IO.Astrodynamics.Tests.Propagators;
 public class GmatConformancePropagatorTests
 {
     private const string DataDirectory = "Data/GmatConformancePropagators";
-    private const string GeopotentialModel = "Data/SolarSystem/EGM2008_to70_TideFree";
 
     private readonly ITestOutputHelper _output;
 
@@ -159,7 +158,7 @@ public class GmatConformancePropagatorTests
     private static double[] Propagate(GmatCase gmatCase, GeopotentialCentralTerm centralTerm, bool verlet)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, gmatCase.Epoch,
-            new GeopotentialModelParameters(GeopotentialModel, gmatCase.Degree) { CentralTerm = centralTerm });
+            GeopotentialModelParameters.Egm2008(gmatCase.Degree) with { CentralTerm = centralTerm });
         var orbit = new StateVector(gmatCase.Position, gmatCase.Velocity, earth, gmatCase.Epoch, Frames.Frame.ICRF);
         var spacecraft = new Spacecraft(-1001, "GMAT_CONFORMANCE", 1000.0, orbit, 10000.0, new Clock("clock", 256));
         var window = new Window(gmatCase.Epoch, gmatCase.Epoch.AddDays(1));

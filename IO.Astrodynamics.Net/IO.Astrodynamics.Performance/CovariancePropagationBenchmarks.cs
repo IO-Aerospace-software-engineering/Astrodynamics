@@ -104,7 +104,7 @@ public class CovariancePropagationBenchmarks
         if (Case == "R2")
         {
             _earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Epoch,
-                new GeopotentialModelParameters(GeopotentialModel, 10), new Nrlmsise00Model(SpaceWeather.Nominal));
+                GeopotentialModelParameters.Egm2008(10), new Nrlmsise00Model(SpaceWeather.Nominal));
             _bodies = new CelestialItem[] { _earth, sun, moon };
             _initialState = State(EarthEquatorialRadius + 400.0e3, 0.0005, 51.6, 20.0, 15.0, 0.0, _earth);
             _drag = true;
@@ -112,7 +112,7 @@ public class CovariancePropagationBenchmarks
         else
         {
             _earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Epoch,
-                new GeopotentialModelParameters(GeopotentialModel, 70));
+                GeopotentialModelParameters.Egm2008(70));
             _bodies = new CelestialItem[]
             {
                 _earth, sun, moon, Barycenters.MercuryBarycenter, Barycenters.VenusBarycenter,
@@ -281,7 +281,7 @@ public class ConjunctionCovarianceBenchmarks
         SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
         var epoch = CovariancePropagationBenchmarks.Epoch;
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
-            new GeopotentialModelParameters(CovariancePropagationBenchmarks.GeopotentialModel, 10),
+            GeopotentialModelParameters.Egm2008(10),
             new Nrlmsise00Model(SpaceWeather.Nominal));
         var bodies = new CelestialItem[]
             { earth, new CelestialBody(Stars.Sun), new CelestialBody(PlanetsAndMoons.Moon, Frame.ICRF, epoch) };
@@ -408,7 +408,7 @@ public class AvoidanceWithoutPropagatedCovarianceBenchmarks
         SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data"));
         var epoch = CovariancePropagationBenchmarks.Epoch;
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
-            new GeopotentialModelParameters(CovariancePropagationBenchmarks.GeopotentialModel, 10),
+            GeopotentialModelParameters.Egm2008(10),
             new Nrlmsise00Model(SpaceWeather.Nominal));
         var bodies = new CelestialItem[]
             { earth, new CelestialBody(Stars.Sun), new CelestialBody(PlanetsAndMoons.Moon, Frame.ICRF, epoch) };

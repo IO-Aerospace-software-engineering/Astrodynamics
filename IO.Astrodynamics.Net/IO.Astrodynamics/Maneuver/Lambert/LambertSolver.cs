@@ -26,6 +26,8 @@ public class LambertSolver
     /// Lagrange point has none, and a body read from the kernels has a GM of 0 when the kernel pool holds no
     /// <c>BODYnnn_GM</c>. Checked before any state is read, the refusal of the conversions (#863; #913, before, an
     /// <see cref="ArgumentException"/> for a GM of 0 or below, none for one not finite).</exception>
+    /// <exception cref="ArgumentException">One of the two orbits is about the centre of motion with another GM than
+    /// <paramref name="centerOfMotion"/>; or the final epoch is not after the start, or the transfer plane is not defined.</exception>
     public LambertResult Solve(bool isRetrograde, OrbitalParameters.OrbitalParameters initialOrbitalParameters, OrbitalParameters.OrbitalParameters targetObjectOrbitalParameters,
         CelestialItem centerOfMotion, ushort maxRevolution)
     {
@@ -37,6 +39,10 @@ public class LambertSolver
         // The gravitational parameter (GM) of the central body, finite and above 0: the one check of the conversions (#863,
         // #913), before any state is read
         double mu = OrbitalParameters.OrbitalParameters.ObserverGravitationalParameter(centerOfMotion, "the transfer", "the Lambert solver");
+
+        // One body, one gravitational parameter: an orbit about the centre with another GM is that of another system
+        RequireSameGravitationalParameter(initialOrbitalParameters, centerOfMotion, nameof(initialOrbitalParameters));
+        RequireSameGravitationalParameter(targetObjectOrbitalParameters, centerOfMotion, nameof(targetObjectOrbitalParameters));
 
         // Convert the start and final positions to ICRF frame relative to the center of motion
         var startICRF = initialOrbitalParameters.ToFrame(Frames.Frame.ICRF).RelativeTo(centerOfMotion, Aberration.None).ToStateVector();
@@ -387,5 +393,15 @@ public class LambertSolver
 
         // Return the converged value of `x` and the number of iterations performed.
         return (x, it);
+    }
+
+    private static void RequireSameGravitationalParameter(OrbitalParameters.OrbitalParameters orbit, CelestialItem center, string paramName)
+    {
+        if (orbit.Observer is CelestialItem body && body.NaifId == center.NaifId && !body.GM.Equals(center.GM))
+        {
+            throw new ArgumentException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The orbit is about {body.Name} with a GM of {body.GM:R} m³/s², and the centre of the transfer, {center.Name}, has {center.GM:R} m³/s²: give both the same body."),
+                paramName);
+        }
     }
 }

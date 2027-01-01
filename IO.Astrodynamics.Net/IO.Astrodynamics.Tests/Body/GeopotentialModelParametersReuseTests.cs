@@ -40,14 +40,14 @@ public class GeopotentialModelParametersReuseTests
         if (constants)
         {
             return source == "path"
-                ? new GeopotentialModelParameters(ModelPath, degree, 3.986004418e14, 6378137.0) { CentralTerm = centralTerm }
-                : new GeopotentialModelParameters(File.OpenRead(ModelPath), degree, 3.986004418e14, 6378137.0)
-                    { CentralTerm = centralTerm };
+                ? GeopotentialTestModels.OfEarth(ModelPath, degree, 3.986004418e14, 6378137.0) with { CentralTerm = centralTerm }
+                : GeopotentialTestModels.OfEarth(File.OpenRead(ModelPath), degree, 3.986004418e14, 6378137.0)
+                    with { CentralTerm = centralTerm };
         }
 
         return source == "path"
-            ? new GeopotentialModelParameters(ModelPath, degree) { CentralTerm = centralTerm }
-            : new GeopotentialModelParameters(File.OpenRead(ModelPath), degree) { CentralTerm = centralTerm };
+            ? GeopotentialTestModels.OfEarth(ModelPath, degree) with { CentralTerm = centralTerm }
+            : GeopotentialTestModels.OfEarth(File.OpenRead(ModelPath), degree) with { CentralTerm = centralTerm };
     }
 
     private static CelestialBody Earth(GeopotentialModelParameters parameters) =>
@@ -109,7 +109,7 @@ public class GeopotentialModelParametersReuseTests
     public void GeopotentialModelParameters_SharedAcrossThreads()
     {
         // Arrange: eight tasks build their body from one instance, started together
-        var shared = new GeopotentialModelParameters(ModelPath, 10);
+        var shared = GeopotentialTestModels.OfEarth(ModelPath, 10);
         var window = new TimeSystem.Window(Epoch, Epoch.AddHours(1.0));
         const int count = 8;
         using var start = new Barrier(count);
@@ -130,7 +130,7 @@ public class GeopotentialModelParametersReuseTests
         }, TaskCreationOptions.LongRunning)).ToArray();
         Task.WaitAll(tasks);
 
-        var freshEarth = Earth(new GeopotentialModelParameters(ModelPath, 10));
+        var freshEarth = Earth(GeopotentialTestModels.OfEarth(ModelPath, 10));
         var reference = NewSpacecraft(-7310, freshEarth);
         reference.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, ThirdBodies = new CelestialItem[] { freshEarth }, CovariancePropagation = CovariancePropagationOptions.None });
         var expected = reference.GetGeometricStateRelativeTo(window.EndDate, freshEarth);

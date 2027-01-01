@@ -48,14 +48,12 @@ public class GroundStationSolver : ICategorySolver
     private const double Tolerance = 1e-13;
 
     private readonly string _conformanceTestsPath;
-    private readonly TwoBodyTrajectory _trajectory;
 
-    /// <param name="conformanceTestsPath">The root of the suite, whose <c>data/</c> holds the kernels of the cases, the
-    /// SPK of a target and the field file that carries a case GM.</param>
+    /// <param name="conformanceTestsPath">The root of the suite, whose <c>data/</c> holds the kernels of the cases
+    /// and the SPK of a target.</param>
     public GroundStationSolver(string conformanceTestsPath)
     {
         _conformanceTestsPath = conformanceTestsPath;
-        _trajectory = new TwoBodyTrajectory(conformanceTestsPath);
     }
 
     public string Category => "ground_station";
@@ -213,7 +211,7 @@ public class GroundStationSolver : ICategorySolver
         }
 
         var epoch = EpochParser.Parse(inputs.Epoch);
-        var central = _trajectory.CentralBody(earth, TwoBodyTrajectory.Gm(inputs.GmKm3S2, earth), epoch);
+        var central = TwoBodyTrajectory.CentralBody(earth, TwoBodyTrajectory.Gm(inputs.GmKm3S2, earth), epoch);
         var state = PropagationCase.BuildStateVector(svo, central, epoch, Frame.ICRF);
         var spacecraft = new Spacecraft(-999, "StationTarget", 100.0, state, 1000.0, new Clock("ConfClk", 65536));
         TwoBodyTrajectory.Propagate(spacecraft, window, Tolerance);

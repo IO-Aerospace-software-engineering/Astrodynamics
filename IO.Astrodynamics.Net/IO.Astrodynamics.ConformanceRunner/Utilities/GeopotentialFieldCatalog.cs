@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using IO.Astrodynamics.Body;
+using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.SolarSystemObjects;
+using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.ConformanceRunner.Utilities;
 
@@ -12,17 +14,22 @@ namespace IO.Astrodynamics.ConformanceRunner.Utilities;
 /// it reaches, and the GM and reference radius of the model, which apply to the whole field, central term included.
 /// </summary>
 /// <param name="Model">The name of the file, the case's <c>geopotential_model</c>.</param>
-/// <param name="BodyNaifId">The NAIF id of the body of the field.</param>
+/// <param name="Body">The body of the field.</param>
+/// <param name="FrameName">The body-fixed axes of the field.</param>
 /// <param name="MaximumDegree">The largest degree of the file.</param>
-/// <param name="GravitationalParameter">The GM of the model, m³/s².</param>
+/// <param name="GravitationalParameter">The GM of the model, with its time scale.</param>
 /// <param name="ReferenceRadius">The reference radius of the model, m.</param>
 public sealed record GeopotentialField(
     string Model,
-    int BodyNaifId,
+    INaifObject Body,
+    string FrameName,
     int MaximumDegree,
-    double GravitationalParameter,
+    GravitationalParameter GravitationalParameter,
     double ReferenceRadius)
 {
+    /// <summary>The NAIF id of the body of the field.</summary>
+    public int BodyNaifId => Body.NaifId;
+
     /// <summary>
     /// The field to <paramref name="degree"/> with order = degree, read from <paramref name="dataPath"/>: the model's
     /// GM and radius on the harmonics and on the central term (<see cref="GeopotentialCentralTerm.ModelGravitationalParameter"/>),
@@ -41,7 +48,7 @@ public sealed record GeopotentialField(
 
         var path = Path.Combine(dataPath, Model);
         SuiteDataFile.EnsureContent(path);
-        return new GeopotentialModelParameters(path, (ushort)degree, GravitationalParameter, ReferenceRadius)
+        return new GeopotentialModelParameters(path, degree, Body, new Frame(FrameName), GravitationalParameter, ReferenceRadius)
         {
             CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
         };
@@ -62,11 +69,11 @@ public static class GeopotentialFieldCatalog
     public static IReadOnlyList<GeopotentialField> Fields { get; } = new[]
     {
         // EGM2008, Pavlis et al. 2012: the constants of the model
-        new GeopotentialField("EGM2008_to70_TideFree", PlanetsAndMoons.Earth.NaifId, 70, 3.986004415e14, 6378136.3),
+        new GeopotentialField("EGM2008_to70_TideFree", PlanetsAndMoons.Earth, "ITRF93", 70, new GravitationalParameter(3.986004415e14, TimeScale.TT), 6378136.3),
         // LP165P, Konopliv et al. 2001, oriented by MOON_PA
-        new GeopotentialField("LP165P_to20", PlanetsAndMoons.Moon.NaifId, 20, 4.902801056e12, 1738000.0),
+        new GeopotentialField("LP165P_to20", PlanetsAndMoons.Moon, "MOON_PA", 20, new GravitationalParameter(4.902801056e12, TimeScale.TDB), 1738000.0),
         // GMM-2B, Lemoine et al. 2001, oriented by IAU_MARS
-        new GeopotentialField("GMM2B_to20", PlanetsAndMoons.Mars.NaifId, 20, 4.28283719012840e13, 3397000.0)
+        new GeopotentialField("GMM2B_to20", PlanetsAndMoons.Mars, "IAU_MARS", 20, new GravitationalParameter(4.28283719012840e13, TimeScale.TDB), 3397000.0)
     };
 
     /// <summary>

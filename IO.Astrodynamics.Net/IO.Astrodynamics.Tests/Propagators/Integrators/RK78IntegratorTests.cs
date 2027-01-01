@@ -530,7 +530,7 @@ public class RK78IntegratorTests
         // Verify RK78 works with drag and SRP via CentralBodyPropagator API
         var epoch = new TimeSystem.Time(2025, 6, 1, 12, 0, 0, TimeScale.UTC);
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+            GeopotentialModelParameters.Egm2008(10),
             new EarthStandardAtmosphere());
 
         Clock clk = new Clock("My clock", 256);
@@ -585,8 +585,8 @@ public class RK78IntegratorTests
         var utcEpoch = new TimeSystem.Time(2025, 8, 25, 11, 55, 44, TimeScale.UTC);
 
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, utcEpoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10)
-            {
+            GeopotentialModelParameters.Egm2008(10)
+            with {
                 CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
             });
 
@@ -634,8 +634,8 @@ public class RK78IntegratorTests
         var utcEpoch = new TimeSystem.Time(2026, 2, 9, 10, 22, 58, 958, TimeScale.UTC);
 
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, utcEpoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 70)
-            {
+            GeopotentialModelParameters.Egm2008(70)
+            with {
                 CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
             });
 
@@ -683,8 +683,8 @@ public class RK78IntegratorTests
         var utcEpoch = new TimeSystem.Time(2025, 6, 1, 10, 30, 0, TimeScale.UTC);
 
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, utcEpoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10)
-            {
+            GeopotentialModelParameters.Egm2008(10)
+            with {
                 CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
             });
 

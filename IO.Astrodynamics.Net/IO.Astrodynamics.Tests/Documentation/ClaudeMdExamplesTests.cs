@@ -147,7 +147,7 @@ public class ClaudeMdExamplesTests
             case "net:11": ClaudeMdExamples.Net11(); break;
             case "net:12": Assert.NotNull(ClaudeMdExamples.Net12(Epoch, new Window(Epoch, Epoch.AddHours(1)), NewClock("CLAUDEMD12_CLK"))); break;
             case "net:13":
-                Assert.NotNull(ClaudeMdExamples.Net13(Epoch, new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+                Assert.NotNull(ClaudeMdExamples.Net13(Epoch, GeopotentialModelParameters.Egm2008(10),
                     SpacecraftWithEngine(-6713, out _)));
                 break;
             case "net:14": Assert.NotNull(ClaudeMdExamples.Net14(NewClock("CLAUDEMD14_CLK"), Orbit(), Earth)); break;
@@ -324,7 +324,7 @@ public class ClaudeMdExamplesTests
     public void GeopotentialBlock_ListedEarthOfOtherModels_Throws()
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
         var spacecraft = new Spacecraft(-6730, "CLAUDEMD6730", 100.0, Orbit(), 10000.0, NewClock("CLAUDEMD6730_CLK"));
         var exception = Assert.Throws<ArgumentException>(() => new CentralBodyPropagator(new Window(Epoch, Epoch.AddHours(1)), spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [earth, PlanetsAndMoons.MoonBody, Stars.SunBody] }));
         Assert.Equal("celestialBodies", exception.ParamName);

@@ -41,7 +41,7 @@ public class GeopotentialCentralTermTests
 
     private static CelestialBody Earth(ushort degree, GeopotentialCentralTerm centralTerm) =>
         new(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch,
-            new GeopotentialModelParameters(Model, degree) { CentralTerm = centralTerm });
+            GeopotentialTestModels.OfEarth(Model, degree) with { CentralTerm = centralTerm });
 
     [Fact]
     public void ByDefault_TheCentralTermTakesTheGmOfTheBody()
@@ -49,9 +49,9 @@ public class GeopotentialCentralTermTests
         // Arrange
         var parameters = new[]
         {
-            new GeopotentialModelParameters(Model, 10), new GeopotentialModelParameters(ModelStream(), 10),
-            new GeopotentialModelParameters(Model, 10, 3.9e14, 6.4e6),
-            new GeopotentialModelParameters(ModelStream(), 10, 3.9e14, 6.4e6)
+            GeopotentialTestModels.OfEarth(Model, 10), GeopotentialTestModels.OfEarth(ModelStream(), 10),
+            GeopotentialTestModels.OfEarth(Model, 10, 3.9e14, 6.4e6),
+            GeopotentialTestModels.OfEarth(ModelStream(), 10, 3.9e14, 6.4e6)
         };
 
         // Act
@@ -70,10 +70,10 @@ public class GeopotentialCentralTermTests
     public void WithTheModelCentralTerm_TheFieldTakesIt_AndTheBodyKeepsItsGm()
     {
         // Arrange
-        var byPath = new GeopotentialModelParameters(Model, 10)
-            { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter };
-        var byStream = new GeopotentialModelParameters(ModelStream(), 10, 3.9e14, 6.4e6)
-            { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter };
+        var byPath = GeopotentialTestModels.OfEarth(Model, 10)
+            with { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter };
+        var byStream = GeopotentialTestModels.OfEarth(ModelStream(), 10, 3.9e14, 6.4e6)
+            with { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter };
         var reference = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch);
 
         // Act
@@ -86,7 +86,7 @@ public class GeopotentialCentralTermTests
         Assert.Equal(GeopotentialCentralTerm.ModelGravitationalParameter, FieldOf(earth).CentralTerm);
         Assert.Equal(Egm2008Gm, FieldOf(earth).GravitationalParameter);
         Assert.Equal(Egm2008Radius, FieldOf(earth).ReferenceRadius);
-        Assert.Equal("EGM2008", FieldOf(earth).ModelName);
+        Assert.Null(FieldOf(earth).ModelName);
         Assert.Equal(reference.GM, earth.GM);
         Assert.Equal(GeopotentialCentralTerm.ModelGravitationalParameter, FieldOf(other).CentralTerm);
         Assert.Equal(3.9e14, FieldOf(other).GravitationalParameter);
@@ -99,7 +99,7 @@ public class GeopotentialCentralTermTests
     public void CentralTerm_NotAMember_Throws(int value)
     {
         var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new GeopotentialModelParameters(Model, 10) { CentralTerm = (GeopotentialCentralTerm)value });
+            GeopotentialTestModels.OfEarth(Model, 10) with { CentralTerm = (GeopotentialCentralTerm)value });
         Assert.Equal("CentralTerm", exception.ParamName);
     }
 
@@ -197,7 +197,7 @@ public class GeopotentialCentralTermTests
         // Arrange
         var epoch = new TimeSystem.Time(2030, 1, 1, 0, 0, 0, TimeScale.TDB);
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch,
-            new GeopotentialModelParameters(Model, 0) { CentralTerm = centralTerm });
+            GeopotentialTestModels.OfEarth(Model, 0) with { CentralTerm = centralTerm });
         var state = new KeplerianElements(6778137.0, 0.0005, 51.6 * Deg, 20.0 * Deg, 15.0 * Deg, 0.0, earth, epoch,
             Frames.Frame.ICRF).ToStateVector();
         double gm = centralTerm == GeopotentialCentralTerm.ModelGravitationalParameter ? Egm2008Gm : earth.GM;
@@ -305,18 +305,14 @@ public class GeopotentialCentralTermTests
         Assert.True(partialsError < 5.3e-12, $"partials {partialsError:E2}");
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnotherBody_WithTheModelCentralTerm_IsBitIdenticalToTheGmOfTheBody(bool ownConstants)
+    [Fact]
+    public void AnotherBody_WithTheModelCentralTerm_IsBitIdenticalToTheGmOfTheBody()
     {
-        // Arrange: the Moon, whose field takes its kernel GM without constants, or the same given explicitly: its model
-        // GM is then the GM of the body, and the option changes nothing
+        // Arrange: the Moon with a model of its own GM: the GM of the model is then that of the body, and the option changes
+        // nothing
         var reference = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch);
-        GeopotentialModelParameters Parameters(GeopotentialCentralTerm centralTerm) => ownConstants
-            ? new GeopotentialModelParameters(Model, 10, reference.GM, reference.EquatorialRadius)
-                { CentralTerm = centralTerm }
-            : new GeopotentialModelParameters(Model, 10) { CentralTerm = centralTerm };
+        GeopotentialModelParameters Parameters(GeopotentialCentralTerm centralTerm) =>
+            GeopotentialTestModels.OfMoon(10, reference.GM, reference.EquatorialRadius) with { CentralTerm = centralTerm };
         var withBody = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch,
             Parameters(GeopotentialCentralTerm.BodyGravitationalParameter));
         var withModel = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch,
@@ -333,7 +329,7 @@ public class GeopotentialCentralTermTests
     {
         // Arrange
         var byDefault = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch,
-            new GeopotentialModelParameters(Model, 10));
+            GeopotentialTestModels.OfEarth(Model, 10));
         var explicitly = Earth(10, GeopotentialCentralTerm.BodyGravitationalParameter);
         var state = State("LEO", explicitly);
 

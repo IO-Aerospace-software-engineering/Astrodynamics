@@ -39,51 +39,56 @@ public class GeopotentialConstantsTests
     private static GeopotentialGravitationalField FieldOf(CelestialItem body) => (GeopotentialGravitationalField)body.Field;
 
     [Fact]
-    public void Earth_WithTheConstructorsWithoutConstants_TakesTheConstantsOfEgm2008()
+    public void Earth_WithEgm2008_TakesItsConstants()
     {
         // Arrange
-        var byPath = new GeopotentialModelParameters(Model, 10);
-        var byStream = new GeopotentialModelParameters(ModelStream(), 10);
+        var egm2008 = GeopotentialModelParameters.Egm2008(10);
+        var byPath = GeopotentialTestModels.OfEarth(Model, 10);
 
         // Act
         var earths = new[]
         {
-            new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, byPath),
-            new CelestialBody(PlanetsAndMoons.Earth.NaifId, Frames.Frame.ICRF, Epoch, byStream),
-            new CelestialBody(PlanetsAndMoons.Earth, new GeopotentialModelParameters(Model, 2)),
-            new CelestialBody(PlanetsAndMoons.Earth.NaifId, new GeopotentialModelParameters(ModelStream(), 2))
+            new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, egm2008),
+            new CelestialBody(PlanetsAndMoons.Earth.NaifId, Frames.Frame.ICRF, Epoch, byPath),
+            new CelestialBody(PlanetsAndMoons.Earth, GeopotentialModelParameters.Egm2008(2)),
+            new CelestialBody(PlanetsAndMoons.Earth.NaifId, GeopotentialTestModels.OfEarth(ModelStream(), 2))
         };
 
         // Assert
-        Assert.Null(byPath.GravitationalParameter);
-        Assert.Null(byPath.ReferenceRadius);
-        Assert.Null(byStream.GravitationalParameter);
-        Assert.Null(byStream.ReferenceRadius);
+        Assert.Equal(new GravitationalParameter(Egm2008Gm, TimeScale.TT), egm2008.GravitationalParameter);
+        Assert.Equal(Egm2008Radius, egm2008.ReferenceRadius);
+        Assert.Equal(399, egm2008.BodyNaifId);
+        Assert.Null(egm2008.Frame);
+        Assert.Equal("ITRF93", byPath.Frame.Name);
         foreach (var earth in earths)
         {
             var field = FieldOf(earth);
             Assert.Equal(Egm2008Gm, field.GravitationalParameter);
             Assert.Equal(Egm2008Radius, field.ReferenceRadius);
-            Assert.Equal("EGM2008", field.ModelName);
             Assert.NotEqual(Egm2008Gm, earth.GM);
         }
+
+        // The model embedded in the library is named in a CDM, a file is not
+        Assert.Equal("EGM2008", FieldOf(earths[0]).ModelName);
+        Assert.Null(FieldOf(earths[1]).ModelName);
     }
 
     [Fact]
-    public void AnyBody_WithTheConstructorsWithConstants_TakesTheGivenConstants()
+    public void AnyBody_TakesTheConstantsOfItsModel()
     {
         // Arrange
-        var byPath = new GeopotentialModelParameters(Model, 10, 3.9e14, 6.4e6);
-        var byStream = new GeopotentialModelParameters(ModelStream(), 10, 4.9e12, 1.738e6);
+        var byPath = GeopotentialTestModels.OfEarth(Model, 10, 3.9e14, 6.4e6);
+        var byStream = new GeopotentialModelParameters(ModelStream(), 10, PlanetsAndMoons.Moon, new Frames.Frame("MOON_ME"),
+            new GravitationalParameter(4.9e12, TimeScale.TDB), 1.738e6);
 
         // Act
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, byPath);
         var moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch, byStream);
 
         // Assert
-        Assert.Equal(3.9e14, byPath.GravitationalParameter);
+        Assert.Equal(3.9e14, byPath.GravitationalParameter.Value);
         Assert.Equal(6.4e6, byPath.ReferenceRadius);
-        Assert.Equal(4.9e12, byStream.GravitationalParameter);
+        Assert.Equal(4.9e12, byStream.GravitationalParameter.Value);
         Assert.Equal(1.738e6, byStream.ReferenceRadius);
         Assert.Equal(3.9e14, FieldOf(earth).GravitationalParameter);
         Assert.Equal(6.4e6, FieldOf(earth).ReferenceRadius);
@@ -104,27 +109,22 @@ public class GeopotentialConstantsTests
     [InlineData(3.9e14, double.PositiveInfinity)]
     public void Constants_NotFiniteAndPositive_Throw(double gravitationalParameter, double referenceRadius)
     {
-        string name = gravitationalParameter is > 0.0 and < double.PositiveInfinity ? "referenceRadius" : "gravitationalParameter";
+        string name = gravitationalParameter is > 0.0 and < double.PositiveInfinity ? "referenceRadius" : "value";
         var byPath = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new GeopotentialModelParameters(Model, 10, gravitationalParameter, referenceRadius));
+            GeopotentialTestModels.OfEarth(Model, 10, gravitationalParameter, referenceRadius));
         using var stream = ModelStream();
         var byStream = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            new GeopotentialModelParameters(stream, 10, gravitationalParameter, referenceRadius));
+            GeopotentialTestModels.OfEarth(stream, 10, gravitationalParameter, referenceRadius));
         Assert.Equal(name, byPath.ParamName);
         Assert.Equal(name, byStream.ParamName);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnotherBody_WithoutConstants_OrWithItsOwn_IsBitIdenticalToAFieldOfTheBodysConstants(bool ownConstants)
+    [Fact]
+    public void AnotherBody_WithItsOwnConstants_IsBitIdenticalToAFieldOfTheBodysConstants()
     {
-        // Arrange: the Moon, which a field without constants evaluates with its kernel GM and equatorial radius, as
-        // before #410; the same constants given explicitly make k exactly 1
+        // Arrange: the kernel GM and equatorial radius of the Moon given to the model make the scale of the harmonics exactly 1
         var reference = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch);
-        var parameters = ownConstants
-            ? new GeopotentialModelParameters(Model, 10, reference.GM, reference.EquatorialRadius)
-            : new GeopotentialModelParameters(Model, 10);
+        var parameters = GeopotentialTestModels.OfMoon(10, reference.GM, reference.EquatorialRadius);
         var moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch, parameters);
         var before = new GeopotentialGravitationalField(new StreamReader(ModelStream()), 10);
         var state = new KeplerianElements(1.938e6, 0.01, 1.0, 0.3, 0.2, 0.1, moon, Epoch, Frames.Frame.ICRF)
@@ -139,7 +139,7 @@ public class GeopotentialConstantsTests
         before.TryAccumulatePositionPartials(state, expectedPartials);
 
         // Assert
-        Assert.Equal(ownConstants ? reference.GM : (double?)null, FieldOf(moon).GravitationalParameter);
+        Assert.Equal(reference.GM, FieldOf(moon).GravitationalParameter);
         Assert.Null(FieldOf(moon).ModelName);
         Assert.Null(before.GravitationalParameter);
         Assert.Null(before.ReferenceRadius);
@@ -164,7 +164,7 @@ public class GeopotentialConstantsTests
     {
         // Arrange: a body-fixed position, so that no rotation enters
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch,
-            new GeopotentialModelParameters(Model, 2));
+            GeopotentialTestModels.OfEarth(Model, 2));
         double phi = latitude * IO.Astrodynamics.Constants.Deg2Rad, lambda = longitude * IO.Astrodynamics.Constants.Deg2Rad;
         var position = new Vector3(radius * System.Math.Cos(phi) * System.Math.Cos(lambda),
             radius * System.Math.Cos(phi) * System.Math.Sin(lambda), radius * System.Math.Sin(phi));

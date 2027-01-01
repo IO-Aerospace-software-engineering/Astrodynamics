@@ -155,8 +155,8 @@ public class GeopotentialVariationalTests : IClassFixture<GeopotentialPartialsBo
     {
         // Arrange
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start,
-            new GeopotentialModelParameters(GeopotentialPartialsBodies.Model, 10)
-                { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter });
+            GeopotentialModelParameters.Egm2008(10)
+                with { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter });
         var bodies = new CelestialItem[]
             { earth, new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Start), new CelestialBody(Stars.Sun) };
         var start = Leo(earth);

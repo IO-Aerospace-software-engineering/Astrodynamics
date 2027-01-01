@@ -95,6 +95,15 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     }
 
     /// <summary>
+    /// The system of the motion about this body: its inertial axes, its time scale and its gravitational parameter, which go
+    /// together (GCRF and TT about the Earth, ICRF and TDB about any other body). <see cref="Frame"/> is another thing, the
+    /// frame attached to the body, which turns with it.
+    /// </summary>
+    public ReferenceSystem ReferenceSystem => _referenceSystem ??= ReferenceSystem.Of(this);
+
+    private ReferenceSystem _referenceSystem;
+
+    /// <summary>
     /// Gets or sets the sphere of influence of the celestial body.
     /// </summary>
     /// <remarks>
@@ -230,11 +239,16 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// Instantiate celestial body from naif object with default parameters (Ecliptic J2000 at J2000 epoch)
     /// </summary>
     /// <param name="naifObject"></param>
-    /// <param name="geopotentialModelParameters"></param>
+    /// <param name="geopotentialModelParameters">The gravity model of the body, or null for a point mass.</param>
     /// <param name="atmosphericModel"></param>
     /// <param name="albedo">The bond albedo (<see cref="Albedo"/>), 0 when not configured.</param>
     /// <param name="thermalEffectiveTemperature">The effective radiative temperature in K (<see cref="ThermalEffectiveTemperature"/>), 0 when not configured.</param>
     /// <param name="thermalEmissivity">The thermal emissivity, 0 to 1 (<see cref="ThermalEmissivity"/>), 0 when not configured.</param>
+    /// <param name="gravitationalParameter">The gravitational parameter of the body, in TT or in TDB seconds, converted to the
+    /// scale of its system (<see cref="ReferenceSystem"/>): the one <see cref="CelestialItem.GM"/> of the body, in its orbits,
+    /// its maneuvers and its gravity field. Null for that of the data provider.</param>
+    /// <exception cref="ArgumentException"><paramref name="geopotentialModelParameters"/> is the model of another body, or
+    /// <paramref name="gravitationalParameter"/> has no value (<c>default</c>).</exception>
     /// <exception cref="ArgumentException">The data provider holds no information on the identifier (#680), or the
     /// identifier, whose information holds no frame, is a barycentre (0 to 9, a <see cref="Barycenter"/>, #818) or SPICE's
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
@@ -253,8 +267,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run, with <see cref="ArgumentException"/>
     /// naming the parameter that carries the bodies, a GM of 0 accepted (#940).</remarks>
     public CelestialBody(NaifObject naifObject, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
-        double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) : this(naifObject.NaifId,
-        geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
+        double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0, GravitationalParameter? gravitationalParameter = null) : this(naifObject.NaifId,
+        geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity, gravitationalParameter)
     {
     }
 
@@ -262,11 +276,16 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// Instantiate celestial body from naif id with default parameters (Ecliptic J2000 at J2000 epoch)
     /// </summary>
     /// <param name="naifId"></param>
-    /// <param name="geopotentialModelParameters"></param>
+    /// <param name="geopotentialModelParameters">The gravity model of the body, or null for a point mass.</param>
     /// <param name="atmosphericModel"></param>
     /// <param name="albedo">The bond albedo (<see cref="Albedo"/>), 0 when not configured.</param>
     /// <param name="thermalEffectiveTemperature">The effective radiative temperature in K (<see cref="ThermalEffectiveTemperature"/>), 0 when not configured.</param>
     /// <param name="thermalEmissivity">The thermal emissivity, 0 to 1 (<see cref="ThermalEmissivity"/>), 0 when not configured.</param>
+    /// <param name="gravitationalParameter">The gravitational parameter of the body, in TT or in TDB seconds, converted to the
+    /// scale of its system (<see cref="ReferenceSystem"/>): the one <see cref="CelestialItem.GM"/> of the body, in its orbits,
+    /// its maneuvers and its gravity field. Null for that of the data provider.</param>
+    /// <exception cref="ArgumentException"><paramref name="geopotentialModelParameters"/> is the model of another body, or
+    /// <paramref name="gravitationalParameter"/> has no value (<c>default</c>).</exception>
     /// <exception cref="ArgumentException">The data provider holds no information on the identifier (#680), or the
     /// identifier, whose information holds no frame, is a barycentre (0 to 9, a <see cref="Barycenter"/>, #818) or SPICE's
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
@@ -285,8 +304,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run, with <see cref="ArgumentException"/>
     /// naming the parameter that carries the bodies, a GM of 0 accepted (#940).</remarks>
     public CelestialBody(int naifId, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
-        double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) : this(naifId, Frame.ECLIPJ2000,
-        TimeSystem.Time.J2000Tdb, geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
+        double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0, GravitationalParameter? gravitationalParameter = null) : this(naifId, Frame.ECLIPJ2000,
+        TimeSystem.Time.J2000Tdb, geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity, gravitationalParameter)
     {
     }
 
@@ -296,11 +315,16 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <param name="naifObject"></param>
     /// <param name="frame"></param>
     /// <param name="epoch"></param>
-    /// <param name="geopotentialModelParameters"></param>
+    /// <param name="geopotentialModelParameters">The gravity model of the body, or null for a point mass.</param>
     /// <param name="atmosphericModel"></param>
     /// <param name="albedo">The bond albedo (<see cref="Albedo"/>), 0 when not configured.</param>
     /// <param name="thermalEffectiveTemperature">The effective radiative temperature in K (<see cref="ThermalEffectiveTemperature"/>), 0 when not configured.</param>
     /// <param name="thermalEmissivity">The thermal emissivity, 0 to 1 (<see cref="ThermalEmissivity"/>), 0 when not configured.</param>
+    /// <param name="gravitationalParameter">The gravitational parameter of the body, in TT or in TDB seconds, converted to the
+    /// scale of its system (<see cref="ReferenceSystem"/>): the one <see cref="CelestialItem.GM"/> of the body, in its orbits,
+    /// its maneuvers and its gravity field. Null for that of the data provider.</param>
+    /// <exception cref="ArgumentException"><paramref name="geopotentialModelParameters"/> is the model of another body, or
+    /// <paramref name="gravitationalParameter"/> has no value (<c>default</c>).</exception>
     /// <exception cref="ArgumentException">The data provider holds no information on the identifier (#680), or the
     /// identifier, whose information holds no frame, is a barycentre (0 to 9, a <see cref="Barycenter"/>, #818) or SPICE's
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
@@ -319,8 +343,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run, with <see cref="ArgumentException"/>
     /// naming the parameter that carries the bodies, a GM of 0 accepted (#940).</remarks>
     public CelestialBody(NaifObject naifObject, Frame frame, Time epoch, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
-        double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0)
-        : this(naifObject.NaifId, frame, epoch, geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity)
+        double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0, GravitationalParameter? gravitationalParameter = null)
+        : this(naifObject.NaifId, frame, epoch, geopotentialModelParameters, atmosphericModel, albedo, thermalEffectiveTemperature, thermalEmissivity, gravitationalParameter)
     {
     }
 
@@ -330,11 +354,16 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <param name="naifId"></param>
     /// <param name="frame"></param>
     /// <param name="epoch"></param>
-    /// <param name="geopotentialModelParameters"></param>
+    /// <param name="geopotentialModelParameters">The gravity model of the body, or null for a point mass.</param>
     /// <param name="atmosphericModel"></param>
     /// <param name="albedo">The bond albedo (<see cref="Albedo"/>), 0 when not configured.</param>
     /// <param name="thermalEffectiveTemperature">The effective radiative temperature in K (<see cref="ThermalEffectiveTemperature"/>), 0 when not configured.</param>
     /// <param name="thermalEmissivity">The thermal emissivity, 0 to 1 (<see cref="ThermalEmissivity"/>), 0 when not configured.</param>
+    /// <param name="gravitationalParameter">The gravitational parameter of the body, in TT or in TDB seconds, converted to the
+    /// scale of its system (<see cref="ReferenceSystem"/>): the one <see cref="CelestialItem.GM"/> of the body, in its orbits,
+    /// its maneuvers and its gravity field. Null for that of the data provider.</param>
+    /// <exception cref="ArgumentException"><paramref name="geopotentialModelParameters"/> is the model of another body, or
+    /// <paramref name="gravitationalParameter"/> has no value (<c>default</c>).</exception>
     /// <exception cref="ArgumentException">The data provider holds no information on the identifier (#680), or the
     /// identifier, whose information holds no frame, is a barycentre (0 to 9, a <see cref="Barycenter"/>, #818) or SPICE's
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
@@ -353,8 +382,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// is refused when its GM is NaN, ±Infinity or negative, at the start of the run, with <see cref="ArgumentException"/>
     /// naming the parameter that carries the bodies, a GM of 0 accepted (#940).</remarks>
     public CelestialBody(int naifId, Frame frame, Time epoch, GeopotentialModelParameters geopotentialModelParameters = null, IAtmosphericModel atmosphericModel = null, double albedo = 0.0,
-        double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0) :
-        base(naifId, frame, epoch, geopotentialModelParameters)
+        double thermalEffectiveTemperature = 0.0, double thermalEmissivity = 0.0, GravitationalParameter? gravitationalParameter = null) :
+        base(naifId, frame, epoch, geopotentialModelParameters, gravitationalParameter)
     {
         var data = ReadBodyData(new BodyProviderData(), ExtendedInformation, Mass, InitialOrbitalParameters);
         _polarRadius = data.PolarRadius;

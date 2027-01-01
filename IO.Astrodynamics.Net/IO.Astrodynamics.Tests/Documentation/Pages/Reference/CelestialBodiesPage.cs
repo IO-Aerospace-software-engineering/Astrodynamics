@@ -65,10 +65,24 @@ internal static class CelestialBodiesPage
         #endregion
     }
 
-    // docs/reference/celestial-bodies.md, "Atmospheric Context"
-    internal static double Block02(Time epoch)
+    // docs/reference/celestial-bodies.md, "The reference system of a body"
+    internal static void Block02()
     {
         #region docs/reference/celestial-bodies.md:2
+        // The Earth with the GM of the IERS Conventions and of EGM2008, a TT value
+        var earth = new CelestialBody(PlanetsAndMoons.Earth,
+            gravitationalParameter: new GravitationalParameter(3.986004415e14, TimeScale.TT));
+
+        Console.WriteLine(earth.ReferenceSystem.TimeScale);              // TT
+        Console.WriteLine(earth.ReferenceSystem.InertialFrameName);      // GCRF
+        Console.WriteLine(earth.ReferenceSystem.GravitationalParameter); // 398600441500000 m³/s² (TT)
+        #endregion
+    }
+
+    // docs/reference/celestial-bodies.md, "Atmospheric Context"
+    internal static double Block03(Time epoch)
+    {
+        #region docs/reference/celestial-bodies.md:3
         // Inputs: epoch (Time)
         var earth = PlanetsAndMoons.EarthBody;
         var context = AtmosphericContext.FromPlanetodetic(
@@ -79,9 +93,9 @@ internal static class CelestialBodiesPage
     }
 
     // docs/reference/celestial-bodies.md, "Local solar time"
-    internal static TimeSpan Block03(Time epoch)
+    internal static TimeSpan Block04(Time epoch)
     {
-        #region docs/reference/celestial-bodies.md:3
+        #region docs/reference/celestial-bodies.md:4
         // Inputs: epoch (Time)
         var earth = PlanetsAndMoons.EarthBody;
         TimeSpan toulouse = earth.LocalSolarTime(1.44 * Constants.Deg2Rad, epoch);                     // true, et2lst_c's

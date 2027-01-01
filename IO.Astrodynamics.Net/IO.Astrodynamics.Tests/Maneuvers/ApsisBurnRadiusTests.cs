@@ -26,7 +26,6 @@ namespace IO.Astrodynamics.Tests.Maneuvers;
 /// the library: the apsis opposite to the burn is 2a − r, a by vis-viva.</remarks>
 public class ApsisBurnRadiusTests
 {
-    private const string Field = "Data/SolarSystem/EGM2008_to70_TideFree";
     private const double Deg = Astrodynamics.Constants.Deg2Rad;
     private const double EarthRadius = 6928137.0;
     private const double MoonRadius = 1937400.0;
@@ -52,8 +51,8 @@ public class ApsisBurnRadiusTests
 
     // The Earth, or the Moon carrying the coefficients of the Earth's field: a flattened body whose propagation counts TDB
     private static CelestialBody Center(string name) => name == "Earth"
-        ? new CelestialBody(399, Frames.Frame.ICRF, Start, new GeopotentialModelParameters(Field, 10))
-        : new CelestialBody(301, Frames.Frame.ICRF, Start, new GeopotentialModelParameters(Field, 10, TestHelpers.MoonAtJ2000.GM, 1737400.0));
+        ? new CelestialBody(399, Frames.Frame.ICRF, Start, GeopotentialModelParameters.Egm2008(10))
+        : new CelestialBody(301, Frames.Frame.ICRF, Start, Body.GeopotentialTestModels.OfMoon(10, TestHelpers.MoonAtJ2000.GM, 1737400.0));
 
     private static Spacecraft NewSpacecraft(KeplerianElements orbit)
     {

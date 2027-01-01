@@ -43,7 +43,7 @@ public sealed class AvoidanceFallbackCase
     {
         TestKernels.EnsureSolarSystem();
         Earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+            GeopotentialModelParameters.Egm2008(10),
             new Nrlmsise00Model(SpaceWeather.Nominal));
         Bodies = new CelestialItem[] { Earth, new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Start), new CelestialBody(Stars.Sun) };
         PointMassEarth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start);

@@ -55,6 +55,33 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### 14.0.0
+
+Not published yet. Changes since 13.10.0: a body holds in one object the axes, the time scale and the gravitational parameter of the motion about it, a gravity model knows its body and its axes, and two gravitational parameters of one body are never mixed in silence. No result changes, except that of a gravity model read from a file for the Moon or another body than the Earth, now computed in the axes given.
+
+**Added**
+
+- **The reference system of a body** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): `CelestialBody.ReferenceSystem` gives its `Center`, `InertialFrame`, `InertialFrameName`, `TimeScale` and `GravitationalParameter`, built by the library and never chosen; `PropagationSolution.ReferenceSystem` that of a run; [Celestial Bodies](../reference/celestial-bodies.md#the-reference-system-of-a-body).
+- **A gravitational parameter with its time scale** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): `GravitationalParameter(value, scale)`, TT or TDB, and `In(scale)`, which converts it by the constants of the IERS Conventions; [Celestial Bodies](../reference/celestial-bodies.md#the-reference-system-of-a-body).
+- **A body with a gravitational parameter of your own** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): `new CelestialBody(…, gravitationalParameter: …)`, used in its orbits, its maneuvers, its gravity field and its attraction as a third body; [Celestial Bodies](../reference/celestial-bodies.md#the-reference-system-of-a-body).
+
+**Changed**
+
+- **A gravity model read from a file or a stream says what it describes** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): its body, the axes it was determined in, its GM with its time scale and its radius, and its field is computed in these axes, where the frame that the kernels attach to the body was taken (49 m after a day for a low lunar orbit); [Force Models](../reference/force-models.md#geopotential-model-parameters). **Breaking**: `new GeopotentialModelParameters(path, degree)` for EGM2008 becomes `GeopotentialModelParameters.Egm2008(degree)`; for another model, `new GeopotentialModelParameters(path, degree, body, frame, new GravitationalParameter(gm, scale), referenceRadius)`.
+- **A gravity model is refused on another body than its own** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): `ArgumentException`, where EGM2008 was accepted on Mars; [Force Models](../reference/force-models.md#geopotential-model-parameters). **Breaking**: give each body its own model.
+- **The constants of `GeopotentialModelParameters` are never null** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): `GravitationalParameter` is a `GravitationalParameter` and `ReferenceRadius` a `double`, where both were `double?`. **Breaking**: read `parameters.GravitationalParameter.Value`.
+- **The gravity model that a CDM names** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): `EGM2008: nD nO` for `Egm2008(degree)`, `GEOPOTENTIAL: nD nO` for any model read from a file or a stream, the file of EGM2008 included, whose content the library does not know; [CDM](../reference/cdm.md).
+- **Two GMs of one body are refused** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): a maneuver whose target orbit is about a body of another GM than that of the spacecraft, and a Lambert state about a body of another GM than `centerOfMotion`, throw `ArgumentException`, where the two were mixed with no error; [Impulse Maneuvers](../reference/impulse-maneuvers.md), [Lambert Solver](../reference/lambert.md). **Breaking**: build the orbits on one body.
+
+**Removed**
+
+- **The constructors of `GeopotentialModelParameters` without a body** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): `(path, degree)`, `(stream, degree)` and those of a bare GM and radius. **Breaking**: `Egm2008(degree)` or the constructor of a model file, above.
+
+**Known limitations**
+
+- Those of [13.10.0](#13100).
+- The Earth keeps by default the GM of the kernels, a TDB value, with TT seconds: about 20 m a day along a low orbit ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)).
+
 ### 13.10.0
 
 Not published yet. Changes since 13.9.0: an object has an area for the air and another for the Sun, and a state in a frame that turns with the Earth, as some alerts give it, gives the right probability of collision and the right orbital elements. No other result changes for a spacecraft given one area, and no public member is removed or renamed.

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Physics;
@@ -108,8 +109,9 @@ public class GeopotentialGravitationalField : GravitationalField
     /// 2 ≤ n ≤ <paramref name="maxDegrees"/>.</exception>
     internal GeopotentialGravitationalField(GeopotentialModelReader geopotentialModelReader, int maxDegrees,
         double? gravitationalParameter, double? referenceRadius, double bodyGravitationalParameter,
-        string modelName, GeopotentialCentralTerm centralTerm)
+        string modelName, GeopotentialCentralTerm centralTerm, Frame modelFrame = null)
     {
+        ModelFrame = modelFrame;
         GravitationalParameter = gravitationalParameter;
         ReferenceRadius = referenceRadius;
         ModelName = modelName;
@@ -198,10 +200,10 @@ public class GeopotentialGravitationalField : GravitationalField
 
     /// <inheritdoc />
     /// <remarks>
-    /// Two geopotentials of the same type, degree, constants, central term and coefficients (C and S), the coefficients of
-    /// one reader or equal value by value.
+    /// Two geopotentials of the same type, degree, constants, central term, axes and coefficients (C and S), the coefficients
+    /// of one reader or equal value by value.
     /// </remarks>
-    internal override bool HasSameModel(GravitationalField other)
+    internal override bool HasSameModel(GravitationalField other, CelestialItem body = null)
     {
         if (ReferenceEquals(this, other))
         {
@@ -211,7 +213,7 @@ public class GeopotentialGravitationalField : GravitationalField
         if (other is not GeopotentialGravitationalField field || field.GetType() != GetType() ||
             field.MaxDegree != MaxDegree || field.GravitationalParameter != GravitationalParameter ||
             field.ReferenceRadius != ReferenceRadius || field.CentralTerm != CentralTerm ||
-            field.ModelName != ModelName || !field._harmonicsScale.Equals(_harmonicsScale))
+            !field._harmonicsScale.Equals(_harmonicsScale) || !HasSameFrame(field, body as CelestialBody))
         {
             return false;
         }
@@ -235,6 +237,23 @@ public class GeopotentialGravitationalField : GravitationalField
 
         return true;
     }
+
+    // The axes of the two models, a model without its own taking those of the body
+    private bool HasSameFrame(GeopotentialGravitationalField field, CelestialBody body) =>
+        field.ModelFrame == ModelFrame ||
+        (body != null && (field.ModelFrame ?? body.Frame) == (ModelFrame ?? body.Frame));
+
+    /// <summary>
+    /// The body-fixed axes in which the coefficients were determined, or null for a model whose axes are those of its body
+    /// (<see cref="CelestialBody.Frame"/>, EGM2008).
+    /// </summary>
+    internal Frame ModelFrame { get; }
+
+    /// <summary>
+    /// The axes the harmonics are evaluated in for a body: those of the model; the instance of the body when they have one
+    /// name, whose orientation a propagation keeps.
+    /// </summary>
+    internal Frame FixedFrame(Frame bodyFrame) => ModelFrame is null || ModelFrame == bodyFrame ? bodyFrame : ModelFrame;
 
     /// <summary>
     /// The GM to which the coefficients are normalized, with which the harmonics are evaluated, in m³/s²; null when
@@ -381,9 +400,10 @@ public class GeopotentialGravitationalField : GravitationalField
         // the images of the unit vectors
         Vector3 column0 = Vector3.VectorX, column1 = Vector3.VectorY, column2 = Vector3.VectorZ;
         var fixedPosition = position;
-        if (stateVector.Frame != observer.Frame)
+        var fixedFrame = FixedFrame(observer.Frame);
+        if (stateVector.Frame != fixedFrame)
         {
-            var rotation = stateVector.Frame.RotationTo(observer.Frame, stateVector.Epoch);
+            var rotation = stateVector.Frame.RotationTo(fixedFrame, stateVector.Epoch);
             column0 = column0.Rotate(rotation);
             column1 = column1.Rotate(rotation);
             column2 = column2.Rotate(rotation);
@@ -769,7 +789,7 @@ public class GeopotentialGravitationalField : GravitationalField
             return p * (-CentralGravitationalParameter(observer) / (rr * rr * rr));
         }
 
-        var fixedFrame = observer.Frame;
+        var fixedFrame = FixedFrame(observer.Frame);
 
         // The rotations to the body-fixed frame and back, those of Frame.RotationTo both ways, from one read of each
         // orientation (#956)

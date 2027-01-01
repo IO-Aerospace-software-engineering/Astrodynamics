@@ -244,7 +244,7 @@ public abstract class PropagatorBase : IPropagator
         // A cycle in the maneuver chain would never end the walks of the chain: rejected before anything runs (#585)
         var initialChain = Maneuver.Maneuver.Chain(spacecraft.PlanHead);
         var standbyChain = Maneuver.Maneuver.Chain(spacecraft.StandbyManeuver);
-        if (TargetOrbitFrameError(spacecraft, initialChain.Concat(standbyChain), PropagationFrame(spacecraft.InitialOrbitalParameters))
+        if (TargetOrbitError(spacecraft, initialChain.Concat(standbyChain), PropagationFrame(spacecraft.InitialOrbitalParameters))
             is { } frameError)
         {
             throw new ArgumentException(frameError, nameof(spacecraft));
@@ -1070,7 +1070,7 @@ public abstract class PropagatorBase : IPropagator
         // The initial orbit the propagator was built from (#783, decision 37 of #668)
         RequireInitialOrbit(Spacecraft, _initialOrbit);
         var chain = Maneuver.Maneuver.Chain(Spacecraft.PlanHead);
-        if (TargetOrbitFrameError(Spacecraft, chain, InitialState.Frame) is { } frameError)
+        if (TargetOrbitError(Spacecraft, chain, InitialState.Frame) is { } frameError)
         {
             throw new InvalidOperationException(frameError);
         }
@@ -1740,9 +1740,9 @@ public abstract class PropagatorBase : IPropagator
     /// spacecraft had then, a weaker rule; this one covers every spacecraft, a spacecraft given another initial orbit
     /// afterwards and a TLE or TEME start, which is propagated in ICRF (#675).
     /// </summary>
-    /// <returns>The message of the first target in another frame than <paramref name="propagationFrame"/>, null when there
-    /// is none.</returns>
-    internal static string TargetOrbitFrameError(Spacecraft spacecraft, IEnumerable<Maneuver.Maneuver> maneuvers,
+    /// <returns>The message of the first target in another frame than <paramref name="propagationFrame"/>, or about the
+    /// central body with another GM than that of the initial orbit, null when there is none.</returns>
+    internal static string TargetOrbitError(Spacecraft spacecraft, IEnumerable<Maneuver.Maneuver> maneuvers,
         Frame propagationFrame)
     {
         var initial = spacecraft.InitialOrbitalParameters;
@@ -1770,6 +1770,14 @@ public abstract class PropagatorBase : IPropagator
                     : $"new Frame(\"{propagationFrame.Name}\")";
                 return $"The target orbit of the {maneuver.GetType().Name} is in {target.Frame.Name}, and {spacecraft.Name}, {start}: " +
                        $"give the target in {propagationFrame.Name} (targetOrbit.ToFrame({fix})).";
+            }
+
+            // One body, one gravitational parameter: a target orbit about a body of another GM is the orbit of another system
+            if (maneuver is ImpulseManeuver { TargetOrbit.Observer: CelestialItem targetBody } && initial.Observer is CelestialItem body &&
+                targetBody.NaifId == body.NaifId && !targetBody.GM.Equals(body.GM))
+            {
+                return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The target orbit of the {maneuver.GetType().Name} is about {targetBody.Name} with a GM of {targetBody.GM:R} m³/s², and the orbit of {spacecraft.Name} about {body.Name} with {body.GM:R} m³/s²: give both orbits the same body (spacecraft.InitialOrbitalParameters.Observer).");
             }
         }
 

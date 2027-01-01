@@ -441,7 +441,7 @@ public class DocumentationPagesExamplesTests
     [Fact]
     public void LocalSolarTimeBlocks_Run()
     {
-        var ltdn = DocumentationPageSamples.Reference.CelestialBodiesPage.Block03(Epoch);
+        var ltdn = DocumentationPageSamples.Reference.CelestialBodiesPage.Block04(Epoch);
         Assert.True(System.Math.Abs((ltdn - TimeSpan.FromHours(10.5)).TotalSeconds) <= 1e-7);
         DocumentationPageSamples.Tutorials.OrbitCreationPage.Block09(PlanetsAndMoons.EarthBody, Epoch);
     }
@@ -675,7 +675,7 @@ public class DocumentationPagesExamplesTests
         var tasks = new List<PropagationTask>();
         for (int i = 0; i < 2; i++)
         {
-            var earth = new CelestialBody(PlanetsAndMoons.Earth, new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            var earth = new CelestialBody(PlanetsAndMoons.Earth, GeopotentialModelParameters.Egm2008(10));
             var spacecraft = new Spacecraft(-(7061 + i), $"SHARED{i}", 100.0, orbit, 10000.0, new Clock($"SHARED{i}_CLK", 256));
             tasks.Add(new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10, InitialStep = TimeSpan.FromSeconds(30.0) }, ThirdBodies = new CelestialItem[] { earth, Stars.SunBody, PlanetsAndMoons.MoonBody }, CovariancePropagation = CovariancePropagationOptions.None }));
         }

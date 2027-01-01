@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.ConformanceRunner.Models;
@@ -19,24 +18,13 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// (<c>gm_km3_s2</c>), integrated by RK7(8) about the Earth over the TT seconds of the window (#501).
 /// </summary>
 /// <remarks>
-/// The kernels give the body the GM of DE440; a case GM that differs from it is applied as the GM of the whole field of a
-/// geopotential of degree 0 (<see cref="GeopotentialCentralTerm.ModelGravitationalParameter"/>), which is the point mass
-/// of that GM (decision 19 of #457). The field file of the suite's <c>data/</c> gives no coefficient at degree 0; it is
-/// read for its header only.
+/// The kernels give the body the GM of DE440; a case GM that differs from it is given to the body
+/// (<c>gravitationalParameter</c>), in the seconds of its system.
 /// </remarks>
-internal sealed class TwoBodyTrajectory
+internal static class TwoBodyTrajectory
 {
     // m³ per km³
     private const double CubicMetresPerCubicKilometre = 1e9;
-
-    private readonly string _conformanceTestsPath;
-
-    /// <param name="conformanceTestsPath">The root of the suite, whose <c>data/</c> holds the field file that carries a
-    /// case GM.</param>
-    public TwoBodyTrajectory(string conformanceTestsPath)
-    {
-        _conformanceTestsPath = conformanceTestsPath;
-    }
 
     /// <summary>The GM of a case, m³/s², from <c>gm_km3_s2</c>; the kernel GM of <paramref name="body"/> when the case
     /// gives none.</summary>
@@ -49,20 +37,15 @@ internal sealed class TwoBodyTrajectory
     /// The body about which the trajectory is integrated: <paramref name="body"/>, a point mass of its kernel GM, or of
     /// <paramref name="gm"/> (m³/s²) when it differs.
     /// </summary>
-    public CelestialBody CentralBody(CelestialBody body, double gm, Time epoch)
+    public static CelestialBody CentralBody(CelestialBody body, double gm, Time epoch)
     {
         if (gm == body.GM)
         {
             return new CelestialBody(body.NaifId, Frame.ICRF, epoch);
         }
 
-        var fieldPath = Path.Combine(_conformanceTestsPath, "data", "EGM2008_to70_TideFree");
-        SuiteDataFile.EnsureContent(fieldPath);
         return new CelestialBody(body.NaifId, Frame.ICRF, epoch,
-            new GeopotentialModelParameters(fieldPath, 0, gm, body.EquatorialRadius)
-            {
-                CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
-            });
+            gravitationalParameter: new GravitationalParameter(gm, body.ReferenceSystem.TimeScale));
     }
 
     /// <summary>

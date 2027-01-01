@@ -154,7 +154,7 @@ public class PropagatorReuseTests
                 return new Case(new CentralBodyPropagator(ThreeHours, s, new PropagationOptions
                 {
                     Integrator = Rk78, ThirdBodies = bodies,
-                    Geopotential = new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+                    Geopotential = GeopotentialModelParameters.Egm2008(10),
                     AtmosphericDrag = true, SolarRadiationPressure = true,
                     CovariancePropagation = CovariancePropagationOptions.None
                 }), s, ThreeHours, false, false);

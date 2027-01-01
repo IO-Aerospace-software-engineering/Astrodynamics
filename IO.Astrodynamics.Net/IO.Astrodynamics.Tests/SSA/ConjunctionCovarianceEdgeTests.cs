@@ -542,8 +542,8 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
     [Fact]
     public void CdmForceModel_NamesEgm2008_OnlyWithItsOwnConstants()
     {
-        // Arrange: the Earth's geopotential with the constants of EGM2008 by default, with other constants given, and
-        // the Moon's, which takes its kernel constants (#410)
+        // Arrange: the Earth's geopotential with the constants of EGM2008, a file with other constants, and a model of
+        // the Moon (#410)
         var epoch = ConjunctionCovarianceCase.Start;
         string model = System.IO.Path.Combine(Constants.SolarSystemKernelPath.ToString(), "EGM2008_to70_TideFree");
         string GravityOf(CelestialBody body)
@@ -555,11 +555,11 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
 
         // Act, assert
         Assert.Equal("EGM2008: 8D 8O", GravityOf(new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch,
-            new GeopotentialModelParameters(model, 8))));
+            GeopotentialModelParameters.Egm2008(8))));
         Assert.Equal("GEOPOTENTIAL: 8D 8O", GravityOf(new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch,
-            new GeopotentialModelParameters(model, 8, 3.986004418e14, 6378137.0))));
+            Body.GeopotentialTestModels.OfEarth(model, 8, 3.986004418e14, 6378137.0))));
         Assert.Equal("GEOPOTENTIAL: 4D 4O", GravityOf(new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, epoch,
-            new GeopotentialModelParameters(model, 4))));
+            Body.GeopotentialTestModels.OfMoon(4, TestHelpers.MoonAtJ2000.GM, 1737400.0))));
     }
 
     private sealed class TestAtmosphere : IAtmosphericModel

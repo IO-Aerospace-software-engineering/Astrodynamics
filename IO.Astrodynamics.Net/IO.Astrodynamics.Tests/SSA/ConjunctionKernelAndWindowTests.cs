@@ -878,7 +878,7 @@ public class ConjunctionKernelAndWindowTests : ConjunctionDensePassTestBase, ICl
         var free = new Spacecraft(-620004, "PCK2040", 100.0, Leo(pointMass), 1000.0, new Clock("PCK2040_CLK", 256));
         free.Propagate(window2040, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { pointMass }, CovariancePropagation = CovariancePropagationOptions.None });
         var withField = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch2040,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
         var bound = new Spacecraft(-620005, "PCK2040F", 100.0, Leo(withField), 1000.0, new Clock("PCK2040F_CLK", 256));
         Assert.Throws<InvalidOperationException>(() => bound.Propagate(window2040, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { withField }, CovariancePropagation = CovariancePropagationOptions.None }));
 

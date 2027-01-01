@@ -55,13 +55,14 @@ namespace DocumentationPageSamples.Reference;
 internal static class ForceModelsPage
 {
     // docs/reference/force-models.md, "GeopotentialGravitationalField"
-    internal static void Block01(Time epoch)
+    internal static void Block01(string modelPath)
     {
         #region docs/reference/force-models.md:1
-        // Inputs: epoch (Time)
-        // A model other than EGM2008, in the same file format, with its own constants
-        var mars = new CelestialBody(PlanetsAndMoons.Mars, Frame.ICRF, epoch,
-            new GeopotentialModelParameters("mars_model", 20, 4.282837362069909e13, 3396000.0));
+        // Inputs: modelPath (string), the coefficients of LP165P, in the format of those of EGM2008
+        // A gravity model of the Moon: its body, the axes it was determined in, its GM and its radius, as its publication gives them
+        var moon = new CelestialBody(PlanetsAndMoons.Moon,
+            new GeopotentialModelParameters(modelPath, 20, PlanetsAndMoons.Moon, new Frame("MOON_PA"),
+                new GravitationalParameter(4.902801056e12, TimeScale.TDB), referenceRadius: 1738000.0));
         #endregion
     }
 
@@ -72,10 +73,7 @@ internal static class ForceModelsPage
         // Inputs: epoch (Time)
         // EGM2008 with its own GM in the central term too, as GMAT evaluates EGM2008 from a .cof header
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10)
-            {
-                CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
-            });
+            GeopotentialModelParameters.Egm2008(10) with { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter });
         #endregion
     }
 
@@ -84,7 +82,7 @@ internal static class ForceModelsPage
     {
         #region docs/reference/force-models.md:3
         var earth = new CelestialBody(PlanetsAndMoons.Earth,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+            GeopotentialModelParameters.Egm2008(10),
             albedo: 0.306, thermalEffectiveTemperature: 254.0, thermalEmissivity: 0.95);
         #endregion
     }

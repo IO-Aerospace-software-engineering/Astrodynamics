@@ -96,7 +96,7 @@ using IO.Astrodynamics.Propagator.Integrators;
 var window = new Window(tle.Epoch, tle.Epoch.AddHours(6.0));
 var start = window.StartDate.ToTdb();
 var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start,
-    new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10),
+    GeopotentialModelParameters.Egm2008(10),
     new Nrlmsise00Model(SpaceWeather.Nominal));
 var sgp4AtStart = tle.ToStateVector(start);
 var numerical = new Spacecraft(-1001, "ISS-NUM", 420000.0, new StateVector(sgp4AtStart.Position, sgp4AtStart.Velocity, earth, start, Frame.TEME), 450000.0,

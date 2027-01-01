@@ -61,8 +61,7 @@ public class GmatPartialsTests : IClassFixture<PartialsTestCases>
         var earth = forceName switch
         {
             "earth_geopotential" => new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, PartialsTestCases.Epoch,
-                new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree",
-                    GmatCases.PartialsGeopotentialDegree)),
+                GeopotentialModelParameters.Egm2008(GmatCases.PartialsGeopotentialDegree)),
             "drag" => new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, PartialsTestCases.Epoch, null,
                 new Nrlmsise00Model(SpaceWeather.Nominal)),
             _ => new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, PartialsTestCases.Epoch)

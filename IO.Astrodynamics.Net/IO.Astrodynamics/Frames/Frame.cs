@@ -35,8 +35,19 @@ public class Frame : IEquatable<Frame>
     /// (<see cref="FrameOrientationCacheScope"/>): the cache never sits on the shared <see cref="Frame"/> instance, so
     /// concurrent propagations and evaluations that share a central body do not see each other's cache.
     /// </remarks>
-    internal PropagationFrameOrientationCache OrientationCache =>
-        ReferenceEquals(_cachedFrame, this) ? _activeCache : null;
+    internal PropagationFrameOrientationCache OrientationCache
+    {
+        get
+        {
+            if (ReferenceEquals(_cachedFrame, this))
+            {
+                return _activeCache;
+            }
+
+            // The axes of the gravity model, where they are not the frame of the central body
+            return _activeCache?.GravityModel is { } model && ReferenceEquals(model.Frame, this) ? model : null;
+        }
+    }
 
     /// <summary>
     /// The orientation cache active on the current thread, whatever its frame, or null: inside a propagation or an

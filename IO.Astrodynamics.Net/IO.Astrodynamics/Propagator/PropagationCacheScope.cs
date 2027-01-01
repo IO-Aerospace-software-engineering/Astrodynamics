@@ -40,7 +40,7 @@ internal sealed class PropagationCacheScope
     private sealed record EphemerisEntry(Window Window, (CelestialItem Body, Aberration Aberration)[] Bodies,
         ILocalizable Observer, Frame Frame, TimeSpan GridStep, PropagationEphemerisCache Earlier, PropagationEphemerisCache Cache);
 
-    private sealed record OrientationEntry(Window Window, Frame Frame, TimeSpan GridStep,
+    private sealed record OrientationEntry(Window Window, Frame Frame, Frame ModelFrame, TimeSpan GridStep,
         PropagationFrameOrientationCache Earlier, PropagationFrameOrientationCache Cache);
 
     /// <summary>
@@ -80,20 +80,24 @@ internal sealed class PropagationCacheScope
     /// <see cref="PropagationFrameOrientationCache"/>): the one the scope holds, or a new one, then held. Its grid is read at its first read, or by <see cref="PropagationFrameOrientationCache.ReadGrid"/>, once.
     /// </summary>
     internal PropagationFrameOrientationCache OrientationCache(in Window window, Frame frame, TimeSpan gridStep,
-        PropagationFrameOrientationCache earlier = null)
+        PropagationFrameOrientationCache earlier = null, Frame modelFrame = null)
     {
         lock (_gate)
         {
             foreach (var entry in _orientationCaches)
             {
                 if (SameWindow(entry.Window, window) && ReferenceEquals(entry.Frame, frame) && entry.GridStep == gridStep &&
-                    ReferenceEquals(entry.Earlier, earlier))
+                    ReferenceEquals(entry.Earlier, earlier) && ReferenceEquals(entry.ModelFrame, modelFrame))
                     return entry.Cache;
             }
 
             // The constructor reads nothing: the grid is read at the first read of the cache
-            var cache = new PropagationFrameOrientationCache(window, frame, gridStep) { Earlier = earlier };
-            _orientationCaches.Add(new OrientationEntry(window, frame, gridStep, earlier, cache));
+            var cache = new PropagationFrameOrientationCache(window, frame, gridStep)
+            {
+                Earlier = earlier,
+                GravityModel = modelFrame == null ? null : OrientationCache(window, modelFrame, gridStep, earlier?.GravityModel)
+            };
+            _orientationCaches.Add(new OrientationEntry(window, frame, modelFrame, gridStep, earlier, cache));
             return cache;
         }
     }

@@ -44,11 +44,11 @@ public class GeopotentialOptionsTests
     [Fact]
     public void Parameters_AreValues()
     {
-        var byPath = new GeopotentialModelParameters(ModelPath, 10);
-        Assert.Equal(byPath, new GeopotentialModelParameters(Path.GetFullPath(ModelPath), 10));
-        Assert.Equal(byPath.GetHashCode(), new GeopotentialModelParameters(Path.GetFullPath(ModelPath), 10).GetHashCode());
-        Assert.NotEqual(byPath, new GeopotentialModelParameters(ModelPath, 11));
-        Assert.NotEqual(byPath, new GeopotentialModelParameters(ModelPath, 10, 3.9e14, 6.4e6));
+        var byPath = Body.GeopotentialTestModels.OfEarth(ModelPath, 10);
+        Assert.Equal(byPath, Body.GeopotentialTestModels.OfEarth(Path.GetFullPath(ModelPath), 10));
+        Assert.Equal(byPath.GetHashCode(), Body.GeopotentialTestModels.OfEarth(Path.GetFullPath(ModelPath), 10).GetHashCode());
+        Assert.NotEqual(byPath, Body.GeopotentialTestModels.OfEarth(ModelPath, 11));
+        Assert.NotEqual(byPath, Body.GeopotentialTestModels.OfEarth(ModelPath, 10, 3.9e14, 6.4e6));
         Assert.NotEqual(byPath, byPath with { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter });
         Assert.Equal(GeopotentialModelParameters.Egm2008(10), GeopotentialModelParameters.Egm2008(10));
         Assert.NotEqual(GeopotentialModelParameters.Egm2008(10), byPath);
@@ -56,19 +56,19 @@ public class GeopotentialOptionsTests
         // A stream is read here and compared by its bytes
         using var first = File.OpenRead(ModelPath);
         using var second = File.OpenRead(ModelPath);
-        var fromFirst = new GeopotentialModelParameters(first, 10);
-        Assert.Equal(fromFirst, new GeopotentialModelParameters(second, 10));
-        Assert.NotEqual(fromFirst, new GeopotentialModelParameters(new MemoryStream(new byte[] { 0x20 }), 10));
+        var fromFirst = Body.GeopotentialTestModels.OfEarth(first, 10);
+        Assert.Equal(fromFirst, Body.GeopotentialTestModels.OfEarth(second, 10));
+        Assert.NotEqual(fromFirst, Body.GeopotentialTestModels.OfEarth(new MemoryStream(new byte[] { 0x20 }), 10));
         Assert.Equal(10, fromFirst.GeopotentialDegree);
     }
 
     [Fact]
     public void Parameters_CheckTheirInputs()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new GeopotentialModelParameters(ModelPath, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Body.GeopotentialTestModels.OfEarth(ModelPath, -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => GeopotentialModelParameters.Egm2008(-1));
         Assert.Throws<ArgumentOutOfRangeException>(() => GeopotentialModelParameters.Egm2008(71));
-        Assert.Throws<FileNotFoundException>(() => new GeopotentialModelParameters("Data/SolarSystem/NoSuchModel", 10));
+        Assert.Throws<FileNotFoundException>(() => Body.GeopotentialTestModels.OfEarth("Data/SolarSystem/NoSuchModel", 10));
     }
 
     [Theory]
@@ -78,7 +78,7 @@ public class GeopotentialOptionsTests
     public void Egm2008_IsTheFileOfTheTests_BitForBit(int degree)
     {
         var embedded = Earth(GeopotentialModelParameters.Egm2008(degree));
-        var file = Earth(new GeopotentialModelParameters(ModelPath, degree));
+        var file = Earth(Body.GeopotentialTestModels.OfEarth(ModelPath, degree));
         foreach (var position in new[] { new Vector3(6778137.0, 0.0, 0.0), new Vector3(1.0e6, -4.0e6, 5.5e6),
                      new Vector3(0.0, 0.0, 6.9e6) })
         {
@@ -122,10 +122,10 @@ public class GeopotentialOptionsTests
     [Fact]
     public void BothEqual_RunWithThatModel_TheSameCoefficientsFromAnotherSourceIncluded()
     {
-        var earth = Earth(new GeopotentialModelParameters(ModelPath, 10));
+        var earth = Earth(Body.GeopotentialTestModels.OfEarth(ModelPath, 10));
         var reference = NewSpacecraft(earth);
         reference.Propagate(OneHour);
-        foreach (var option in new[] { new GeopotentialModelParameters(ModelPath, 10), GeopotentialModelParameters.Egm2008(10) })
+        foreach (var option in new[] { Body.GeopotentialTestModels.OfEarth(ModelPath, 10), GeopotentialModelParameters.Egm2008(10) })
         {
             var spacecraft = NewSpacecraft(earth);
             spacecraft.Propagate(OneHour, PropagationOptions.Default with { Geopotential = option });

@@ -405,7 +405,7 @@ public class PropagationFrameOrientationCacheTests
         var end = TimeSystem.Time.CreateTdb(CoverageEnd + endFromCoverageEnd);
         var start = end.AddSeconds(-length);
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, start,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
         var leo = new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 7612.6, 0.0), earth, start, Frames.Frame.ICRF);
         int id = -622100 - (int)(endFromCoverageEnd + 31.0) * 10 - (int)(length - 3600.0);
         var spacecraft = new Spacecraft(id, $"KR1{-id}", 100.0, leo, 1000.0, new Clock($"KR1{-id}CLK", 256));
@@ -464,7 +464,7 @@ public class PropagationFrameOrientationCacheTests
         // Arrange
         var earth = degree.HasValue
             ? new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, OnDemandStart,
-                new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", degree.Value))
+                GeopotentialModelParameters.Egm2008(degree.Value))
             : new CelestialBody(PlanetsAndMoons.Earth);
         int id = -595100 - (velocityVerlet ? 10 : 0) - (degree ?? 5);
         var propagator = OnDemandPropagator(id, earth, OnDemandStart, velocityVerlet, drag: false,
@@ -493,7 +493,7 @@ public class PropagationFrameOrientationCacheTests
         Assert.False(pointMass.FrameOrientationCache.IsBuilt);
 
         var geopotential = OnDemandPropagator(-595202, new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, start,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10)), start, false, drag: false);
+            GeopotentialModelParameters.Egm2008(10)), start, false, drag: false);
         var exception = Assert.Throws<InvalidOperationException>(() => geopotential.Propagate());
         Assert.Contains("ITRF93", exception.Message);
         Assert.True(geopotential.FrameOrientationCache.IsBuilt);
@@ -514,7 +514,7 @@ public class PropagationFrameOrientationCacheTests
         // Arrange
         var earth = degree.HasValue
             ? new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, OnDemandStart,
-                new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", degree.Value))
+                GeopotentialModelParameters.Egm2008(degree.Value))
             : new CelestialBody(PlanetsAndMoons.Earth);
         int id = -595300 - (velocityVerlet ? 100 : 0) - (degree ?? 0) * 2 - (drag ? 1 : 0);
 

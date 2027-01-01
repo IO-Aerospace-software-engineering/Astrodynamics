@@ -40,7 +40,7 @@ public class SpaceWeatherTableBenchmarks
     public void GlobalSetup()
     {
         SpiceApi.Instance.LoadKernels(new DirectoryInfo("Data/SolarSystem"));
-        _earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start, new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+        _earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start, GeopotentialModelParameters.Egm2008(10));
         _fixed = new Nrlmsise00Model(new SpaceWeather { F107 = 150.0, F107A = 150.0, Ap = 4.0, ApArray = new ApArray { A = [4, 4, 4, 4, 4, 4, 4] } });
         var first = new DateOnly(2025, 6, 1);
         _table = new Nrlmsise00Model(new SpaceWeatherTable(Enumerable.Range(0, 120).Select(day => new SpaceWeatherDay(first.AddDays(day), 150.0, 4.0))));

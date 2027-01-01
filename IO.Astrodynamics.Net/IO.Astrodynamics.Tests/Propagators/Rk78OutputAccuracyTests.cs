@@ -112,7 +112,7 @@ public class Rk78OutputAccuracyTests
     {
         // Arrange: EGM2008 10×10, Moon and Sun, tolerance 1e-11
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start,
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10));
+            GeopotentialModelParameters.Egm2008(10));
         var bodies = new CelestialItem[]
             { earth, new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Start), new CelestialBody(Stars.Sun) };
         var initial = PartialsTestCases.State(PartialsTestCases.Leo400, earth);

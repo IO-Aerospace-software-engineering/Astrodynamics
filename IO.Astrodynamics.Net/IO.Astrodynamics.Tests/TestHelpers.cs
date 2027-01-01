@@ -22,7 +22,7 @@ namespace IO.Astrodynamics.Tests
         internal static Barycenter SsbAtJ2000 => new(0, new TimeSystem.Time(2000, 1, 1, 12, 0, 0, TimeScale.TDB));
 
         internal static CelestialBody EarthWithAtmAndGeoAtJ2000 => new(PlanetsAndMoons.Earth, Frames.Frame.ICRF, new TimeSystem.Time(2000, 1, 1, 12, 0, 0, TimeScale.TDB),
-            new GeopotentialModelParameters("Data/SolarSystem/EGM2008_to70_TideFree", 10), new EarthStandardAtmosphere());
+            GeopotentialModelParameters.Egm2008(10), new EarthStandardAtmosphere());
 
         internal static CelestialBody MoonAtJ2000 => new(PlanetsAndMoons.Moon, Frames.Frame.ICRF, new TimeSystem.Time(2000, 1, 1, 12, 0, 0, TimeScale.TDB));
 

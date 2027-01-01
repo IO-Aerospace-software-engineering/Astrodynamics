@@ -110,16 +110,16 @@ public class ForceModelComparisonTests
     public void GravitationalFields_CompareByValue()
     {
         // Arrange
-        var shared = new GeopotentialModelParameters(ModelPath, 6);
+        var shared = GeopotentialTestModels.OfEarth(ModelPath, 6);
         var a = new CelestialBody(PlanetsAndMoons.Earth, geopotentialModelParameters: shared);
         var b = new CelestialBody(PlanetsAndMoons.Earth, geopotentialModelParameters: shared);
         var fresh = new CelestialBody(PlanetsAndMoons.Earth,
-            geopotentialModelParameters: new GeopotentialModelParameters(ModelPath, 6));
+            geopotentialModelParameters: GeopotentialTestModels.OfEarth(ModelPath, 6));
         var lines = File.ReadAllLines(ModelPath);
         var columns = lines[0].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         columns[2] = "1.0E-3";
         lines[0] = string.Join(' ', columns);
-        var modified = new CelestialBody(PlanetsAndMoons.Earth, geopotentialModelParameters: new GeopotentialModelParameters(
+        var modified = new CelestialBody(PlanetsAndMoons.Earth, geopotentialModelParameters: GeopotentialTestModels.OfEarth(
             new MemoryStream(System.Text.Encoding.ASCII.GetBytes(string.Join('\n', lines))), 6));
 
         // Act, assert: one reader, equal coefficients, then the degree, the constants, the central term, a coefficient
@@ -127,12 +127,12 @@ public class ForceModelComparisonTests
         Assert.Null(a.ModelDifference(b));
         Assert.Null(a.ModelDifference(fresh));
         Assert.Equal("gravitational field", a.ModelDifference(new CelestialBody(PlanetsAndMoons.Earth,
-            geopotentialModelParameters: new GeopotentialModelParameters(ModelPath, 5))));
+            geopotentialModelParameters: GeopotentialTestModels.OfEarth(ModelPath, 5))));
         Assert.Equal("gravitational field", a.ModelDifference(new CelestialBody(PlanetsAndMoons.Earth,
-            geopotentialModelParameters: new GeopotentialModelParameters(ModelPath, 6, 3.986004418e14, 6378137.0))));
+            geopotentialModelParameters: GeopotentialTestModels.OfEarth(ModelPath, 6, 3.986004418e14, 6378137.0))));
         Assert.Equal("gravitational field", a.ModelDifference(new CelestialBody(PlanetsAndMoons.Earth,
-            geopotentialModelParameters: new GeopotentialModelParameters(ModelPath, 6)
-                { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter })));
+            geopotentialModelParameters: GeopotentialTestModels.OfEarth(ModelPath, 6)
+                with { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter })));
         Assert.Equal("gravitational field", a.ModelDifference(modified));
         Assert.Equal("gravitational field", a.ModelDifference(PlanetsAndMoons.EarthBody));
         Assert.Equal("gravitational field", PlanetsAndMoons.EarthBody.ModelDifference(a));

@@ -204,13 +204,14 @@ public class EarthOrientationSettingTests
     }
 
     // A field of J2 alone (C20 of EGM2008), its harmonics with the kernel GM so that they scale by 1
-    private static GeopotentialModelParameters J2Only(double gm)
+    private static GeopotentialModelParameters J2Only(double gm, Frames.Frame earthFrame)
     {
         const string coefficients =
             "    2    0   -0.484165143790815D-03    0.000000000000000D+00    0.0D+00    0.0D+00\n" +
             "    2    1    0.000000000000000D+00    0.000000000000000D+00    0.0D+00    0.0D+00\n" +
             "    2    2    0.000000000000000D+00    0.000000000000000D+00    0.0D+00    0.0D+00\n";
-        return new GeopotentialModelParameters(new MemoryStream(Encoding.ASCII.GetBytes(coefficients)), 2, gm, 6378136.3);
+        return new GeopotentialModelParameters(new MemoryStream(Encoding.ASCII.GetBytes(coefficients)), 2, PlanetsAndMoons.Earth,
+            earthFrame, new GravitationalParameter(gm, TimeScale.TT), 6378136.3);
     }
 
     [Fact]
@@ -226,7 +227,7 @@ public class EarthOrientationSettingTests
         {
             using var _ = EarthOrientation.Set(group.First().Eop);
             var probe = new CelestialBody(PlanetsAndMoons.Earth);
-            var earth = new CelestialBody(PlanetsAndMoons.Earth, geopotentialModelParameters: J2Only(probe.GM));
+            var earth = new CelestialBody(PlanetsAndMoons.Earth, geopotentialModelParameters: J2Only(probe.GM, probe.Frame));
             double mu = earth.GM;
             foreach (var epoch in group)
             {

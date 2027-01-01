@@ -124,7 +124,7 @@ public class SpacecraftToOemTests
     public void ABlockForEachPartBetweenTwoManeuvers_EachStateThatOfTheSolution()
     {
         // Between two states, 130 s later, and on a state of the grid
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start, new GeopotentialModelParameters(Path.Combine(Constants.SolarSystemKernelPath.FullName, "EGM2008_to70_TideFree"), 10));
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start, GeopotentialModelParameters.Egm2008(10));
         DeltaVManeuver[] burns = [Burn(20000.3712345, 3), Burn(20130.77, 2), Burn(50000.0 - 50000 % 60, -3)];
         var spacecraft = Satellite(Leo(earth, Frame.ICRF, Start), burns);
         var window = new Window(Start, Start.AddDays(1));

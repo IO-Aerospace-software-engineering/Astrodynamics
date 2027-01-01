@@ -47,10 +47,10 @@ public class GeopotentialModelDegreeTests
         var byField = Assert.Throws<ArgumentOutOfRangeException>(() =>
             new GeopotentialGravitationalField(new StreamReader(GeopotentialTestModels.To70Path), (ushort)degree));
         var byPath = Assert.Throws<ArgumentOutOfRangeException>(() => new CelestialBody(PlanetsAndMoons.Earth,
-            Frames.Frame.ICRF, Epoch, new GeopotentialModelParameters(GeopotentialTestModels.To70Path, (ushort)degree)));
+            Frames.Frame.ICRF, Epoch, GeopotentialTestModels.OfEarth(GeopotentialTestModels.To70Path, (ushort)degree)));
         var byStream = Assert.Throws<ArgumentOutOfRangeException>(() => new CelestialBody(PlanetsAndMoons.Earth,
             Frames.Frame.ICRF, Epoch,
-            new GeopotentialModelParameters(File.OpenRead(GeopotentialTestModels.To70Path), (ushort)degree)));
+            GeopotentialTestModels.OfEarth(File.OpenRead(GeopotentialTestModels.To70Path), (ushort)degree)));
 
         // Assert: the requested degree and the highest degree of the file are named
         foreach (var exception in new[] { byField, byPath, byStream })
@@ -106,7 +106,7 @@ public class GeopotentialModelDegreeTests
         var exception = Assert.Throws<ArgumentException>(() =>
             new GeopotentialGravitationalField(new StreamReader(GeopotentialTestModels.Without((2, 0))), 10));
         var byBody = Assert.Throws<ArgumentException>(() => new CelestialBody(PlanetsAndMoons.Earth,
-            Frames.Frame.ICRF, Epoch, new GeopotentialModelParameters(GeopotentialTestModels.Without((2, 0)), 10)));
+            Frames.Frame.ICRF, Epoch, GeopotentialTestModels.OfEarth(GeopotentialTestModels.Without((2, 0)), 10)));
 
         // Assert: a bad argument, not the degree check
         Assert.IsNotType<ArgumentOutOfRangeException>(exception);

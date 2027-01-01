@@ -173,6 +173,7 @@ public partial class CentralBodyPropagator : PropagatorBase
                 "not a CelestialBody, which a geopotential needs (its orientation).", "options");
         }
 
+        centralBody.RequireOwnModel(option, "options");
         if (own == null)
         {
             // A body without a model counts as not given: the option fills it (R12 of #668)
@@ -180,7 +181,7 @@ public partial class CentralBodyPropagator : PropagatorBase
         }
 
         if (own.Equals(option) || centralBody.Field.HasSameModel(
-                CelestialItem.CreateGravitationalField(centralBody.NaifId, centralBody.GM, option)))
+                centralBody.CreateGravitationalField(centralBody.GM, option), centralBody))
         {
             return (null, own);
         }
@@ -772,16 +773,20 @@ public partial class CentralBodyPropagator : PropagatorBase
 
         // The Earth's frame of a propagation is that of its construction, whatever the setting does after (#994)
         var frame = sameFrameAs?.Frame ?? celestialBody.Frame;
+        var modelFrame = ModelFrame(forces, celestialBody, frame);
         PropagationFrameOrientationCache cache;
         if (caches != null)
         {
-            cache = caches.OrientationCache(tdbWindow, frame, TimeSpan.FromSeconds(60), earlier);
+            cache = caches.OrientationCache(tdbWindow, frame, TimeSpan.FromSeconds(60), earlier, modelFrame);
         }
         else
         {
             cache = new PropagationFrameOrientationCache(tdbWindow, frame, TimeSpan.FromSeconds(60))
             {
-                Earlier = earlier, EarthFixedFrame = sameFrameAs != null ? sameFrameAs.EarthFixedFrame : Configuration.Instance.EarthFixedFrame
+                Earlier = earlier, EarthFixedFrame = sameFrameAs != null ? sameFrameAs.EarthFixedFrame : Configuration.Instance.EarthFixedFrame,
+                GravityModel = modelFrame == null
+                    ? null
+                    : new PropagationFrameOrientationCache(tdbWindow, modelFrame, TimeSpan.FromSeconds(60)) { Earlier = earlier?.GravityModel }
             };
         }
 
@@ -790,7 +795,24 @@ public partial class CentralBodyPropagator : PropagatorBase
             cache.ReadGrid();
         }
 
+        // Read here, so that axes the data provider does not know are refused before the run
+        cache.GravityModel?.ReadGrid();
         return cache;
+    }
+
+    // The axes of the gravity model of the central body, where they are not the frame of the body; null otherwise
+    private static Frame ModelFrame(IEnumerable<ForceBase> forces, CelestialBody centralBody, Frame frame)
+    {
+        foreach (var force in forces)
+        {
+            if (force is GravitationalAcceleration { CelestialItem: CelestialBody body, Field: GeopotentialGravitationalField { MaxDegree: >= 2 } field } &&
+                HasFrame(body, centralBody, frame) && field.FixedFrame(frame) is var fixedFrame && !ReferenceEquals(fixedFrame, frame))
+            {
+                return fixedFrame;
+            }
+        }
+
+        return null;
     }
 
     // Whether the force reads the orientation of the frame at each evaluation: a geopotential of degree 2 or more about
@@ -798,7 +820,8 @@ public partial class CentralBodyPropagator : PropagatorBase
     private static bool ReadsOrientationOf(ForceBase force, CelestialBody centralBody, Frame frame) => force switch
     {
         GravitationalAcceleration { CelestialItem: CelestialBody body } gravity =>
-            HasFrame(body, centralBody, frame) && gravity.Field is GeopotentialGravitationalField { MaxDegree: >= 2 },
+            HasFrame(body, centralBody, frame) && gravity.Field is GeopotentialGravitationalField { MaxDegree: >= 2 } field &&
+            ReferenceEquals(field.FixedFrame(frame), frame),
         AtmosphericDrag drag => HasFrame(drag.CelestialBody, centralBody, frame),
         _ => false
     };

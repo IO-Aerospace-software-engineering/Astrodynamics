@@ -25,15 +25,13 @@ namespace IO.Astrodynamics.Tests.Propagators.Integrators.Forces.Partials;
 /// </remarks>
 public sealed class GeopotentialPartialsBodies
 {
-    internal const string Model = "Data/SolarSystem/EGM2008_to70_TideFree";
-
     public GeopotentialPartialsBodies()
     {
         TestKernels.EnsureSolarSystem();
         foreach (int degree in new[] { 2, 10, 70 })
         {
             Earths[degree] = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, PartialsTestCases.Epoch,
-                new GeopotentialModelParameters(Model, (ushort)degree));
+                GeopotentialModelParameters.Egm2008(degree));
         }
 
         // Above 70 the file of the model followed by explicit zero rows: a degree above its file throws (#689)
@@ -41,14 +39,14 @@ public sealed class GeopotentialPartialsBodies
                      GeopotentialGravitationalField.MaxPartialsDegree + 10 })
         {
             Earths[degree] = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, PartialsTestCases.Epoch,
-                new GeopotentialModelParameters(IO.Astrodynamics.Tests.Body.GeopotentialTestModels.PaddedTo(degree), (ushort)degree));
+                IO.Astrodynamics.Tests.Body.GeopotentialTestModels.OfEarth(IO.Astrodynamics.Tests.Body.GeopotentialTestModels.PaddedTo(degree), (ushort)degree));
         }
 
         foreach (int degree in new[] { 2, 10, 70 })
         {
             ModelCentralTermEarths[degree] = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF,
-                PartialsTestCases.Epoch, new GeopotentialModelParameters(Model, (ushort)degree)
-                    { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter });
+                PartialsTestCases.Epoch, GeopotentialModelParameters.Egm2008(degree)
+                    with { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter });
         }
     }
 

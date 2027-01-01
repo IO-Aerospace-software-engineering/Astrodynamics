@@ -5,6 +5,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using IO.Astrodynamics.Body;
+using IO.Astrodynamics.SolarSystemObjects;
+using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.Tests.Body;
 
@@ -16,6 +19,26 @@ internal static class GeopotentialTestModels
 {
     /// <summary>The path of EGM2008_to70_TideFree in the test data.</summary>
     internal const string To70Path = "Data/SolarSystem/EGM2008_to70_TideFree";
+
+    /// <summary>The GM of EGM2008, in the TT seconds of its publication.</summary>
+    internal static readonly GravitationalParameter Egm2008Gm = new(3.986004415e14, TimeScale.TT);
+
+    /// <summary>A file read as a gravity model of the Earth in ITRF93, with the constants of EGM2008 unless others are given.</summary>
+    internal static GeopotentialModelParameters OfEarth(string path, int degree, double? gm = null, double radius = 6378136.3) =>
+        new(path, degree, PlanetsAndMoons.Earth, new Frames.Frame("ITRF93"),
+            gm.HasValue ? new GravitationalParameter(gm.Value, TimeScale.TT) : Egm2008Gm, radius);
+
+    /// <summary>A stream read as a gravity model of the Earth in ITRF93, with the constants of EGM2008 unless others are given.</summary>
+    internal static GeopotentialModelParameters OfEarth(Stream stream, int degree, double? gm = null, double radius = 6378136.3) =>
+        new(stream, degree, PlanetsAndMoons.Earth, new Frames.Frame("ITRF93"),
+            gm.HasValue ? new GravitationalParameter(gm.Value, TimeScale.TT) : Egm2008Gm, radius);
+
+    /// <summary>
+    /// The coefficients of EGM2008 given to the Moon, in the frame of its body, with a GM in TDB and a radius: a field of
+    /// known departure from the sphere, not a model of the Moon.
+    /// </summary>
+    internal static GeopotentialModelParameters OfMoon(int degree, double gm, double radius) =>
+        new(To70Path, degree, PlanetsAndMoons.Moon, PlanetsAndMoons.MoonBody.Frame, new GravitationalParameter(gm, TimeScale.TDB), radius);
 
     /// <summary>The highest degree of EGM2008_to70_TideFree.</summary>
     internal const int To70Degree = 70;
