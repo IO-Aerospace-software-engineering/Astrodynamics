@@ -9,5 +9,14 @@ that NASA publishes in `DataFiles/PcTestCaseCDMs` of its CARA Analysis Tools (ht
 python3 tools/nasa_encounters/extract.py /tmp/cara IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/NasaEncounters/encounters.csv
 ```
 
+`extract_cases.py` does the same for the encounters of the unit tests of these tools, which `NasaCasesTests` needs (`SHA256SUMS.cases`): eight
+operational messages of `DataFiles/SampleCDMs`, and the twelve encounters of S. Alfano, whose sheets need `xlrd` 2.0.1:
+
+```bash
+python3 tools/nasa_encounters/extract_cases.py /tmp/cases IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/NasaEncounters
+```
+
+Two terms of the covariances of Alfano's case 6 differ across the diagonal: the upper triangle repeats a neighbour, the lower one is taken.
+
 The files themselves are under the NASA Open Source Agreement 1.3 and are not in this repository: only numbers, names and dates are kept,
 with their source. What the results are is in `docs/guides/validation.md`, "Against 53 Real Encounters Of NASA".
