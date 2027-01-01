@@ -97,11 +97,13 @@ public class OrbitalParametersTests
         {
             var res = CliRun.Ok(Convert("keplerian", "6800803.5449581668 0.001353139738203394 0.90267066832323262 0.56855938608714662 1.8545420365902201 0.7925932793200029", "399", "state"));
 
+            // The state is the closed form of the perifocal axes at 40 digits, with the GM of the library's Earth
+
             // Numbers compared within tolerance so the same expected value holds across
             // architectures (last-digit round-trip formatting differs on x64 vs arm64).
             OutputAssert.EqualApprox(
-                CliText.State("2000-01-01T12:00:00.0000000 TDB", "J2000", -6116559.469556894, -1546174.6986767196, 2521950.1574303135, -807.8383054672163,
-                    -5477.64627908088, -5297.633404926932),
+                CliText.State("2000-01-01T12:00:00.0000000 TDB", "J2000", -6116559.469556894, -1546174.6986767196, 2521950.1574303135, -807.8383116120347,
+                    -5477.646320746566, -5297.633445223351),
                 res);
         }
     }
@@ -149,9 +151,9 @@ public class OrbitalParametersTests
             var res = CliRun.Ok(Convert("equinoctial", c.CliValues, "399", "state", "--target-epoch", dt.ToString("R", CultureInfo.InvariantCulture),
                 "--target-frame", "ICRF"));
 
-            // Assert against the 60-digit state, with the GM of the kernels of these tests (gm_de431)
+            // Assert against the 60-digit state, with the GM of the library's Earth (geocentric)
             var earth = new Body.CelestialBody(399);
-            Assert.Equal(reference.Gm["gm_de431"], earth.GM);
+            Assert.Equal(reference.Gm["geocentric"], earth.GM);
             Assert.Contains("Frame : J2000", res);
             var epoch = TimeSystem.Time.J2000Tdb.AddSeconds(dt);
             var state = ParseState(res, earth, epoch);
@@ -202,7 +204,7 @@ public class OrbitalParametersTests
             // Act
             var res = CliRun.Ok(Convert("state", "7000000.0 0.0 0.0 0.0 10671.729487052813 0.0", "399", "equinoctial"));
 
-            // Assert: P = h²/μ of the state, with the GM of the kernels of these tests (gm_de431)
+            // Assert: P = h²/μ of the state, with the GM of the library's Earth (geocentric)
             var match = SemiLatusRectumRx.Match(res);
             Assert.True(match.Success, res);
             double p = double.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);

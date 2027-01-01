@@ -1,7 +1,7 @@
 # Written by tools/legacy_goldens/generate.py from tools/legacy_goldens/catalog/maneuver.yaml; do not edit.
 id: "maneuver_24h_leo_grav10_plane_007"
 schema_version: "v1"
-version: "0.1.0"
+version: "0.2.0"
 category: "maneuver"
 created: "2026-11-05"
 description: >
@@ -11,7 +11,7 @@ description: >
   ITRF93 of data/'s Earth orientation file) and the Moon and the Sun as point masses. No drag, no SRP. Dry mass 1000
   kg, 500 kg of fuel, Isp 300 s. The state is GMAT R2026a's conversion, in ICRF with BODY399_GM, of the elements a =
   7000 km, e = 0.01, i = 28.5 deg, RAAN 45 deg, argument of periapsis 30 deg, true anomaly 300 deg. Every target is
-  an osculating two-body element with BODY399_GM; the model is that of spec.md section 13.1.
+  an osculating two-body element with the model's GM; the model is that of spec.md section 13.1.
 
 metadata:
   ephemeris_kernel: "de440s.bsp"

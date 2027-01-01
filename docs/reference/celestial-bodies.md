@@ -10,7 +10,7 @@
 |----------|-------------|
 | `NaifId` | NAIF ID code |
 | `Name` | Body name |
-| `GM` | Gravitational parameter (m³/s²), in the seconds of `ReferenceSystem.TimeScale` |
+| `GM` | Gravitational parameter (m³/s²), in the seconds of `ReferenceSystem.TimeScale`; see [The GM of a body](#the-gm-of-a-body) |
 | `ReferenceSystem` | The system of the motion about the body: its inertial axes, its time scale and its gravitational parameter (14.0.0); see [The reference system](#the-reference-system-of-a-body) |
 | `Mass` | Mass (kg) |
 | `EquatorialRadius` | Equatorial radius (m) |
@@ -34,8 +34,7 @@
 | `CelestialBody(NaifObject naifObject)` | Create from NAIF object |
 | `CelestialBody(NaifObject, Frame, Time, GeopotentialModelParameters)` | Create with geopotential |
 | `GeopotentialModelParameters.Egm2008(degree)`, `GeopotentialModelParameters(path, degree, body, frame, gravitationalParameter, referenceRadius)`, and the same with a `Stream` instead of the path | The gravity model of one body: EGM2008 for the Earth, embedded in the library to degree 70, or a model file with its body, its axes and its constants (14.0.0); refused on another body; see [Force Models](force-models.md#geopotential-model-parameters). A value, which builds any number of bodies and propagations, on any thread (#674) |
-| `GeopotentialModelParameters.CentralTerm` (`init`) | The GM of the central term: the body's (`GeopotentialCentralTerm.BodyGravitationalParameter`, the default) or the model's (`ModelGravitationalParameter`, as GMAT applies a `.cof` header); see [Force Models](force-models.md#the-central-term-with-the-gm-of-the-model) |
-| `CelestialBody(NaifObject, geopotentialModelParameters = null, atmosphericModel = null, albedo = 0, thermalEffectiveTemperature = 0, thermalEmissivity = 0, gravitationalParameter = null)` | Create with a geopotential, an atmosphere, radiation properties and a gravitational parameter of your own (named arguments, e.g. `albedo: 0.3`); without one, that of the data provider; see [The reference system](#the-reference-system-of-a-body) |
+| `CelestialBody(NaifObject, geopotentialModelParameters = null, atmosphericModel = null, albedo = 0, thermalEffectiveTemperature = 0, thermalEmissivity = 0, gravitationalParameter = null)` | Create with a geopotential, an atmosphere, radiation properties and a gravitational parameter of your own (named arguments, e.g. `albedo: 0.3`); without one, the one of its system; see [The GM of a body](#the-gm-of-a-body) |
 
 A body built from its identifier (`new CelestialBody(id)`, `CelestialItem.Create(id)`) reads its constants from the
 loaded kernels through the data provider (`SpiceApi.GetCelestialBodyInfo` for the default `SpiceDataProvider`):
@@ -150,22 +149,39 @@ the other one: `GM_TT = GM_TDB (1 − L_G) / (1 − L_B)`, with the defining con
 L_B = 1.550519768e-8 (same reference, table 1.1). The GM of DE440 (TDB), 3.986004355070e14 m³/s², is 3.986004414e14 in TT,
 within 2.3e-10 of that of EGM2008. Another scale, or a value not finite and above 0, throws `ArgumentOutOfRangeException`.
 
-A GM of your own is given to the constructor with its scale, and the body converts it to that of its system. It is then the
-one GM of the body: in `CelestialItem.GM`, the orbits about it, their maneuvers, the central term of its gravity field, and its
-third-body attraction on the orbits about another body (there in TDB).
+#### The GM of a body
+
+A body has one GM, which the library chooses by its system; there is nothing to set (14.0.0, [#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)):
+
+| Body | `CelestialItem.GM` | Its attraction on an orbit about another body |
+|------|--------------------|-----------------------------------------------|
+| The Earth | 3.986004415e14 m³/s², the TT value of a geocentric orbit (IERS Technical Note 36, table 1.1), EGM2008's and GMAT's | the GM of the kernels, the TDB value of the planetary ephemerides |
+| Any other body | the GM of the kernels, a TDB value | the same |
+| A body given a GM | the GM given, in the seconds of its system | the GM given, in TDB |
+
+`CelestialItem.GM` is in the orbits about the body, their elements and their maneuvers, the central term of its gravity field
+and the reference orbit of a Lambert problem. `SpiceApi.GetCelestialBodyInfo` keeps giving what the kernels hold, and so a
+body built from the record of a `MemoryDataProvider` keeps the GM of that record.
+
+A GM of your own is given to the constructor with its scale, and the body converts it:
 
 ```csharp
-// The Earth with the GM of the IERS Conventions and of EGM2008, a TT value
+// The Earth of a run to compare with a tool that takes the GM of DE440 for a geocentric orbit
+double kernelGm = SpiceApi.Instance.GetCelestialBodyInfo(PlanetsAndMoons.Earth.NaifId).GM;
 var earth = new CelestialBody(PlanetsAndMoons.Earth,
-    gravitationalParameter: new GravitationalParameter(3.986004415e14, TimeScale.TT));
+    gravitationalParameter: new GravitationalParameter(kernelGm, TimeScale.TT));
 
-Console.WriteLine(earth.ReferenceSystem.TimeScale);              // TT
-Console.WriteLine(earth.ReferenceSystem.InertialFrameName);      // GCRF
-Console.WriteLine(earth.ReferenceSystem.GravitationalParameter); // 398600441500000 m³/s² (TT)
+Console.WriteLine(PlanetsAndMoons.EarthBody.ReferenceSystem.TimeScale);              // TT
+Console.WriteLine(PlanetsAndMoons.EarthBody.ReferenceSystem.InertialFrameName);      // GCRF
+Console.WriteLine(PlanetsAndMoons.EarthBody.ReferenceSystem.GravitationalParameter); // 398600441500000 m³/s² (TT)
+Console.WriteLine(earth.ReferenceSystem.GravitationalParameter);                     // 398600435507022.6 m³/s² (TT)
 ```
 
-Without one, the Earth keeps the GM of the kernels as it is read, a TDB value used with TT seconds as before 14.0.0: see
-[the constants of a model](force-models.md#geopotentialgravitationalfield).
+Before 14.0.0 the Earth took the GM of the kernels, a TDB value, with TT seconds: 1.5e-8 too small, a drift along the orbit
+of about 20 m a day in LEO, 10 m for GPS and 8 m in GEO. The position and the velocity of a state given do not change; its
+semi-major axis does, by 0.1 m in LEO and 0.6 m in GEO. Against the measured orbit of Sentinel-1, a run with the solid tides and
+relativity, which the library does not model, has no drift left with the TT value and 19 m a day with that of the kernels
+([Validation](../guides/validation.md#the-gm-of-the-earth-on-the-measured-orbit)).
 
 Two bodies of one identifier and of different GMs are two models. An orbit about one is refused where the other is the
 centre: the target orbit of a [maneuver](impulse-maneuvers.md), the two states of a [Lambert problem](lambert.md), the

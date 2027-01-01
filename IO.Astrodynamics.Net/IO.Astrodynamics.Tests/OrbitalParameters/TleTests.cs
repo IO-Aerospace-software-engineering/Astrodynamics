@@ -39,7 +39,7 @@ public class TleTests
             "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
             ""));
 
-        Assert.Equal(6796882.0093704751, tle.MeanSemiMajorAxis, 6);
+        Assert.Equal(6796882.0434342939, tle.MeanSemiMajorAxis, 6); // (GM / n²)^(1/3), GM 3.986004415e14
         Assert.Equal(4.9299999999999999e-05, tle.MeanEccentricity, 6);
         Assert.Equal(0.9013281683026676, tle.MeanInclination, 6);
         Assert.Equal(6.1615568022666061, tle.MeanAscendingNode, 6);
@@ -398,16 +398,16 @@ public class TleTests
     }
 
     [Fact]
-    public void MeanSemiMajorAxis_IsTheKernelGmOverNSquared()
+    public void MeanSemiMajorAxis_IsTheGmOfAGeocentricOrbitOverNSquared()
     {
-        // a = (GM / n²)^(1/3), GM BODY399_GM read from the kernels through SpiceApi, not through the Earth of the TLE, and n
+        // a = (GM / n²)^(1/3), GM that of a geocentric orbit in TT (IERS Conventions 2010, table 1.1), and n
         // the mean motion of line 2 in rad/s by the expression of the constructor: a guard of #675, whose constructor builds
-        // its Earth once and takes the GM of its observer, the same body from the same kernels
+        // its Earth once and takes the GM of its observer, the same body
         const string line1 = "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054";
         const string line2 = "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703";
         var tle = new Tle("ISS", line1, line2);
 
-        double gm = SpiceApi.Instance.GetCelestialBodyInfo(399).GM;
+        const double gm = 3.986004415e14;
         double n = double.Parse(line2.Substring(52, 11), System.Globalization.CultureInfo.InvariantCulture) * IO.Astrodynamics.Constants.TwoPi / 86400.0;
 
         Assert.Equal(System.Math.Cbrt(gm / (n * n)), tle.MeanSemiMajorAxis);
@@ -681,12 +681,14 @@ public class TleTests
         Assert.Equal(bstarValue, tle.BStar, 10);
     }
 
-    [Fact]
-    public void TLEFitting()
+    [Theory]
+    [InlineData(true, 0.02, 0.00001)] // the GM of the kernels, which the Earth had before 14.0.0: 2 cm, 0.01 mm/s
+    [InlineData(false, 0.13, 6.2e-5)]
+    public void TLEFitting(bool kernelGm, double position, double velocity)
     {
         var epoch = new IO.Astrodynamics.TimeSystem.Time(new DateTime(2025, 08, 25, 11, 55, 44, 305), TimeScale.UTC);
 
-        CelestialBody observer = new CelestialBody(399);
+        CelestialBody observer = kernelGm ? new CelestialBody(399, gravitationalParameter: TestHelpers.EarthKernelGm) : new CelestialBody(399);
 
 // Create a state vector with position (in meters) and velocity (in meters per second)
 
@@ -725,8 +727,11 @@ public class TleTests
         var deltaVErr = deltaV.Magnitude();
         _testOutputHelper.WriteLine($"DeltaP: {deltaPErr} m");
         _testOutputHelper.WriteLine($"DeltaV: {deltaVErr} m/s");
-        Assert.True(deltaPErr < 0.02); // 2 cm
-        Assert.True(deltaVErr < 0.00001); // 0.001 mm/s
+        // The state the fields of the fitted TLE hold, whose angles have 1e-4 deg: the fit keeps the best of its trials, 3.8 to
+        // 71.1 mm over 39 values of the GM within 2e-8 of each other, 63.3 mm and 3.10e-5 m/s at that of the library (2027-01-01; 14.6 mm
+        // at that of the kernels, which the Earth had before 14.0.0). Twice the value at the GM of the library, rounded up
+        Assert.True(deltaPErr < position);
+        Assert.True(deltaVErr < velocity);
     }
 
     [Fact]

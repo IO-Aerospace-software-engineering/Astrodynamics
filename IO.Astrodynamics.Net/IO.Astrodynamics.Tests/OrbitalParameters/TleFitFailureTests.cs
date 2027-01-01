@@ -231,25 +231,39 @@ public class TleFitFailureTests
         Assert.EndsWith("Best position error: 1500000000.00m", large.Message);
     }
 
-    [Fact]
-    public void ToTle_TheIssState_FitsTheElementsOfItsTleToTheirLastDigit()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ToTle_TheIssState_FitsTheElementsOfItsTleToTheirLastDigit(bool kernelGm)
     {
         // A fit that converges still returns its TLE: fitted to the SGP4 state of the ISS TLE at its epoch, it gives back
         // the mean elements of that TLE, each within one unit of the last digit of its field (1e-4 deg, 1e-7, 1e-8 rev/day; 1.5 units, the rounding
-        // of the decimal difference)
+        // of the decimal difference). The argument of periapsis and the mean anomaly only by their sum: at e = 4.93e-5 one unit
+        // moved from one to the other moves the state by 2 e a 1.7e-6 rad = 1.2 mm, and the fit stops at the best of its trials,
+        // whose fields hold 1e-4 deg: 3 units at most, 2.9 mm, over 39 values of the GM within 2e-8 of each other (2027-01-01).
+        // Whatever the GM of the centre given: the fit compares the two states with that one (before 14.0.0 with two, 0.11 m and
+        // 100 units between the GM of the kernels and that of a geocentric orbit)
         var tle = new Tle("ISS", IssLines[0], IssLines[1]);
-        var state = tle.ToOsculating();
+        var osculating = tle.ToOsculating().ToStateVector();
+        var state = new StateVector(osculating.Position, osculating.Velocity,
+            kernelGm ? new CelestialBody(399, gravitationalParameter: TestHelpers.EarthKernelGm) : osculating.Observer, osculating.Epoch, osculating.Frame);
 
         var fitted = state.ToTle("ISS", 25544, "98067A");
-        _output.WriteLine(fitted.Line1 + "\n" + fitted.Line2);
+        double error = (fitted.ToStateVector().Position - state.Position).Magnitude();
+        _output.WriteLine(fitted.Line1 + "\n" + fitted.Line2 + $"\n{error:E3} m");
+        Assert.True(error <= 5.0e-3, $"{error:E3} m");
 
         // The units of the fields of line 2; the eccentricity field, a decimal point assumed, read as an integer of 1e-7
-        foreach (var (start, length, unit) in new[] { (8, 8, 1e-4), (17, 8, 1e-4), (26, 7, 1.0), (34, 8, 1e-4), (43, 8, 1e-4), (52, 11, 1e-8) })
+        static double Field(Tle set, int start, int length) => double.Parse(set.Line2.Substring(start, length), System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var (start, length, unit) in new[] { (8, 8, 1e-4), (17, 8, 1e-4), (26, 7, 1.0), (52, 11, 1e-8) })
         {
-            var expected = double.Parse(tle.Line2.Substring(start, length), System.Globalization.CultureInfo.InvariantCulture);
-            var actual = double.Parse(fitted.Line2.Substring(start, length), System.Globalization.CultureInfo.InvariantCulture);
+            double expected = Field(tle, start, length), actual = Field(fitted, start, length);
             Assert.True(System.Math.Abs(actual - expected) <= 1.5 * unit,
                 $"columns {start + 1}-{start + length}: {actual} against {expected}");
         }
+
+        double periapsis = Field(fitted, 34, 8) - Field(tle, 34, 8), anomaly = Field(fitted, 43, 8) - Field(tle, 43, 8);
+        Assert.True(System.Math.Abs(periapsis + anomaly) <= 1.5e-4, $"ω + M: {periapsis + anomaly}");
+        Assert.True(System.Math.Abs(periapsis) <= 3.5e-4, $"ω: {periapsis}");
     }
 }

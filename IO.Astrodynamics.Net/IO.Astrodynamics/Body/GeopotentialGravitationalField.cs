@@ -61,8 +61,7 @@ public class GeopotentialGravitationalField : GravitationalField
     /// <remarks>
     /// The harmonics of this field are evaluated with the GM and the equatorial radius of the body they are evaluated
     /// for, and its central term with the GM of that body; a <see cref="CelestialBody"/> built with
-    /// <see cref="GeopotentialModelParameters"/> gives its field the constants of the model instead, and its choice of
-    /// <see cref="GeopotentialModelParameters.CentralTerm"/>. The file must hold every coefficient (n, m) with
+    /// <see cref="GeopotentialModelParameters"/> gives its harmonics the constants of the model instead. The file must hold every coefficient (n, m) with
     /// 2 ≤ n ≤ <paramref name="maxDegrees"/>; degrees 0 and 1, absent from the models, are the point mass. Before 11.0.0
     /// a degree above the file, or a missing coefficient, was read as zero (#689). Internal since 11.0.0 (R06 of #668): a
     /// field is built by a <see cref="CelestialBody"/> or a propagation from <see cref="GeopotentialModelParameters"/>.
@@ -86,15 +85,13 @@ public class GeopotentialGravitationalField : GravitationalField
     /// that of the body.</param>
     /// <param name="referenceRadius">The reference radius of the coefficients, in m, or null for the equatorial radius
     /// of the body.</param>
-    /// <param name="bodyGravitationalParameter">The GM of the body (its kernels), that of the central term by
-    /// default.</param>
+    /// <param name="bodyGravitationalParameter">The GM of the body, that of the central term.</param>
     /// <param name="modelName">The name of the model, for the CDM, or null when it is not known.</param>
-    /// <param name="centralTerm">The GM of the central term: that of the body, or that of the model.</param>
     internal GeopotentialGravitationalField(StreamReader geopotentialModelFile, int maxDegrees,
         double? gravitationalParameter, double? referenceRadius, double bodyGravitationalParameter,
-        string modelName, GeopotentialCentralTerm centralTerm = GeopotentialCentralTerm.BodyGravitationalParameter)
+        string modelName)
         : this(new GeopotentialModelReader(geopotentialModelFile), maxDegrees, gravitationalParameter, referenceRadius,
-            bodyGravitationalParameter, modelName, centralTerm)
+            bodyGravitationalParameter, modelName)
     {
     }
 
@@ -109,27 +106,16 @@ public class GeopotentialGravitationalField : GravitationalField
     /// 2 ≤ n ≤ <paramref name="maxDegrees"/>.</exception>
     internal GeopotentialGravitationalField(GeopotentialModelReader geopotentialModelReader, int maxDegrees,
         double? gravitationalParameter, double? referenceRadius, double bodyGravitationalParameter,
-        string modelName, GeopotentialCentralTerm centralTerm, Frame modelFrame = null)
+        string modelName, Frame modelFrame = null)
     {
         ModelFrame = modelFrame;
         GravitationalParameter = gravitationalParameter;
         ReferenceRadius = referenceRadius;
         ModelName = modelName;
-        CentralTerm = centralTerm;
 
-        // The GM of the central term when it is that of the model, null when it is that of the body, read from the
-        // body at each evaluation; without a GM of the model, the harmonics take that of the body, and so does the
-        // central term with either choice
-        _modelCentralGravitationalParameter = centralTerm == GeopotentialCentralTerm.ModelGravitationalParameter
-            ? gravitationalParameter
-            : null;
-
-        // k = GM_model / GM_central, once: GM_model / GM_kernel with the GM of the body in the central term, exactly 1
-        // without a GM of the model or with the GM of the model in the central term, so that every product of the
-        // acceleration is then the one of a field evaluated with a single GM, the D2-A path bit for bit as before
-        _harmonicsScale = gravitationalParameter.HasValue && !_modelCentralGravitationalParameter.HasValue
-            ? gravitationalParameter.Value / bodyGravitationalParameter
-            : 1.0;
+        // k = GM_model / GM_body, once: exactly 1 without a GM of the model, and for EGM2008 about the Earth, whose GM is that
+        // of the model, so that every product of the acceleration is then the one of a field evaluated with a single GM
+        _harmonicsScale = gravitationalParameter.HasValue ? gravitationalParameter.Value / bodyGravitationalParameter : 1.0;
 
         // The degree must be one the file holds (#689): before, a degree above the file, or a harmonic missing from it,
         // was read as zeros, so the field ran silently at the degree of the file, or without that term
@@ -200,7 +186,7 @@ public class GeopotentialGravitationalField : GravitationalField
 
     /// <inheritdoc />
     /// <remarks>
-    /// Two geopotentials of the same type, degree, constants, central term, axes and coefficients (C and S), the coefficients
+    /// Two geopotentials of the same type, degree, constants, axes and coefficients (C and S), the coefficients
     /// of one reader or equal value by value.
     /// </remarks>
     internal override bool HasSameModel(GravitationalField other, CelestialItem body = null)
@@ -212,7 +198,7 @@ public class GeopotentialGravitationalField : GravitationalField
 
         if (other is not GeopotentialGravitationalField field || field.GetType() != GetType() ||
             field.MaxDegree != MaxDegree || field.GravitationalParameter != GravitationalParameter ||
-            field.ReferenceRadius != ReferenceRadius || field.CentralTerm != CentralTerm ||
+            field.ReferenceRadius != ReferenceRadius ||
             !field._harmonicsScale.Equals(_harmonicsScale) || !HasSameFrame(field, body as CelestialBody))
         {
             return false;
@@ -257,17 +243,9 @@ public class GeopotentialGravitationalField : GravitationalField
 
     /// <summary>
     /// The GM to which the coefficients are normalized, with which the harmonics are evaluated, in m³/s²; null when
-    /// they take the GM of the body. The central term takes it too with
-    /// <see cref="GeopotentialCentralTerm.ModelGravitationalParameter"/>, and the GM of the body otherwise.
+    /// they take the GM of the body. The central term takes the GM of the body, whatever the model.
     /// </summary>
     public double? GravitationalParameter { get; }
-
-    /// <summary>
-    /// The GM of the central term: that of the body (<see cref="GeopotentialCentralTerm.BodyGravitationalParameter"/>,
-    /// the default), or that of the model (<see cref="GeopotentialCentralTerm.ModelGravitationalParameter"/>), the GM
-    /// of the harmonics, <see cref="GravitationalParameter"/> or the body's when it is null.
-    /// </summary>
-    public GeopotentialCentralTerm CentralTerm { get; }
 
     /// <summary>
     /// The reference radius of the coefficients, with which the harmonics are evaluated, in m; null when they take the
@@ -281,22 +259,8 @@ public class GeopotentialGravitationalField : GravitationalField
     /// </summary>
     internal string ModelName { get; }
 
-    // GM_model / GM_central, the factor of the harmonics in the acceleration: GM_model / GM_kernel with the GM of the
-    // body in the central term, 1 without a GM of the model or with it in the central term
+    // GM_model / GM_body, the factor of the harmonics in the acceleration; 1 without a GM of the model
     private readonly double _harmonicsScale;
-
-    // The GM of the model when the central term takes it, null when the central term takes the GM of the body
-    private readonly double? _modelCentralGravitationalParameter;
-
-    /// <summary>
-    /// The GM of the central term for a body: that of the model with
-    /// <see cref="GeopotentialCentralTerm.ModelGravitationalParameter"/>, that of the body otherwise and when the model
-    /// has none. Read by the acceleration and its partials alike.
-    /// </summary>
-    private double CentralGravitationalParameter(CelestialBody observer)
-    {
-        return _modelCentralGravitationalParameter ?? observer.GM;
-    }
 
     /// <summary>
     /// The GM and the reference radius of the harmonics for a body: the constants of the model, or those of the body
@@ -358,7 +322,7 @@ public class GeopotentialGravitationalField : GravitationalField
 
     /// <summary>
     /// Adds the analytic ∂a/∂r of <see cref="ComputeGravitationalAcceleration"/> to <paramref name="dadr"/>: the point
-    /// mass with the GM of the central term (<see cref="CentralTerm"/>), plus the harmonics of degree 2 to
+    /// mass with the GM of the body, plus the harmonics of degree 2 to
     /// <see cref="PartialsDegree"/> by the Cunningham recursion, with the GM and the radius of the model.
     /// </summary>
     /// <remarks>
@@ -392,7 +356,7 @@ public class GeopotentialGravitationalField : GravitationalField
         if (degree < FirstHarmonicDegree)
         {
             // No harmonic: the point mass, which reads no orientation of the body (see ComputeGravitationalAcceleration)
-            PointMassPartials.Accumulate(position, CentralGravitationalParameter(observer), dadr);
+            PointMassPartials.Accumulate(position, observer.GM, dadr);
             return true;
         }
 
@@ -414,7 +378,7 @@ public class GeopotentialGravitationalField : GravitationalField
         var (harmonicsGm, referenceRadius) = HarmonicsConstants(observer);
         HarmonicPartials(fixedPosition, harmonicsGm, referenceRadius, degree, harmonics);
         AddRotatedBack(harmonics, column0, column1, column2, dadr);
-        PointMassPartials.Accumulate(position, CentralGravitationalParameter(observer), dadr);
+        PointMassPartials.Accumulate(position, observer.GM, dadr);
         return true;
     }
 
@@ -786,7 +750,7 @@ public class GeopotentialGravitationalField : GravitationalField
             // the coverage of the body's orientation data
             var p = stateVector.Position;
             double rr = p.Magnitude();
-            return p * (-CentralGravitationalParameter(observer) / (rr * rr * rr));
+            return p * (-observer.GM / (rr * rr * rr));
         }
 
         var fixedFrame = FixedFrame(observer.Frame);
@@ -812,9 +776,9 @@ public class GeopotentialGravitationalField : GravitationalField
         double cosPhi = rhoXY / r;
         double lambda = System.Math.Atan2(y, x);
 
-        // The central term with the GM of the body, or of the model (CentralTerm); the harmonics with the constants of
+        // The central term with the GM of the body; the harmonics with the constants of
         // the model, their GM as k GM, k = GM_model / GM_central (Pavlis et al., 2012, for EGM2008)
-        double GM = CentralGravitationalParameter(observer);
+        double GM = observer.GM;
         double Re = HarmonicsConstants(observer).ReferenceRadius;
         double k = _harmonicsScale;
 

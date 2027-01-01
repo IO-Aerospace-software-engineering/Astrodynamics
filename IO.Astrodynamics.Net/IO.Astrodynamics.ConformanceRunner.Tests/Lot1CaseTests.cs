@@ -218,23 +218,25 @@ public sealed class Lot1CaseTests : IDisposable
         Assert.Contains("ellipsoid", result.Message);
     }
 
-    [Fact]
-    public void AGravitationalParameterMovedByOneUlp_IsAnError()
+    [Theory]
+    [InlineData(1e-16, "PASS")] // the decimal of the kernel, 398600.43550702266, 1 ulp above the double CSPICE reads
+    [InlineData(1e-3, "FAIL")]
+    public void TheGravitationalParameterIsThatOfTheCase(double change, string status)
     {
-        // Arrange: 398600.43550702266, the decimal of the kernel, is 1 ulp above the double CSPICE reads
+        // Arrange
         Lot1Fixture.WriteSuite(_directory, Lot1Fixture.ElementsCase);
         var path = Path.Combine(_directory, Lot1Fixture.ElementsCase, "inputs.yaml");
         var yaml = File.ReadAllText(path);
         var gm = Regex.Match(yaml, @"gm_km3_s2: ([0-9.eE+-]+)");
-        double moved = System.Math.BitIncrement(double.Parse(gm.Groups[1].Value, CultureInfo.InvariantCulture));
+        double given = double.Parse(gm.Groups[1].Value, CultureInfo.InvariantCulture);
+        double moved = System.Math.Max(given * (1.0 + change), System.Math.BitIncrement(given));
         File.WriteAllText(path, yaml.Replace(gm.Value, "gm_km3_s2: " + moved.ToString("R", CultureInfo.InvariantCulture)));
 
         // Act
         var result = new Runner(_directory, KernelsPath).Run().Results.Single();
 
-        // Assert
-        Assert.Equal("ERROR", result.Status);
-        Assert.Contains("gravitational parameter", result.Message);
+        // Assert: the golden is that of the GM of the kernels, and the runner takes the GM of the case, not its own
+        Assert.Equal(status, result.Status);
     }
 
     [Fact]

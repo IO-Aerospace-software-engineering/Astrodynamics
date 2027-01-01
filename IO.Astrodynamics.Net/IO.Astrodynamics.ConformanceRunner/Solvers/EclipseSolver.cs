@@ -175,9 +175,8 @@ public class EclipseSolver : ICategorySolver
             throw new ArgumentException("The eclipse category takes Keplerian elements.");
         }
 
-        double gm = TwoBodyTrajectory.Gm(inputs.GmKm3S2, body);
-        var centralBody = TwoBodyTrajectory.CentralBody(body, gm, epoch);
-        var spacecraft = new Spacecraft(-999, "ConformanceTestSC", 100.0, TwoBodyTrajectory.KeplerianState(kep, body, centralBody, gm, epoch), 1000.0,
+        var centralBody = TwoBodyTrajectory.CentralBody(body, inputs.GmKm3S2, epoch);
+        var spacecraft = new Spacecraft(-999, "ConformanceTestSC", 100.0, TwoBodyTrajectory.KeplerianState(kep, centralBody, epoch), 1000.0,
             new Clock("ConfClk", 65536));
         TwoBodyTrajectory.Propagate(spacecraft, searchWindow, Tolerance);
         return spacecraft;

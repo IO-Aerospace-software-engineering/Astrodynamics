@@ -399,9 +399,9 @@ public class OccultationSearchValidationTests
     [Fact]
     public void Eclipse001_PropagatedSpacecraft_MatchesGfocltAndGmat()
     {
-        // The public path of a propagated spacecraft: two-body with the kernel GM, searched in IAU_EARTH as decided.
-        // gfoclt's trajectory and GMAT's take GMAT's GM, 1.5e-8 of it larger: the eclipses drift by 0.75e-8 of the time
-        // from the epoch of the elements, 3.2e-4 s after 12 h; GMAT's epochs are rounded to the millisecond
+        // The public path of a propagated spacecraft: two-body with the GM of the library's Earth, GMAT's too
+        // (#1136), searched in IAU_EARTH as decided. gfoclt's trajectory counts TDB seconds and the propagation TT ones,
+        // at most 3.6e-6 s apart over 12 h; GMAT's epochs are rounded to the millisecond
         var spacecraft = PropagatedEclipse001(-470101);
         var kernelSpacecraft = new Spacecraft(-470001, "eclipse_001", epoch: Eclipse001Window.StartDate);
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
@@ -423,7 +423,7 @@ public class OccultationSearchValidationTests
             (any[0].StartDate - gfocltAny[0].StartDate).TotalSeconds, (any[0].EndDate - gfocltAny[0].EndDate).TotalSeconds,
             (full[0].StartDate - gfocltFull[0].StartDate).TotalSeconds, (full[0].EndDate - gfocltFull[0].EndDate).TotalSeconds
         }.Max(System.Math.Abs);
-        _output.WriteLine($"MEASURE #277 eclipse_001 propagated (kernel GM, 10 s output) - gfoclt (GMAT GM): first eclipse {firstEclipse:E3} s, " +
+        _output.WriteLine($"MEASURE #277 eclipse_001 propagated - gfoclt: first eclipse {firstEclipse:E3} s, " +
                           $"worst over 12 h, Any {worstAny:E3} s, Full {worstFull:E3} s; search of Any over 12 h at 60 s: {elapsed.TotalMilliseconds:F0} ms");
 
         double[] gmat =
@@ -434,11 +434,11 @@ public class OccultationSearchValidationTests
         ];
         _output.WriteLine("MEASURE #277 eclipse_001 propagated - GMAT (penumbra entry, umbra entry, umbra exit, penumbra exit, penumbra duration, " +
                           $"umbra duration): {string.Join(", ", gmat.Select(x => x.ToString("E3")))} s");
-        // Twice the worst on Linux x64, Windows x64 and macOS arm64, the same figures on the three (CI run 43773937161,
-        // 2026-11-15), rounded up at the second digit: first eclipse 2.470e-5 s, over 12 h 3.194e-4 s, against GMAT 4.832e-4 s
-        Assert.True(firstEclipse < 5.0e-5, $"{firstEclipse:E2} s");
-        Assert.True(worstAny < 6.4e-4 && worstFull < 6.4e-4, $"{worstAny:E2} s, {worstFull:E2} s");
-        Assert.All(gmat, x => Assert.True(System.Math.Abs(x) < 9.7e-4, $"{x:E2} s"));
+        // Twice the figures measured with one GM (#1136, 2027-01-01, Linux x64): first eclipse 2.0e-7 s, over 12 h 3.6e-6 s,
+        // against GMAT 4.59e-4 s, the rounding of its epochs. With the kernel GM: 2.470e-5 s, 3.194e-4 s and 4.832e-4 s
+        Assert.True(firstEclipse < 4.0e-7, $"{firstEclipse:E2} s");
+        Assert.True(worstAny < 7.2e-6 && worstFull < 7.2e-6, $"{worstAny:E2} s, {worstFull:E2} s");
+        Assert.All(gmat, x => Assert.True(System.Math.Abs(x) < 9.2e-4, $"{x:E2} s"));
     }
 
     [Fact]

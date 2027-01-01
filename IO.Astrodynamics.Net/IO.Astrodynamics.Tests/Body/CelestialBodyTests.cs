@@ -31,8 +31,9 @@ public class CelestialBodyTests
         Assert.Equal(399, earth.NaifId);
         Assert.Equal("EARTH", earth.Name);
         Assert.Equal("ITRF93", earth.Frame.Name);
-        Assert.Equal(3.9860043550702262E+14, earth.GM);
-        Assert.Equal(5.9721683997875828E+24, earth.Mass);
+        // The GM of a geocentric orbit, in TT (IERS Conventions 2010, table 1.1), not the BODY399_GM of the kernels, 3.98600435507e14, in TDB
+        Assert.Equal(3.986004415e14, earth.GM);
+        Assert.Equal(3.986004415e14 / 6.67430e-11, earth.Mass);
         Assert.Equal(6356751.9, earth.PolarRadius);
         Assert.Equal(6378136.6, earth.EquatorialRadius);
         Assert.Equal(0.0033528131084554157, earth.Flattening);
@@ -47,8 +48,9 @@ public class CelestialBodyTests
         Assert.Equal(399, earth.NaifId);
         Assert.Equal("EARTH", earth.Name);
         Assert.Equal("ITRF93", earth.Frame.Name);
-        Assert.Equal(3.9860043550702262E+14, earth.GM);
-        Assert.Equal(5.9721683997875828E+24, earth.Mass);
+        // The GM of a geocentric orbit, in TT (IERS Conventions 2010, table 1.1), not the BODY399_GM of the kernels, 3.98600435507e14, in TDB
+        Assert.Equal(3.986004415e14, earth.GM);
+        Assert.Equal(3.986004415e14 / 6.67430e-11, earth.Mass);
         Assert.Equal(6356751.9, earth.PolarRadius);
         Assert.Equal(6378136.6, earth.EquatorialRadius);
         Assert.Equal(0.0033528131084554157, earth.Flattening);
@@ -65,7 +67,8 @@ public class CelestialBodyTests
         Assert.Equal(1737400.0, moon.EquatorialRadius);
         Assert.Equal(4902800118457.5488, moon.GM);
         Assert.Equal(1737400.0, moon.PolarRadius);
-        Assert.Equal(66482232.215627894, moon.SphereOfInfluence,5);
+        // a (GM Moon / GM Earth)^(2/5), a that of the Moon about the Earth, 40 digits (mpmath) on the state of CSPICE, the GM of the Earth 3.986004415e14
+        Assert.Equal(66482230.897258289, moon.SphereOfInfluence, 5);
         Assert.Equal(7.3457892489962231E+22, moon.Mass);
         Assert.NotNull(moon.InitialOrbitalParameters);
         Assert.Equal(3, moon.InitialOrbitalParameters.Observer.NaifId);
@@ -113,7 +116,7 @@ public class CelestialBodyTests
     public void GetMass()
     {
         var earth = TestHelpers.EarthAtJ2000;
-        Assert.Equal(5.9721683997875828E+24, earth.Mass);
+        Assert.Equal(3.986004415e14 / 6.67430e-11, earth.Mass);
     }
 
     [Fact]
@@ -154,8 +157,8 @@ public class CelestialBodyTests
         var res = earth.ToString();
 
         // Every value parses back to its property (#681: Mass, GM and the radii were printed to 7 digits, GM under
-        // "m^3.s^2", 8.9e-8 relative off), against the text of the kernels, read independently of CSPICE's pool: GM within
-        // 1 ulp of gm_de440.tpc's BODY399_GM times 1e9 (1 ulp measured, CSPICE's parse), the radii exactly pck00011.tpc's
+        // "m^3.s^2", 8.9e-8 relative off), GM that of a geocentric orbit, the radii against the text of the kernels, read
+        // independently of CSPICE's pool: exactly pck00011.tpc's
         // BODY399_RADII times 1000; every title right-aligned in its column
         Assert.All(res.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries), line => Assert.Equal(" : ", line.Substring(30, 3)));
         Assert.Equal("Planet", ToStringLines.Value(res, "Type :"));
@@ -165,8 +168,7 @@ public class CelestialBodyTests
         Assert.Equal(earth.Mass, ToStringLines.Number(res, "Mass (kg) :"));
         var gm = ToStringLines.Number(res, "GM (m^3/s^2) :");
         Assert.Equal(earth.GM, gm);
-        var gmText = TextKernelReference.Read(Path.Combine(Constants.SolarSystemKernelPath.FullName, "gm_de440.tpc"), "BODY399_GM").Single() * 1e9;
-        Assert.True(System.Math.Abs(BitConverter.DoubleToInt64Bits(gm) - BitConverter.DoubleToInt64Bits(gmText)) <= 1, $"GM {gm:R}, kernel text {gmText:R}");
+        Assert.Equal(3.986004415e14, gm);
         var radii = TextKernelReference.Read(Path.Combine(Constants.SolarSystemKernelPath.FullName, "pck00011.tpc"), "BODY399_RADII");
         Assert.Equal(radii[0] * 1000.0, ToStringLines.Number(res, "Equatorial radius (m) :"));
         Assert.Equal(radii[2] * 1000.0, ToStringLines.Number(res, "Polar radius (m) :"));
@@ -306,7 +308,7 @@ public class CelestialBodyTests
     [Fact]
     public void GeosynchronousOrbit()
     {
-        var orbit = TestHelpers.EarthAtJ2000.GeosynchronousOrbit(0.0, 0.0, new TimeSystem.Time(new DateTime(2021, 1, 1, 0, 0, 0, DateTimeKind.Unspecified), TimeScale.TDB));
+        var orbit = TestHelpers.EarthWithKernelGm.GeosynchronousOrbit(0.0, 0.0, new TimeSystem.Time(new DateTime(2021, 1, 1, 0, 0, 0, DateTimeKind.Unspecified), TimeScale.TDB));
         Assert.Equal(42164171.960633017, orbit.ToStateVector().Position.Magnitude(),3);
         Assert.Equal(3074.6599900324436, orbit.ToStateVector().Velocity.Magnitude(),3);
         Assert.Equal(Frames.Frame.ICRF, orbit.Frame);
@@ -315,7 +317,7 @@ public class CelestialBodyTests
     [Fact]
     public void GeosynchronousOrbit2()
     {
-        var orbit = TestHelpers.EarthAtJ2000.GeosynchronousOrbit(1.0, 1.0, new TimeSystem.Time(new DateTime(2021, 1, 1, 0, 0, 0, DateTimeKind.Unspecified), TimeScale.TDB));
+        var orbit = TestHelpers.EarthWithKernelGm.GeosynchronousOrbit(1.0, 1.0, new TimeSystem.Time(new DateTime(2021, 1, 1, 0, 0, 0, DateTimeKind.Unspecified), TimeScale.TDB));
         Assert.Equal(42164171.960633025, orbit.ToStateVector().Position.Magnitude(), 3);
         Assert.Equal(3074.6599898500763, orbit.ToStateVector().Velocity.Magnitude(), 3);
         Assert.Equal(Frames.Frame.ICRF, orbit.Frame);
@@ -332,8 +334,9 @@ public class CelestialBodyTests
     [Fact]
     public void GeosynchronousOrbitOfDeclaredPeriod()
     {
-        // Geosynchronous 001 of the conformance suite: (0, 0) at 2021-01-01 00:00:00 TDB, T = 86164.0998101 s.
-        var earth = TestHelpers.EarthAtJ2000;
+        // Geosynchronous 001 of the conformance suite: (0, 0) at 2021-01-01 00:00:00 TDB, T = 86164.0998101 s, the GM of the case
+        // that of the kernels.
+        var earth = TestHelpers.EarthWithKernelGm;
         var epoch = new TimeSystem.Time(new DateTime(2021, 1, 1, 0, 0, 0, DateTimeKind.Unspecified), TimeScale.TDB);
         var period = TimeSpan.FromTicks(861640998101);
         var orbit = earth.GeosynchronousOrbit(0.0, 0.0, epoch, period);

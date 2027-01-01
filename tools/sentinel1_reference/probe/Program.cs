@@ -6,6 +6,8 @@
 //                                                              <dir>/errors, <dir>/factors.txt, and what Orekit reads: <dir>/measured, <dir>/bodies
 //   table <kernels> <finals2000A.all> <space weather> <dir>    the same weeks with the space weather day by day of SpaceWeatherTable: known up to
 //                                                              the day before the start ("table"), and two days later ("table48")
+//   kernel <kernels> <finals2000A.all> <space weather> <dir>   one week out of six with the observed space weather and the GM of the Earth that
+//                                                              the library had before 14.0.0 ("kernel"), against "observed"
 using System.Globalization;
 using IO.Astrodynamics;
 using IO.Astrodynamics.Atmosphere;
@@ -24,7 +26,10 @@ var root = args[4];
 SpiceApi.Instance.LoadKernels(new DirectoryInfo(args[1]));
 Configuration.Instance.SetEarthOrientationParameters(IersEarthOrientationParameters.Load(args[2]));
 var weather = Weather.Read(args[3]);
-var earth = new CelestialBody(399);
+// The GM of gm_de440.tpc, a TDB value, taken as it is with TT seconds: what the library did before 14.0.0
+var earth = args[0] == "kernel"
+    ? new CelestialBody(399, gravitationalParameter: new GravitationalParameter(3.98600435507e14, TimeScale.TT))
+    : new CelestialBody(399);
 var moon = new CelestialBody(301);
 var sun = new CelestialBody(10);
 int nextId = -1000;
@@ -69,6 +74,12 @@ if (args[0] == "table")
         foreach (var (name, days) in new[] { ("table", -1), ("table48", 1) })
             Errors(week, name, measured, new Nrlmsise00Model(table.KnownUntil(DateOnly.FromDateTime(week.Start).AddDays(days))), cd);
     });
+    return;
+}
+
+if (args[0] == "kernel")
+{
+    Parallel.ForEach(weeks.Where((_, i) => i % 6 == 0), parallel, week => Errors(week, "kernel", Measured(week), weather.Observed(), cd));
     return;
 }
 

@@ -65,7 +65,9 @@ public class GeopotentialConstantsTests
             var field = FieldOf(earth);
             Assert.Equal(Egm2008Gm, field.GravitationalParameter);
             Assert.Equal(Egm2008Radius, field.ReferenceRadius);
-            Assert.NotEqual(Egm2008Gm, earth.GM);
+
+            // One GM for the centre and the harmonics: the value of the model is that of a geocentric orbit
+            Assert.Equal(Egm2008Gm, earth.GM);
         }
 
         // The model embedded in the library is named in a CDM, a file is not

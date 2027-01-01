@@ -45,7 +45,7 @@ public class EpochAtMeanAnomalyTests
     private static readonly TimeSystem.Time Epoch = TimeSystem.Time.J2000Tdb;
 
     private static KeplerianElements EarthOrbit(double meanAnomaly, double a = 1e7, double e = 0.3) =>
-        new(a, e, 0.5, 0.3, 0.2, meanAnomaly, TestHelpers.EarthAtJ2000, Epoch, Frames.Frame.ICRF);
+        new(a, e, 0.5, 0.3, 0.2, meanAnomaly, TestHelpers.EarthWithKernelGm, Epoch, Frames.Frame.ICRF);
 
     private static double TtSeconds(TimeSystem.Time from, TimeSystem.Time to) => PropagationTimeArgument.Tt.SecondsBetween(from, to);
 
@@ -131,14 +131,14 @@ public class EpochAtMeanAnomalyTests
     {
         // e = 0.999999 at M = 20 rad, kept unreduced: #474's example to r = a, −12194.735 s before #474; about the Moon to
         // its sphere of influence, TDB seconds
-        var earthOrbit = new KeplerianElements(7e6, 1.0 - 1e-6, 0.5, 0.1, 0.2, 20.0, TestHelpers.EarthAtJ2000, Epoch, Frames.Frame.ICRF);
+        var earthOrbit = new KeplerianElements(7e6, 1.0 - 1e-6, 0.5, 0.1, 0.2, 20.0, TestHelpers.EarthWithKernelGm, Epoch, Frames.Frame.ICRF);
         Assert.Equal(20.0, earthOrbit.MeanAnomaly());
         AssertSeconds(5290.8147701649110473, TtSeconds(Epoch, earthOrbit.TimeToRadius(7e6)), EarthTolerance, "time to radius e 0.999999");
 
         var moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch);
-        Assert.InRange(moon.SphereOfInfluence - 66482232.21562789, -3e-8, 3e-8);
+        Assert.InRange(moon.SphereOfInfluence - 66482230.897258289, -3e-8, 3e-8);
         var moonOrbit = new KeplerianElements(5e7, 1.0 - 1e-6, 0.5, 0.1, 0.2, 20.0, moon, Epoch, Frames.Frame.ICRF);
-        AssertSeconds(973267.78183257802201, (moonOrbit.TimeToSphereOfInfluence() - Epoch).TotalSeconds, MoonSoiTolerance, "time to SOI e 0.999999");
+        AssertSeconds(973267.7759031088, (moonOrbit.TimeToSphereOfInfluence() - Epoch).TotalSeconds, MoonSoiTolerance, "time to SOI e 0.999999");
     }
 
     [Fact]

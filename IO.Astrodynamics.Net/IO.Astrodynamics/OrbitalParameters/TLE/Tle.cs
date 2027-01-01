@@ -112,7 +112,7 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
 
     /// <summary>
     /// Gets the mean semi-major axis of the orbit in meters: a = ∛(GM/n²), n the <see cref="MeanMeanMotion"/> and GM the
-    /// kernel GM of the Earth (<c>BODY399_GM</c>).
+    /// GM of the Earth (<see cref="CelestialItem.GM"/>).
     /// </summary>
     /// <remarks>
     /// Read at the first use, from the data provider set at that time, and kept once read: a TLE built before the kernels

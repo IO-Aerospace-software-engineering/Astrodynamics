@@ -388,7 +388,7 @@ public class DocumentationPagesExamplesTests
         new (string Page, int Block)[]
             {
                 ("docs/get-started.md", 4), ("docs/get-started.md", 5),
-                ("docs/reference/force-models.md", 4), ("docs/reference/force-models.md", 5), ("docs/reference/force-models.md", 7),
+                ("docs/reference/force-models.md", 3), ("docs/reference/force-models.md", 4), ("docs/reference/force-models.md", 6),
                 ("docs/reference/integrators.md", 1), ("docs/reference/integrators.md", 2), ("docs/reference/integrators.md", 3),
                 ("docs/reference/math.md", 1), ("docs/reference/math.md", 2), ("docs/reference/math.md", 3),
                 ("docs/reference/predefined-objects.md", 1),

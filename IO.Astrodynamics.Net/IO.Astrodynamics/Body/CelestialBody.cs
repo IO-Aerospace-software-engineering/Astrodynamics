@@ -254,7 +254,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
     /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>. Or the identifier is 1000000000 or above, a star's
     /// (<see cref="CelestialItem.IsStar"/>), refused before the data provider is read (<c>naifId</c>, #931).</exception>
-    /// <remarks>The GM is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// <remarks>The GM is the data provider's, kept as given, but that of the Earth of the kernels, which is the TT value of a
+    /// geocentric orbit (<see cref="CelestialItem.GM"/>, #1136), and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
     /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
     /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
     /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
@@ -291,7 +292,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
     /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>. Or the identifier is 1000000000 or above, a star's
     /// (<see cref="CelestialItem.IsStar"/>), refused before the data provider is read (<c>naifId</c>, #931).</exception>
-    /// <remarks>The GM is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// <remarks>The GM is the data provider's, kept as given, but that of the Earth of the kernels, which is the TT value of a
+    /// geocentric orbit (<see cref="CelestialItem.GM"/>, #1136), and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
     /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
     /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
     /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
@@ -330,7 +332,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
     /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>. Or the identifier is 1000000000 or above, a star's
     /// (<see cref="CelestialItem.IsStar"/>), refused before the data provider is read (<c>naifId</c>, #931).</exception>
-    /// <remarks>The GM is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// <remarks>The GM is the data provider's, kept as given, but that of the Earth of the kernels, which is the TT value of a
+    /// geocentric orbit (<see cref="CelestialItem.GM"/>, #1136), and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
     /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
     /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
     /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
@@ -369,7 +372,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// NOTO (398989) or NEW NORCIA (398990), of the form of a site of no body (an object of the kernels,
     /// <see cref="CelestialItem.Create"/>, #760): <c>naifId</c>. Or the identifier is 1000000000 or above, a star's
     /// (<see cref="CelestialItem.IsStar"/>), refused before the data provider is read (<c>naifId</c>, #931).</exception>
-    /// <remarks>The GM is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// <remarks>The GM is the data provider's, kept as given, but that of the Earth of the kernels, which is the TT value of a
+    /// geocentric orbit (<see cref="CelestialItem.GM"/>, #1136), and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
     /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
     /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
     /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of

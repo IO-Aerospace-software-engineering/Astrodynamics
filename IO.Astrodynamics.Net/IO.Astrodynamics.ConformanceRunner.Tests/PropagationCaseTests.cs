@@ -125,16 +125,13 @@ public class PropagationCaseTests
         Assert.InRange(departure, 1e-4, 1e-2);
 
         // The field of spec.md section 12.1: EGM2008's GM and radius for the whole field, central term included, bit
-        // for bit; the GM of the kernels in the central term (the library's default) is 1.5e-8 of it away
+        // for bit; the GM of the kernels is 1.5e-8 of it away
         var model = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, state.Epoch,
-            GeopotentialModelParameters.Egm2008(10) with
-            {
-                CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
-            });
-        var kernelCentralTerm = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, state.Epoch,
             GeopotentialModelParameters.Egm2008(10));
+        var withKernelGm = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, state.Epoch, GeopotentialModelParameters.Egm2008(10),
+            gravitationalParameter: new GravitationalParameter(SpiceApi.Instance.GetCelestialBodyInfo(399).GM, TimeScale.TT));
         Assert.Equal(model.EvaluateGravitationalAcceleration(state), acceleration);
-        Assert.InRange((kernelCentralTerm.EvaluateGravitationalAcceleration(state) - acceleration).Magnitude() / acceleration.Magnitude(),
+        Assert.InRange((withKernelGm.EvaluateGravitationalAcceleration(state) - acceleration).Magnitude() / acceleration.Magnitude(),
             1.4e-8, 1.6e-8);
 
         // The spacecraft and the forces
@@ -510,7 +507,7 @@ public class PropagationCaseTests
         var acceleration = earth.EvaluateGravitationalAcceleration(state);
         double r3 = System.Math.Pow(state.Position.Magnitude(), 3.0);
         var model = state.Position * (-3.986004415e14 / r3);
-        var kernel = state.Position * (-earth.GM / r3);
+        var kernel = state.Position * (-SpiceApi.Instance.GetCelestialBodyInfo(399).GM / r3);
         Assert.InRange((acceleration - model).Magnitude() / model.Magnitude(), 0.0, 1e-15);
         Assert.InRange((acceleration - kernel).Magnitude() / kernel.Magnitude(), 1.4e-8, 1.6e-8);
     }
@@ -557,10 +554,8 @@ public class PropagationCaseTests
         var state = propagationCase.Spacecraft.InitialOrbitalParameters.ToStateVector();
         var expected = new CelestialBody(body.NaifId, Frames.Frame.ICRF, state.Epoch,
             new GeopotentialModelParameters(Path.Combine(data, model), 20, body, new Frames.Frame(frame),
-                new GravitationalParameter(gm, centralBody == "Earth" ? TimeScale.TT : TimeScale.TDB), radius)
-            {
-                CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
-            });
+                new GravitationalParameter(gm, centralBody == "Earth" ? TimeScale.TT : TimeScale.TDB), radius),
+            gravitationalParameter: new GravitationalParameter(gm, centralBody == "Earth" ? TimeScale.TT : TimeScale.TDB));
         Assert.Equal(expected.EvaluateGravitationalAcceleration(state), body.EvaluateGravitationalAcceleration(state));
         Assert.Equal(new[] { model }, GeopotentialFieldCatalog.Fields.Where(f => f.BodyNaifId == body.NaifId).Select(f => f.Model));
     }

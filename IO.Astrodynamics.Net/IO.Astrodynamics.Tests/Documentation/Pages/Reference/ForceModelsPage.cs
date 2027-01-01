@@ -66,21 +66,10 @@ internal static class ForceModelsPage
         #endregion
     }
 
-    // docs/reference/force-models.md, "The central term with the GM of the model"
-    internal static void Block02(Time epoch)
+    // docs/reference/force-models.md, "Example"
+    internal static void Block02()
     {
         #region docs/reference/force-models.md:2
-        // Inputs: epoch (Time)
-        // EGM2008 with its own GM in the central term too, as GMAT evaluates EGM2008 from a .cof header
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
-            GeopotentialModelParameters.Egm2008(10) with { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter });
-        #endregion
-    }
-
-    // docs/reference/force-models.md, "Example"
-    internal static void Block03()
-    {
-        #region docs/reference/force-models.md:3
         var earth = new CelestialBody(PlanetsAndMoons.Earth,
             GeopotentialModelParameters.Egm2008(10),
             albedo: 0.306, thermalEffectiveTemperature: 254.0, thermalEmissivity: 0.95);
@@ -88,9 +77,9 @@ internal static class ForceModelsPage
     }
 
     // docs/reference/force-models.md, "The Atmosphere API"
-    internal static void Block04()
+    internal static void Block03()
     {
-        #region docs/reference/force-models.md:4
+        #region docs/reference/force-models.md:3
         var model = new EarthStandardAtmosphere();
         var context = AtmosphericContext.FromAltitude(10000);  // 10 km
 
@@ -106,9 +95,9 @@ internal static class ForceModelsPage
     }
 
     // docs/reference/force-models.md, "NRLMSISE-00"
-    internal static void Block05()
+    internal static void Block04()
     {
-        #region docs/reference/force-models.md:5
+        #region docs/reference/force-models.md:4
         // Use nominal conditions
         var model = new Nrlmsise00Model();
 
@@ -139,9 +128,9 @@ internal static class ForceModelsPage
     }
 
     // docs/reference/force-models.md, "The space weather of each day"
-    internal static void Block06()
+    internal static void Block05()
     {
-        #region docs/reference/force-models.md:6
+        #region docs/reference/force-models.md:5
         // Kp_ap_Ap_SN_F107_since_1932.txt of GFZ, which the application downloads
         var table = SpaceWeatherTable.Load("Kp_ap_Ap_SN_F107_since_1932.txt");
         var options = new PropagationOptions
@@ -157,9 +146,9 @@ internal static class ForceModelsPage
     }
 
     // docs/reference/force-models.md, "The atmosphere of a body"
-    internal static void Block07()
+    internal static void Block06()
     {
-        #region docs/reference/force-models.md:7
+        #region docs/reference/force-models.md:6
         var earth = PlanetsAndMoons.EarthBody;
 
         // Altitude only: the U.S. Standard Atmosphere 1976, the base atmosphere of an Earth without a model

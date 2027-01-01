@@ -137,11 +137,11 @@ public class PropagateStartTests
         }
     }
 
-    // Half the period of the ellipse of 8000 km about the Earth, π √(a³/μ), with BODY399_GM of gm_de431.tpc, the kernel
-    // of the tests: the time from its apoapsis to its periapsis, and back
+    // Half the period of the ellipse of 8000 km about the Earth, π √(a³/μ), with the GM of the library's Earth, the
+    // geocentric one: the time from its apoapsis to its periapsis, and back
     private static string HalfPeriodOfTheEllipse()
     {
-        const double mu = 3.9860043543609598E+14, a = 8.0e6;
+        const double mu = 3.986004415E+14, a = 8.0e6;
         return (System.Math.PI * System.Math.Sqrt(a * a * a / mu)).ToString("R", CultureInfo.InvariantCulture);
     }
 

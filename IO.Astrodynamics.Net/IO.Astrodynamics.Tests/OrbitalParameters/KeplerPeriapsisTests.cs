@@ -55,7 +55,7 @@ public class KeplerPeriapsisTests
     {
         _output = output;
         TestKernels.EnsureSolarSystem();
-        _earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch);
+        _earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, gravitationalParameter: TestHelpers.EarthKernelGm);
         Assert.Equal(Reference.Value.Mu, _earth.GM);
     }
 

@@ -73,7 +73,7 @@ public class ThirdBodyNearThePerturberTests
             {
                 var r = d + direction.Normalize() * (ratio * d.Magnitude());
                 var a = force.Apply(new StateVector(r, Vector3.Zero, centralBody, Epoch, Frames.Frame.ICRF));
-                var exact = ExactAcceleration(r, d, perturbingBody.GM);
+                var exact = ExactAcceleration(r, d, SpiceApi.Instance.GetCelestialBodyInfo(perturber).GM);
                 worstAtRatio = System.Math.Max(worstAtRatio, (a - exact).Magnitude() / exact.Magnitude());
             }
 
@@ -123,7 +123,7 @@ public class ThirdBodyNearThePerturberTests
         {
             var r = d + u * distance;
             var a = force.Apply(new StateVector(r, Vector3.Zero, sun, Epoch, Frames.Frame.ICRF));
-            var exact = ExactAcceleration(r, d, earth.GM);
+            var exact = ExactAcceleration(r, d, SpiceApi.Instance.GetCelestialBodyInfo(399).GM);
             worst = System.Math.Max(worst, (a - exact).Magnitude() / exact.Magnitude());
             if (previous.HasValue)
             {

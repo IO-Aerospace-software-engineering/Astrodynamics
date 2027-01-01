@@ -75,6 +75,21 @@ if compared:
     for axis in AXES:
         table("The weeks run by Orekit", compared, ("observed", "orekit", "tides"), axis)
 
+# The GM of the Earth: an error of GM moves the satellite along its orbit in proportion to the time, one of the drag as its square
+fitted = []
+for case in ("kernel", "observed", "tides-rel-kernel", "tides-rel"):
+    fits = []
+    for name in names:
+        path = root / "errors" / f"{name}_{case}.txt"
+        if path.exists() and (root / "errors" / f"{name}_tides-rel.txt").exists():
+            data = np.loadtxt(path)
+            fits.append(np.linalg.lstsq(np.stack([data[:, 0], data[:, 0] ** 2], 1), data[:, 2], rcond=None)[0][0])
+    if fits:
+        fitted.append(f"  {case:17s} {len(fits):4d} weeks {np.mean(fits):7.1f} +- {np.std(fits, ddof=1) / len(fits) ** 0.5:.1f}")
+if fitted:
+    print("\nalong-track error fitted by a t + b t^2, mean of a over the weeks and its standard error, m/day")
+    print("\n".join(fitted))
+
 if "--weeks" in sys.argv:
     print("\nweek, factor of the drag, along-track after 7 days, m: " + ", ".join(CASES))
     for name in names:

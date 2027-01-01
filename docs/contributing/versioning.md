@@ -57,7 +57,7 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ### 14.0.0
 
-Not published yet. Changes since 13.10.0: a body holds in one object the axes, the time scale and the gravitational parameter of the motion about it, a gravity model knows its body and its axes, and two gravitational parameters of one body are never mixed in silence. No result changes, except that of a gravity model read from a file for the Moon or another body than the Earth, now computed in the axes given.
+Not published yet. Changes since 13.10.0: a body holds in one object the axes, the time scale and the gravitational parameter of the motion about it, a gravity model knows its body and its axes, and the Earth has the gravitational parameter of a geocentric orbit by itself. Every orbit about the Earth changes: about 20 m a day along the orbit in LEO, 10 m for GPS and 8 m in GEO; about another body, only the results of a gravity model read from a file do, now computed in the axes given.
 
 **Added**
 
@@ -67,6 +67,7 @@ Not published yet. Changes since 13.10.0: a body holds in one object the axes, t
 
 **Changed**
 
+- **The Earth has the GM of a geocentric orbit** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): 3.986004415e14 m³/s², the value of the IERS Conventions, of EGM2008 and of GMAT for an orbit counted in TT seconds, in its orbits, their elements, their maneuvers and its gravity field, where the GM of the kernels, a TDB value, was 1.5e-8 too small; within 2 cm of GMAT after a day on three orbits, 7 m to 18 m before; the Earth as a third body keeps the GM of the kernels; [The GM of a body](../reference/celestial-bodies.md#the-gm-of-a-body). **Breaking**: for the former results, `new CelestialBody(PlanetsAndMoons.Earth, gravitationalParameter: new GravitationalParameter(SpiceApi.Instance.GetCelestialBodyInfo(399).GM, TimeScale.TT))`; a state given keeps its position and its velocity, its semi-major axis moves by 0.1 m in LEO and 0.6 m in GEO.
 - **A gravity model read from a file or a stream says what it describes** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): its body, the axes it was determined in, its GM with its time scale and its radius, and its field is computed in these axes, where the frame that the kernels attach to the body was taken (49 m after a day for a low lunar orbit); [Force Models](../reference/force-models.md#geopotential-model-parameters). **Breaking**: `new GeopotentialModelParameters(path, degree)` for EGM2008 becomes `GeopotentialModelParameters.Egm2008(degree)`; for another model, `new GeopotentialModelParameters(path, degree, body, frame, new GravitationalParameter(gm, scale), referenceRadius)`.
 - **A gravity model is refused on another body than its own** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): `ArgumentException`, where EGM2008 was accepted on Mars; [Force Models](../reference/force-models.md#geopotential-model-parameters). **Breaking**: give each body its own model.
 - **The constants of `GeopotentialModelParameters` are never null** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): `GravitationalParameter` is a `GravitationalParameter` and `ReferenceRadius` a `double`, where both were `double?`. **Breaking**: read `parameters.GravitationalParameter.Value`.
@@ -75,12 +76,17 @@ Not published yet. Changes since 13.10.0: a body holds in one object the axes, t
 
 **Removed**
 
+- **`GeopotentialCentralTerm` and `GeopotentialModelParameters.CentralTerm`** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): a body has one GM, and that of the Earth is the GM of EGM2008. **Breaking**: remove `CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter`, whose result is now the default; for another model, give its GM to the body, `new CelestialBody(…, gravitationalParameter: …)`.
 - **The constructors of `GeopotentialModelParameters` without a body** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): `(path, degree)`, `(stream, degree)` and those of a bare GM and radius. **Breaking**: `Egm2008(degree)` or the constructor of a model file, above.
+
+**Fixed**
+
+- **The attraction of a body on a state about another object of the same body** ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)): `EvaluateGravitationalAcceleration` takes the GM, the frame and the radius of the body it is called on, where it took those of the object the state was about.
 
 **Known limitations**
 
 - Those of [13.10.0](#13100).
-- The Earth keeps by default the GM of the kernels, a TDB value, with TT seconds: about 20 m a day along a low orbit ([#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)).
+- The solid tides of the Earth and relativity are not modelled: about 17 m a day along the orbit of Sentinel-1, which the former GM of the Earth partly hid; [Validation](../guides/validation.md#the-gm-of-the-earth-on-the-measured-orbit).
 
 ### 13.10.0
 

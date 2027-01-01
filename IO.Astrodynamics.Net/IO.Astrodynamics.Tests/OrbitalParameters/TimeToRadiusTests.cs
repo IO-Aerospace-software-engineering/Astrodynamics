@@ -71,9 +71,9 @@ public class TimeToRadiusTests
     {
         var moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch);
         Assert.Equal(4902800118457.549, moon.GM);
-        double soi = moon.SphereOfInfluence - 67393946.13153864;
+        double soi = moon.SphereOfInfluence - 67393944.709266633;
         var orbit = Orbit(-5e6, 2.0, moon);
-        double toSoi = (orbit.TimeToSphereOfInfluence() - Epoch).TotalSeconds - 58936.224724040151512;
+        double toSoi = (orbit.TimeToSphereOfInfluence() - Epoch).TotalSeconds - 58936.223373997218547;
         _output.WriteLine($"SOI {soi:E3} m, time to it {toSoi:E3} s off the reference");
         // Measured, the same on the three platforms (CI run 42940000708): the sphere of influence one ulp (1.5e-8 m) from spiceypy's, the time 4.0e-8 s
         // from the closed form, within the tick of the epoch; twice each, the time at least two ticks
@@ -206,7 +206,7 @@ public class TimeToRadiusTests
         double past = SecondsTo(Orbit(-1.5e11, 2.0, sun, 10.0), 1e12) - -23289240.982338788371;
         var moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch);
         double pastSoi = (Orbit(-5e6, 2.0, moon, 1e3).TimeToSphereOfInfluence() - Epoch).TotalSeconds -
-                         -4990383.9801409249097;
+                         -4990383.9814909678427;
         _output.WriteLine($"past 1e12 m: {past:E3} s, past the SOI: {pastSoi:E3} s off the closed form");
         // Measured, the same on the three platforms (CI run 42940000708): -1.12e-7 s past 1e12 m (the -6.3e-8 s of the time from the periapsis, above,
         // and the rounding of M(r) - M0 and of the tick), 2.4e-8 s past the SOI; twice each, at least two ticks
@@ -222,7 +222,7 @@ public class TimeToRadiusTests
     {
         // e = 0: the orbit is at its radius at every instant; (p / r - 1) / e is 0 / 0 at r = p and ±1 / 0 at r = a, an
         // ulp or two from p
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, gravitationalParameter: TestHelpers.EarthKernelGm);
         var orbit = Orbit(a, 0.0, earth);
         double p = orbit.SemiLatusRectum();
         foreach (var radius in new[] { p, a, System.Math.BitIncrement(p), System.Math.BitDecrement(p) })

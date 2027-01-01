@@ -18,8 +18,7 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The case carries its gravitational parameter, and the framework takes the Earth's from the kernels: the two must be
-/// the same double (398600435507022.6 m³/s² for the lot-1 cases), or the case is an ERROR.
+/// The case carries its gravitational parameter, which is that of the Earth of its orbit.
 /// </para>
 /// <para>
 /// The outputs come from the table <see cref="ElementOutputs"/> (a state input) or <see cref="StateOutputs"/> (an
@@ -31,8 +30,7 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// </remarks>
 public class OrbitalElementsSolver : ICategorySolver
 {
-    // m³ per km³ and m² per km²
-    private const double CubicMetresPerCubicKilometre = 1e9;
+    // m² per km²
     private const double SquareMetresPerSquareKilometre = 1e6;
 
     private sealed record Output(string Name, Func<StateVector, bool> IsDefined, Func<StateVector, object> Value);
@@ -93,13 +91,7 @@ public class OrbitalElementsSolver : ICategorySolver
         }
 
         var epoch = EpochParser.Parse(inputs.Epoch);
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch);
-        double gm = inputs.GmKm3S2 * CubicMetresPerCubicKilometre;
-        if (gm != earth.GM)
-        {
-            throw new InvalidOperationException(
-                $"The gravitational parameter of the case, {gm:R} m3/s2, is not that of the kernels, {earth.GM:R} m3/s2.");
-        }
+        var earth = TwoBodyTrajectory.CentralBody(PlanetsAndMoons.Earth, inputs.GmKm3S2, epoch);
 
         var (state, outputs) = inputs.Orbit is StateVectorOrbit stateInput
             ? (new StateVector(Meters(stateInput.PositionKm), MetersPerSecond(stateInput.VelocityKmS), earth, epoch, Frame.ICRF),

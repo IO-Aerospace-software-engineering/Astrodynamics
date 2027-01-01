@@ -16,16 +16,15 @@ namespace IO.Astrodynamics.Body
     /// A gravity model of one body: its coefficients (a model file, a stream, or EGM2008 embedded in the library), the degree
     /// of the field, and what the coefficients mean: the body they describe, the body-fixed axes they were determined in, and
     /// the gravitational parameter and the reference radius they are normalized to. A value: immutable, equal to another of
-    /// the same source, degree, body, axes, constants and central term.
+    /// the same source, degree, body, axes and constants.
     /// </summary>
     /// <remarks>
     /// The coefficient file carries none of this, so a model is not complete without it: the publication of the model gives the
     /// four. <see cref="Egm2008"/> has those of EGM2008 and is the model of the Earth. A model is refused on another body than
     /// its own, and its field is computed in its own axes whatever the body-fixed frame the kernels give the body: a model of
     /// the Moon determined in the principal axes (<c>MOON_PA</c>) is evaluated there, also where <see cref="CelestialBody.Frame"/>
-    /// is <c>MOON_ME</c> or <c>IAU_MOON</c>, about 0.03° (900 m on the surface) away. The central term takes the GM of the body by
-    /// default, or the GM of the model with <see cref="CentralTerm"/> set to
-    /// <see cref="GeopotentialCentralTerm.ModelGravitationalParameter"/>.
+    /// is <c>MOON_ME</c> or <c>IAU_MOON</c>, about 0.03° (900 m on the surface) away. The central term takes the one GM of the
+    /// body (<see cref="CelestialItem.GM"/>), that of its orbits and maneuvers, and the harmonics the constants of the model.
     /// <para>
     /// One instance builds any number of bodies, on any thread, and is given to any number of propagations
     /// (<see cref="Propagator.PropagationOptions.Geopotential"/>): the coefficients are read once and shared, and each body
@@ -34,7 +33,7 @@ namespace IO.Astrodynamics.Body
     /// </para>
     /// <para>
     /// Two parameters are equal when they read the same source (the same full path of a model file, EGM2008 embedded, or
-    /// streams of the same bytes) with the same degree, body, axes, constants and central term (R06 of #668: before 11.0.0 a class
+    /// streams of the same bytes) with the same degree, body, axes and constants (R06 of #668: before 11.0.0 a class
     /// compared by reference, which held the <see cref="StreamReader"/> of its file). Two equal parameters give equal
     /// fields; a propagation also takes as one model two parameters of different sources whose fields hold the same
     /// coefficients (<see cref="Propagator.PropagationOptions.Geopotential"/>).
@@ -74,7 +73,6 @@ namespace IO.Astrodynamics.Body
         private readonly Lazy<GeopotentialModelReader> _modelReader;
 
         private readonly int _degree;
-        private readonly GeopotentialCentralTerm _centralTerm;
 
         // The body the coefficients describe, and the axes they were determined in: null for those of the body itself
         private readonly NaifObject _body;
@@ -211,35 +209,8 @@ namespace IO.Astrodynamics.Body
         public double ReferenceRadius { get; }
 
         /// <summary>
-        /// Gets or initializes the gravitational parameter of the central term of the field: the GM of the body
-        /// (<see cref="GeopotentialCentralTerm.BodyGravitationalParameter"/>, the default), or the GM of the model,
-        /// with which the harmonics are evaluated (<see cref="GeopotentialCentralTerm.ModelGravitationalParameter"/>),
-        /// so that the whole field takes the constants of the model, as GMAT applies a <c>.cof</c> header.
-        /// </summary>
-        /// <remarks>
-        /// The option changes the field only: <see cref="CelestialItem.GM"/>, the
-        /// third-body perturbations and the conversions of orbital parameters keep the GM of the body.
-        /// </remarks>
-        /// <exception cref="ArgumentOutOfRangeException">The value is not a member of
-        /// <see cref="GeopotentialCentralTerm"/>.</exception>
-        public GeopotentialCentralTerm CentralTerm
-        {
-            get => _centralTerm;
-            init
-            {
-                if (!Enum.IsDefined(value))
-                {
-                    throw new ArgumentOutOfRangeException(nameof(CentralTerm), value,
-                        "The central term must be a member of GeopotentialCentralTerm.");
-                }
-
-                _centralTerm = value;
-            }
-        }
-
-        /// <summary>
         /// Whether <paramref name="other"/> reads the same source (the same full path, EGM2008 embedded, or streams of the
-        /// same bytes) with the same degree, body, axes, constants and central term.
+        /// same bytes) with the same degree, body, axes and constants.
         /// </summary>
         /// <param name="other">The other parameters.</param>
         /// <returns>Whether both are the same model.</returns>
@@ -256,22 +227,20 @@ namespace IO.Astrodynamics.Body
                     (_content != null && other._content != null && _content.AsSpan().SequenceEqual(other._content))) &&
                    BodyNaifId == other.BodyNaifId && Frame == other.Frame &&
                    GravitationalParameter.Equals(other.GravitationalParameter) &&
-                   ReferenceRadius.Equals(other.ReferenceRadius) && _centralTerm == other._centralTerm;
+                   ReferenceRadius.Equals(other.ReferenceRadius);
         }
 
         /// <summary>
-        /// The model in words, for the messages of a propagation: its source, degree, axes, constants and central term.
+        /// The model in words, for the messages of a propagation: its source, degree, axes and constants.
         /// </summary>
         internal string Description =>
             (_embedded ? "EGM2008 (embedded)" : _path != null ? $"'{_path}'" : $"a stream of {_content.Length} bytes") +
             $" to degree {_degree}" +
-            (_embedded ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" in {Frame}, GM {GravitationalParameter}, radius {ReferenceRadius:R} m")) +
-            (_centralTerm == GeopotentialCentralTerm.ModelGravitationalParameter ? ", central term of the model" : string.Empty);
+            (_embedded ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" in {Frame}, GM {GravitationalParameter}, radius {ReferenceRadius:R} m"));
 
         /// <inheritdoc />
         public override int GetHashCode() =>
-            HashCode.Combine(_degree, _path, _content?.Length ?? -1, BodyNaifId, Frame, GravitationalParameter, ReferenceRadius,
-                _centralTerm);
+            HashCode.Combine(_degree, _path, _content?.Length ?? -1, BodyNaifId, Frame, GravitationalParameter, ReferenceRadius);
 
         private static NaifObject KnownObject(INaifObject body)
         {

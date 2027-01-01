@@ -36,7 +36,7 @@ public class Rk78OutputAccuracyTests
     {
         TestKernels.EnsureSolarSystem();
         _output = output;
-        _pointMassEarth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start);
+        _pointMassEarth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start, gravitationalParameter: TestHelpers.EarthKernelGm);
     }
 
     public static TheoryData<double, double> Tolerances => new()
@@ -112,7 +112,7 @@ public class Rk78OutputAccuracyTests
     {
         // Arrange: EGM2008 10×10, Moon and Sun, tolerance 1e-11
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start,
-            GeopotentialModelParameters.Egm2008(10));
+            GeopotentialModelParameters.Egm2008(10), gravitationalParameter: TestHelpers.EarthKernelGm);
         var bodies = new CelestialItem[]
             { earth, new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Start), new CelestialBody(Stars.Sun) };
         var initial = PartialsTestCases.State(PartialsTestCases.Leo400, earth);

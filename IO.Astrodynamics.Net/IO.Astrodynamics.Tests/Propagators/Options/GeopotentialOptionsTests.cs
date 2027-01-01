@@ -49,7 +49,6 @@ public class GeopotentialOptionsTests
         Assert.Equal(byPath.GetHashCode(), Body.GeopotentialTestModels.OfEarth(Path.GetFullPath(ModelPath), 10).GetHashCode());
         Assert.NotEqual(byPath, Body.GeopotentialTestModels.OfEarth(ModelPath, 11));
         Assert.NotEqual(byPath, Body.GeopotentialTestModels.OfEarth(ModelPath, 10, 3.9e14, 6.4e6));
-        Assert.NotEqual(byPath, byPath with { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter });
         Assert.Equal(GeopotentialModelParameters.Egm2008(10), GeopotentialModelParameters.Egm2008(10));
         Assert.NotEqual(GeopotentialModelParameters.Egm2008(10), byPath);
 

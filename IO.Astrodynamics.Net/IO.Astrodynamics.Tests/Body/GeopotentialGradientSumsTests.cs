@@ -56,8 +56,7 @@ public class GeopotentialGradientSumsTests
 
         for (int degree = 2; degree <= 70; degree++)
         {
-            var field = new GeopotentialGravitationalField(reader, degree, null, null, 1.0, null,
-                GeopotentialCentralTerm.BodyGravitationalParameter);
+            var field = new GeopotentialGravitationalField(reader, degree, null, null, 1.0, null);
             foreach (var (sin, cos) in latitudes)
             {
                 foreach (double lambda in longitudes)
@@ -89,8 +88,7 @@ public class GeopotentialGradientSumsTests
         // to its m sums), at degree 70, at a pole, near it and away from it
         const int degree = 70;
         var reader = new GeopotentialModelReader(new StreamReader(GeopotentialTestModels.To70Path));
-        var field = new GeopotentialGravitationalField(reader, degree, null, null, 1.0, null,
-            GeopotentialCentralTerm.BodyGravitationalParameter);
+        var field = new GeopotentialGravitationalField(reader, degree, null, null, 1.0, null);
         var (p, dP) = LegendreFunctions.AllocateLegendreTable(degree);
         const double lambda = 1.2345;
         const double reOverR = 0.94;
@@ -152,8 +150,7 @@ public class GeopotentialGradientSumsTests
         // the surface to the GEO radius; the reference sums of these doubles in double-double arithmetic (about 32
         // digits), (Re/r)^n included; the error of a sum relative to the sum of the magnitudes of its terms
         var reader = new GeopotentialModelReader(new StreamReader(GeopotentialTestModels.To70Path));
-        var field = new GeopotentialGravitationalField(reader, degree, null, null, 1.0, null,
-            GeopotentialCentralTerm.BodyGravitationalParameter);
+        var field = new GeopotentialGravitationalField(reader, degree, null, null, 1.0, null);
         var (p, dP) = LegendreFunctions.AllocateLegendreTable(degree);
         var random = new Random(9561);
         double worstNew = 0.0, worstFormer = 0.0;

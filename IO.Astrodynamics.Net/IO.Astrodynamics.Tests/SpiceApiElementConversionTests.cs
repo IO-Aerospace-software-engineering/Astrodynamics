@@ -51,7 +51,7 @@ public class SpiceApiElementConversionTests
     private static CelestialItem Observer(string name) => name switch
     {
         "earth with models" => new CelestialBody(PlanetsAndMoons.Earth, SpiceFrame.ICRF, Epoch,
-            IO.Astrodynamics.Body.GeopotentialModelParameters.Egm2008(10), new EarthStandardAtmosphere()),
+            IO.Astrodynamics.Body.GeopotentialModelParameters.Egm2008(10), new EarthStandardAtmosphere(), gravitationalParameter: TestHelpers.EarthKernelGm),
         "barycentre" => new Barycenter(3, Epoch),
         "custom body" => new CustomBody(),
         _ => throw new ArgumentOutOfRangeException(nameof(name))
@@ -131,7 +131,7 @@ public class SpiceApiElementConversionTests
     {
         // Arrange
         var reference = EquinoctialReference.Load();
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, SpiceFrame.ICRF, Epoch);
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, SpiceFrame.ICRF, Epoch, gravitationalParameter: TestHelpers.EarthKernelGm);
         Assert.Equal(reference.Gm["gm_de440"], earth.GM);
         var cases = reference.Eqncpv.Concat(reference.Equinoctial)
             .Where(c => c.Group is not "large L" && System.Math.Sqrt(c.F * c.F + c.G * c.G) < 0.9 && c.P > 0.0 &&

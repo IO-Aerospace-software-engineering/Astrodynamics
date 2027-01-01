@@ -78,22 +78,18 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// Gets the standard gravitational parameter (GM) of the celestial item.
     /// </summary>
     /// <remarks>In the seconds of the system of the body (<see cref="CelestialBody.ReferenceSystem"/>), whose
-    /// <see cref="ReferenceSystem.GravitationalParameter"/> gives the same value with its scale.</remarks>
+    /// <see cref="ReferenceSystem.GravitationalParameter"/> gives the same value with its scale. The Earth's is that of a
+    /// geocentric orbit, 3.986004415e14 m³/s² in TT, not the <c>BODY399_GM</c> of the kernels, which is in TDB, unless another
+    /// was given (since 14.0.0); every other body keeps that of its data provider.</remarks>
     public double GM => _deferred == null ? _gm : Resolved.GM;
 
     /// <summary>
-    /// The gravitational parameter given to the constructor, in the scale of the system of the body; null for a body that
-    /// takes the one of its data provider.
-    /// </summary>
-    internal GravitationalParameter? GivenGravitationalParameter { get; }
-
-    /// <summary>
     /// The GM of this body where it is not the centre of the motion: that of the system of the planetary ephemerides, in TDB
-    /// seconds, its data provider's or the given one converted.
+    /// seconds (<see cref="ReferenceSystem"/>).
     /// </summary>
-    internal double EphemerisGM => _givenEphemerisGm ?? GM;
+    internal double EphemerisGM => _deferred == null ? _ephemerisGm : Resolved.EphemerisGM;
 
-    private readonly double? _givenEphemerisGm;
+    private readonly double _ephemerisGm;
 
     /// <summary>
     /// Gets the gravitational field of the celestial item.
@@ -158,6 +154,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         internal CelestialBodyInfo Information { get; set; }
         internal double Mass { get; set; }
         internal double GM { get; set; }
+        internal double EphemerisGM { get; set; }
         internal GravitationalField GravitationalField { get; set; }
         internal OrbitalParameters.OrbitalParameters InitialOrbitalParameters { get; set; }
 
@@ -183,6 +180,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         /// </summary>
         internal virtual bool HasSameValues(ProviderData other) =>
             Equals(Information, other.Information) && Mass.Equals(other.Mass) && GM.Equals(other.GM)
+            && EphemerisGM.Equals(other.EphemerisGM)
             && Equals(InitialOrbitalParameters, other.InitialOrbitalParameters);
     }
 
@@ -261,8 +259,8 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
 
         RequireKernelData(information);
         data.Information = information;
-        data.Mass = information.GM / Constants.GravitationalConstant;
-        data.GM = information.GM;
+        (data.GM, data.EphemerisGM) = ReferenceSystem.ResolveGravitationalParameter(this, information);
+        data.Mass = data.GM / Constants.GravitationalConstant;
         data.GravitationalField = new GravitationalField();
         data.InitialOrbitalParameters = NaifId != 0 && (IsPlanet || IsMoon || IsBarycenter || IsSun)
             ? ReadStateAboutBarycenter(epoch, frame)
@@ -427,7 +425,8 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// that range a kernel names was read, its record about the Sun and the solar system barycentre, and the constructor
     /// threw <see cref="ArgumentException"/> "Invalid Naif Id" naming no parameter; one no kernel names threw the
     /// provider's <see cref="ArgumentException"/>, naming <c>naifId</c>).</exception>
-    /// <remarks>The GM is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// <remarks>The GM is the data provider's, kept as given, but that of the Earth of the kernels, which is the TT value of a
+    /// geocentric orbit (<see cref="CelestialItem.GM"/>, #1136), and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
     /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
     /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
     /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
@@ -453,15 +452,10 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
                 "Celestial celestialItem name can't be defined, please check if you have loaded associated kernels")
             : ExtendedInformation.Name;
 
-        if (gravitationalParameter is { } given)
-        {
-            // One GM per body: the given one in the scale of its system, and in TDB where the body is not the centre
-            given = given.Required(nameof(gravitationalParameter));
-            GivenGravitationalParameter = given.In(ReferenceSystem.TimeArgumentOf(this).Scale);
-            _givenEphemerisGm = given.In(TimeScale.TDB).Value;
-        }
-
-        _gm = GivenGravitationalParameter?.Value ?? ExtendedInformation.GM;
+        // One GM per body, in the scale of its system, and in TDB where the body is not the centre
+        (_gm, _ephemerisGm) = gravitationalParameter is { } given
+            ? ReferenceSystem.ResolveGravitationalParameter(this, given.Required(nameof(gravitationalParameter)))
+            : ReferenceSystem.ResolveGravitationalParameter(this, ExtendedInformation);
         _mass = _gm / Constants.GravitationalConstant;
         RequireOwnModel(geopotentialModelParameters, nameof(geopotentialModelParameters));
         _gravitationalField = CreateGravitationalField(_gm, geopotentialModelParameters);
@@ -575,6 +569,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         Name = name;
         _mass = mass;
         _gm = mass * Constants.GravitationalConstant;
+        _ephemerisGm = ReferenceSystem.ToEphemeris(this, _gm);
         InitialOrbitalParameters = initialOrbitalParameters;
         RequireOwnModel(geopotentialModelParameters, nameof(geopotentialModelParameters));
         _gravitationalField = CreateGravitationalField(_gm, geopotentialModelParameters);
@@ -633,9 +628,8 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
 
     /// <summary>
     /// The gravitational field of this body: the point mass, or the geopotential of <paramref name="parameters"/>, a model of
-    /// this body (<see cref="RequireOwnModel"/>), its harmonics with the constants and the axes of the model; the central term
-    /// with <paramref name="gm"/>, the GM of the body (decisions D2 and D3 of #444), or with the GM of the model when the
-    /// parameters ask for it (<see cref="GeopotentialModelParameters.CentralTerm"/>, decision 18 of #457).
+    /// this body (<see cref="RequireOwnModel"/>), its harmonics with the constants and the axes of the model, the central term
+    /// with <paramref name="gm"/>, the one GM of the body (decisions D2 and D3 of #444).
     /// </summary>
     internal GravitationalField CreateGravitationalField(double gm, GeopotentialModelParameters parameters)
     {
@@ -648,7 +642,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         // in the seconds of the system of the body
         return new GeopotentialGravitationalField(parameters.ModelReader, parameters.GeopotentialDegree,
             parameters.GravitationalParameter.In(ReferenceSystem.TimeArgumentOf(this).Scale).Value, parameters.ReferenceRadius, gm,
-            parameters.ModelName, parameters.CentralTerm, parameters.Frame);
+            parameters.ModelName, parameters.Frame);
     }
 
     /// <summary>
@@ -669,7 +663,8 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
     /// (<c>naifId</c>, #680), or <paramref name="naifId"/> is 1000000000 or above, the identifier of a star
     /// (<see cref="IsStar"/>), refused before any read (<c>naifId</c>, #931).</exception>
     /// <exception cref="InvalidOperationException">The data provider lacks the frame of a body.</exception>
-    /// <remarks>The GM of a natural body is the data provider's, kept as given, and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
+    /// <remarks>The GM of a natural body is the data provider's, kept as given, but that of the Earth of the kernels, which is the
+    /// TT value of a geocentric orbit (<see cref="GM"/>, #1136), and the mass GM / G (#935, decided by S. Guillet, 2026-12-07):
     /// 0 for a body of the kernels without <c>BODYnnn_GM</c> (#672), NaN, an infinity or a negative value from a provider that
     /// gives one (a record added to a <see cref="DataProvider.MemoryDataProvider"/>, a custom provider). Such a GM is refused, a
     /// GM finite and above 0 required, by the users of an orbit about the body: the conversions and the two-body motion of
@@ -1739,7 +1734,15 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
 
     private StateVector RelativeToThis(OrbitalParameters.OrbitalParameters orbitalParameters)
     {
-        return orbitalParameters.Observer as CelestialItem != this ? orbitalParameters.RelativeTo(this, Aberration.None).ToStateVector() : orbitalParameters.ToStateVector();
+        if (orbitalParameters.Observer as CelestialItem != this)
+        {
+            return orbitalParameters.RelativeTo(this, Aberration.None).ToStateVector();
+        }
+
+        // A field reads the GM, the frame and the radius of the observer of its state: those of this body, where the state is
+        // about another object of the same identifier
+        var state = orbitalParameters.ToStateVector();
+        return ReferenceEquals(state.Observer, this) ? state : new StateVector(state.Position, state.Velocity, this, state.Epoch, state.Frame);
     }
 
     /// <summary>

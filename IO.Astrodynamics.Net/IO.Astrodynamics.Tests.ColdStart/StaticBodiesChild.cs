@@ -52,6 +52,9 @@ internal static class StaticBodiesChild
 {
     private static readonly Time J2000 = Time.J2000Tdb;
 
+    // The GM of a geocentric orbit, in TT, which the Earth takes on the kernels instead of their BODY399_GM, in TDB (14.0.0)
+    private const double EarthGm = 3.986004415e14;
+
     private static readonly BodyInfo EarthInfo = new(399, "EARTH", 10, 3, new Vector3(6378137.0, 6378137.0, 6356752.0), 3.986004418e14,
         "ITRF93", 13000, 1.08e-3, 0.0, 0.0);
 
@@ -165,7 +168,7 @@ internal static class StaticBodiesChild
             }
 
             var earth = PlanetsAndMoons.EarthBody;
-            Check($"EarthBody.GM {earth.GM:R}, SPICE {earthInfo.GM:R}", earth.GM == earthInfo.GM);
+            Check($"EarthBody.GM {earth.GM:R}, expected {EarthGm:R}", earth.GM == EarthGm);
             Check($"EarthBody.EquatorialRadius {earth.EquatorialRadius:R}, SPICE {earthInfo.Radii.X:R}",
                 earth.EquatorialRadius == earthInfo.Radii.X);
             Check($"EarthBody.J2 {earth.J2:R}, SPICE {earthInfo.J2:R}", earth.J2.Equals(earthInfo.J2));
@@ -220,8 +223,8 @@ internal static class StaticBodiesChild
                 Barycenters.SolarSystemBarycenter.GM == ssbInfo.GM);
             Check($"EARTH_BARYCENTER.GM after the switch {Barycenters.EarthBarycenter.GM:R}, SPICE {barycenterInfo.GM:R}",
                 Barycenters.EarthBarycenter.GM == barycenterInfo.GM);
-            Check($"EarthBody.GM after the switch {PlanetsAndMoons.EarthBody.GM:R}, SPICE {earthInfo.GM:R}",
-                PlanetsAndMoons.EarthBody.GM == earthInfo.GM);
+            Check($"EarthBody.GM after the switch {PlanetsAndMoons.EarthBody.GM:R}, expected {EarthGm:R}",
+                PlanetsAndMoons.EarthBody.GM == EarthGm);
             Check($"SunBody.GM after the switch {Stars.SunBody.GM:R}, SPICE {sunInfo.GM:R}", Stars.SunBody.GM == sunInfo.GM);
             Check($"EarthBody.Frame after the switch {PlanetsAndMoons.EarthBody.Frame.Name}, SPICE {earthInfo.FrameName}",
                 PlanetsAndMoons.EarthBody.Frame.Name == earthInfo.FrameName);
@@ -246,7 +249,7 @@ internal static class StaticBodiesChild
 
             // Once read, an object keeps the provider it read its data from: another provider set later changes nothing
             Configuration.Instance.SetDataProvider(new MemoryDataProvider());
-            Check("EarthBody.GM, once read, stays SPICE's under a later provider", PlanetsAndMoons.EarthBody.GM == earthInfo.GM);
+            Check("EarthBody.GM, once read, stays the same under a later provider", PlanetsAndMoons.EarthBody.GM == EarthGm);
             var kept = Barycenters.EarthBarycenter.GetEphemeris(epoch, Barycenters.SolarSystemBarycenter, Frame.ICRF,
                 Aberration.None);
             Check("EARTH_BARYCENTER's ephemeris, once its data are read, stays SPICE's under a later provider",
@@ -352,7 +355,7 @@ internal static class StaticBodiesChild
             var moonInfo = SpiceApi.Instance.GetCelestialBodyInfo(301);
             var sunInfo = SpiceApi.Instance.GetCelestialBodyInfo(10);
             var earth = PlanetsAndMoons.EarthBody;
-            Check($"EarthBody.GM after the kernels {earth.GM:R}, SPICE {earthInfo.GM:R}", earth.GM == earthInfo.GM && earth.GM > 0.0);
+            Check($"EarthBody.GM after the kernels {earth.GM:R}, expected {EarthGm:R}", earth.GM == EarthGm && earth.GM > 0.0);
             Check($"EarthBody's radii after the kernels {earth.EquatorialRadius:R} {earth.PolarRadius:R}, SPICE {earthInfo.Radii.X:R} {earthInfo.Radii.Z:R}",
                 earth.EquatorialRadius == earthInfo.Radii.X && earth.PolarRadius == earthInfo.Radii.Z && earth.EquatorialRadius > 0.0);
             Check($"EarthBody.J2 after the kernels {earth.J2:R}, SPICE {earthInfo.J2:R}", earth.J2.Equals(earthInfo.J2) && double.IsFinite(earth.J2));
@@ -392,7 +395,7 @@ internal static class StaticBodiesChild
             }
 
             SpiceApi.Instance.LoadKernels(new DirectoryInfo(kernels));
-            Check($"EarthBody.GM after the kernels are loaded again {earth.GM:R}, SPICE {earthInfo.GM:R}", earth.GM == earthInfo.GM);
+            Check($"EarthBody.GM after the kernels are loaded again {earth.GM:R}, expected {EarthGm:R}", earth.GM == EarthGm);
             Check("EarthBody.J2 and Frame after the kernels are loaded again", earth.J2.Equals(earthInfo.J2) && earth.Frame.Name == "ITRF93");
             return 0;
         }

@@ -32,9 +32,9 @@ public sealed record GeopotentialField(
 
     /// <summary>
     /// The field to <paramref name="degree"/> with order = degree, read from <paramref name="dataPath"/>: the model's
-    /// GM and radius on the harmonics and on the central term (<see cref="GeopotentialCentralTerm.ModelGravitationalParameter"/>),
-    /// as GMAT applies the header of a <c>.cof</c> (decision 18 of #457). At degree 0 or 1 the field is the point mass
-    /// of the model's GM (degrees 0 and 1 are absent from the file).
+    /// GM and radius on the harmonics; the central body takes the same GM (<see cref="GravitationalParameter"/>), as GMAT applies
+    /// the header of a <c>.cof</c> to the whole field. At degree 0 or 1 the field is the point mass of the body (degrees 0 and 1
+    /// are absent from the file).
     /// </summary>
     /// <exception cref="InvalidOperationException">The degree is not one of the file, or the file is missing or is a
     /// Git LFS pointer.</exception>
@@ -48,10 +48,7 @@ public sealed record GeopotentialField(
 
         var path = Path.Combine(dataPath, Model);
         SuiteDataFile.EnsureContent(path);
-        return new GeopotentialModelParameters(path, degree, Body, new Frame(FrameName), GravitationalParameter, ReferenceRadius)
-        {
-            CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter
-        };
+        return new GeopotentialModelParameters(path, degree, Body, new Frame(FrameName), GravitationalParameter, ReferenceRadius);
     }
 }
 

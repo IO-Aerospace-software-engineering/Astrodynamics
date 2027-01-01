@@ -47,15 +47,15 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                 return new Engine("eng", 450, 50, new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"), "engmk1", "12345");
             }
 
-            var orbit = new KeplerianElements(7000000.0, 0.01, 0.1, 0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var orbit = new KeplerianElements(7000000.0, 0.01, 0.1, 0.0, 0.0, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var spc = new Spacecraft(-1552, "Impulse1552", 1000.0, orbit, 3000.0, new Clock("Clk1552", 65536));
             spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
             spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
             return spc.Engines.First();
         }
 
-        private static KeplerianElements Target(Frames.Frame frame) =>
-            new(8000000.0, 0.1, 0.5, 0.2, 0.3, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, frame);
+        private static KeplerianElements Target(Frames.Frame frame, IO.Astrodynamics.Body.CelestialBody earth = null) =>
+            new(8000000.0, 0.1, 0.5, 0.2, 0.3, 0.0, earth ?? TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, frame);
 
         /// <summary>
         /// A null target orbit is an argument error naming it, whether the fuel tank of the engine is attached to a
@@ -166,11 +166,11 @@ namespace IO.Astrodynamics.Tests.Maneuvers
 
                 // The constructor takes any frame (decision 65 of #668); the plan takes the frame of the propagation, ICRF
                 // for a TLE or a TEME state, TEME for mean elements, which no numerical propagation takes
-                Assert.Equal(Frames.Frame.TEME, Create(maneuver, Target(Frames.Frame.TEME), engine).TargetOrbit.Frame);
-                Assert.Equal(Frames.Frame.ICRF, Create(maneuver, Target(Frames.Frame.ICRF), engine).TargetOrbit.Frame);
-                Assert.Equal(mean, Plan(Create(maneuver, Target(Frames.Frame.TEME), engine)) == null);
-                Assert.Equal(mean, Plan(Create(maneuver, Target(Frames.Frame.ICRF), engine)) != null);
-                Assert.IsType<ArgumentException>(Plan(Create(maneuver, Target(Frames.Frame.ECLIPJ2000), engine)));
+                Assert.Equal(Frames.Frame.TEME, Create(maneuver, Target(Frames.Frame.TEME, TestHelpers.EarthAtJ2000), engine).TargetOrbit.Frame);
+                Assert.Equal(Frames.Frame.ICRF, Create(maneuver, Target(Frames.Frame.ICRF, TestHelpers.EarthAtJ2000), engine).TargetOrbit.Frame);
+                Assert.Equal(mean, Plan(Create(maneuver, Target(Frames.Frame.TEME, TestHelpers.EarthAtJ2000), engine)) == null);
+                Assert.Equal(mean, Plan(Create(maneuver, Target(Frames.Frame.ICRF, TestHelpers.EarthAtJ2000), engine)) != null);
+                Assert.IsType<ArgumentException>(Plan(Create(maneuver, Target(Frames.Frame.ECLIPJ2000, TestHelpers.EarthAtJ2000), engine)));
             }
         }
 
@@ -201,7 +201,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [InlineData("PhasingManeuverTrueLongitude", "covariance")]
         public void TryExecute_LeavesTheGivenStateUnchanged(string maneuver, string initial)
         {
-            var center = TestHelpers.EarthAtJ2000;
+            var center = TestHelpers.EarthWithKernelGm;
             var elements = new KeplerianElements(7000000.0, 0.1, 0.3, 0.2, 0.4, 1.0, center, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var covarianceTerms = new double[6, 6];
             for (int i = 0; i < 6; i++)
@@ -278,7 +278,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         {
             var engine = Engine(true);
             var spc = engine.FuelTank.Spacecraft;
-            var impulse = new IO.Astrodynamics.Tests.Propagators.Variational.FixedImpulse(TestHelpers.EarthAtJ2000, MinimumEpoch,
+            var impulse = new IO.Astrodynamics.Tests.Propagators.Variational.FixedImpulse(TestHelpers.EarthWithKernelGm, MinimumEpoch,
                 TimeSystem.Time.J2000Tdb, Vector3.Zero, engine);
             spc.SetManeuvers(impulse);
 
@@ -357,7 +357,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         public void TargetOrbitInAnotherFrame_IsRejectedWhenThePropagationIsBuilt(string maneuver, string order, bool chained, string integrator)
         {
             // Arrange: the spacecraft in ICRF, the target in ECLIPJ2000
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             var orbit = CircularOrbit(earth, 30.0);
             var targetEcl = TargetOf(maneuver, earth).ToFrame(Frames.Frame.ECLIPJ2000);
             Spacecraft spacecraft;
@@ -454,7 +454,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         {
             // Arrange: the propagator of a spacecraft in ICRF without maneuver, then a plane change on an ECLIPJ2000 target,
             // built before its tank is on the spacecraft (no check at construction)
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             var spacecraft = PlaneChangeSpacecraft(integrator == "VV" ? -6855 : -6856, CircularOrbit(earth, 30.0));
             var propagator = new Propagator.CentralBodyPropagator(PlaneChangeWindow, spacecraft, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
             var tank = new FuelTank("ft685", 1000.0, 900.0, "ftA", "sn6855");
@@ -494,7 +494,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         private (PlaneAlignmentManeuver Maneuver, StateVector Final) RunPlaneChange(int id, Frames.Frame initialFrame, Frames.Frame targetFrame,
             string order, bool chained, string integrator)
         {
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             // Chained, the orbit has an eccentricity of 1e-3, so that the apogee raise fires at its periapsis (RK7(8) keeps
             // r·v of a circular orbit at its rounding, which it never crosses), and the plane change at a later node
             var orbit = CircularOrbitIn(earth, 30.0, initialFrame, chained ? 1.0e-3 : 0.0);
@@ -553,7 +553,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             Assert.Equal(twin.Final.Velocity, run.Final.Velocity);
             if (!chained && integrator == "RK78")
             {
-                double expected = 2.0 * System.Math.Sqrt(TestHelpers.EarthAtJ2000.GM / 7000000.0) * System.Math.Sin(1.0 * IO.Astrodynamics.Constants.Deg2Rad);
+                double expected = 2.0 * System.Math.Sqrt(TestHelpers.EarthWithKernelGm.GM / 7000000.0) * System.Math.Sin(1.0 * IO.Astrodynamics.Constants.Deg2Rad);
                 double deltaVError = System.Math.Abs(run.Maneuver.DeltaV.Magnitude() - expected);
                 _output.WriteLine($"MEASURE plane change, target in GCRF or ICRF on the other: |dV| - closed form {deltaVError:E3} m/s");
                 Assert.True(deltaVError < PlaneChangeDeltaVThreshold, $"|dV| - closed form {deltaVError:E3} m/s");
@@ -636,7 +636,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                 spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
                 spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
                 var engine = spc.Engines.First();
-                var gcrf = Create(maneuver, Target(Frames.Frame.GCRF), engine);
+                var gcrf = Create(maneuver, Target(Frames.Frame.GCRF, TestHelpers.EarthAtJ2000), engine);
                 Assert.Equal(Frames.Frame.GCRF, gcrf.TargetOrbit.Frame);
                 if (orbits[k] is KeplerianElements { ElementsType: OrbitalElementsType.Mean })
                 {
@@ -685,7 +685,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         public void TargetOrbitInThePropagationFrame_BurnsTheClosedForm(string frame)
         {
             // Arrange
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             var orbit = CircularOrbit(earth, 30.0);
             var targetIcrf = CircularOrbit(earth, 32.0);
             var targetEcl = targetIcrf.ToFrame(Frames.Frame.ECLIPJ2000);

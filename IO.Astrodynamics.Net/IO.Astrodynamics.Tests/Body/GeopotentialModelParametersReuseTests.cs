@@ -34,32 +34,29 @@ public class GeopotentialModelParametersReuseTests
 
     private static string ModelPath => Path.Combine(Constants.SolarSystemKernelPath.ToString(), "EGM2008_to70_TideFree");
 
-    private static GeopotentialModelParameters Parameters(string source, ushort degree, bool constants,
-        GeopotentialCentralTerm centralTerm)
+    private static GeopotentialModelParameters Parameters(string source, ushort degree, bool constants)
     {
         if (constants)
         {
             return source == "path"
-                ? GeopotentialTestModels.OfEarth(ModelPath, degree, 3.986004418e14, 6378137.0) with { CentralTerm = centralTerm }
-                : GeopotentialTestModels.OfEarth(File.OpenRead(ModelPath), degree, 3.986004418e14, 6378137.0)
-                    with { CentralTerm = centralTerm };
+                ? GeopotentialTestModels.OfEarth(ModelPath, degree, 3.986004418e14, 6378137.0)
+                : GeopotentialTestModels.OfEarth(File.OpenRead(ModelPath), degree, 3.986004418e14, 6378137.0);
         }
 
         return source == "path"
-            ? GeopotentialTestModels.OfEarth(ModelPath, degree) with { CentralTerm = centralTerm }
-            : GeopotentialTestModels.OfEarth(File.OpenRead(ModelPath), degree) with { CentralTerm = centralTerm };
+            ? GeopotentialTestModels.OfEarth(ModelPath, degree)
+            : GeopotentialTestModels.OfEarth(File.OpenRead(ModelPath), degree);
     }
 
     private static CelestialBody Earth(GeopotentialModelParameters parameters) =>
         new(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, parameters);
 
-    public static TheoryData<string, ushort, bool, GeopotentialCentralTerm> Configurations() => new()
+    public static TheoryData<string, ushort, bool> Configurations() => new()
     {
-        { "path", 10, false, GeopotentialCentralTerm.BodyGravitationalParameter },
-        { "stream", 70, false, GeopotentialCentralTerm.BodyGravitationalParameter },
-        { "path", 70, true, GeopotentialCentralTerm.ModelGravitationalParameter },
-        { "stream", 10, true, GeopotentialCentralTerm.BodyGravitationalParameter },
-        { "path", 10, false, GeopotentialCentralTerm.ModelGravitationalParameter }
+        { "path", 10, false },
+        { "stream", 70, false },
+        { "path", 70, true },
+        { "stream", 10, true }
     };
 
     // LEO to GEO, the poles on the polar axis, a point near the axis and the equator
@@ -77,12 +74,12 @@ public class GeopotentialModelParametersReuseTests
     [Theory]
     [MemberData(nameof(Configurations))]
     public void GeopotentialModelParameters_BuildsSeveralBodies_EachWithTheSameField(string source, ushort degree,
-        bool constants, GeopotentialCentralTerm centralTerm)
+        bool constants)
     {
         // Arrange: three bodies from one instance, and one from a fresh instance of the same file
-        var shared = Parameters(source, degree, constants, centralTerm);
+        var shared = Parameters(source, degree, constants);
         var bodies = Enumerable.Range(0, 3).Select(_ => Earth(shared)).ToArray();
-        var fresh = Earth(Parameters(source, degree, constants, centralTerm));
+        var fresh = Earth(Parameters(source, degree, constants));
 
         // Act, assert: the acceleration and its partials bit for bit
         foreach (var position in Positions)

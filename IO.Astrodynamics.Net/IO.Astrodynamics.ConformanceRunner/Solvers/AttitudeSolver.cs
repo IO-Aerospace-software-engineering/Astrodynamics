@@ -69,7 +69,7 @@ public class AttitudeSolver : ICategorySolver
         var window = new Window(EpochParser.Parse(inputs.PropagationWindow.Start), EpochParser.Parse(inputs.PropagationWindow.End));
         int samples = SampleCount(window, inputs.SampleStepS);
 
-        var central = TwoBodyTrajectory.CentralBody(earth, TwoBodyTrajectory.Gm(inputs.GmKm3S2, earth), epoch);
+        var central = TwoBodyTrajectory.CentralBody(earth, inputs.GmKm3S2, epoch);
         var state = PropagationCase.BuildStateVector(inputs.Orbit, central, epoch, Frame.ICRF);
         var front = inputs.Pointing == null ? (Vector3?)null : Axis(inputs.Pointing.BodyVector);
         var spacecraft = front.HasValue

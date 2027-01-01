@@ -129,7 +129,7 @@ and macOS arm64 but the star's (CI run 43773937161, 2026-11-15; the point behind
 | The same at the default tolerance, against `gfoclt` at its default | 6.0e-7 s |
 | Eclipse 001 with the light time (`LT`, `CN`, `XLT`, `XCN`), two ellipsoids | 1.3e-6 s |
 | A point behind an ellipsoid with the light time: LRO behind the Moon from the Earth and from DSS-13, the Moon behind the Earth from eclipse 001 (`None`, `LT`, `CN`, `XLT`, `XCN`; [#828](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/828), CI run 46894854663, 2026-12-02) | 4.5e-6 s |
-| Eclipse 001 of a propagated spacecraft, against GMAT R2026a's `EclipseLocator` (epochs to the millisecond) | 4.8e-4 s |
+| Eclipse 001 of a propagated spacecraft, against GMAT R2026a's `EclipseLocator` (epochs to the millisecond) | 4.6e-4 s |
 | A star at 20 and 100 pc behind the Moon from DSS-13, with and without μα* = 0.1″/yr of proper motion, `None`, `LT`, `CN`, `XLT`, `XCN`, against `tools/occultation_reference/star_occultation_reference.py` (2026-11-11; its star moved along its straight line since #718, 2026-11-16; with the light time `sincpt`'s test of a point, as `gfoclt`, since #828, CI run 46894854663, 2026-12-02; its directions 1.30e-16 rad) | 2.86e-6 s (2.74e-6 s on macOS arm64) |
 
 A point behind an ellipsoid with the light time is checked against the same references (`gfoclt` converged to 1e-9 s,
@@ -146,10 +146,10 @@ light time of the point of the ray nearest its center, converged, gives `gfoclt`
 read at the light time of its center those of the library before #828 within 2e-6 s (an independent check, CSPICE's
 states and a bisection to the resolution of an ET, 2026-12-02): `gfoclt`'s is the light that passes the limb.
 
-The last row includes the difference of the Earth GM of the two trajectories (the kernel's, GMAT's 398600.4415
-km³/s²), 3.2e-4 s after 12 h; measured again with the TT time argument of the propagation
-([#501](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/501)), 4.83e-4 s (the three platforms, CI
-run 43773937161, 2026-11-15).
+The eclipses of the propagated spacecraft are within the rounding of GMAT's epochs, the two trajectories having the same
+GM of the Earth (398600.4415 km³/s², [the reference system of a
+body](celestial-bodies.md#the-reference-system-of-a-body)), and within 3.6e-6 s of `gfoclt` over 12 h (2027-01-01). Before
+14.0.0 the library took the GM of the kernel, which put the eclipses 3.2e-4 s apart after 12 h.
 The references of `tools/occultation_reference` are two-body SPKs propagated by `conics_c` over ET, TDB seconds about
 the Earth: they depart from the time argument of the library by the change of TDB − TT, at most 3.6e-6 s over their 12 h,
 within the bounds of the tests (5.0e-5 s and more), and are kept as they are.

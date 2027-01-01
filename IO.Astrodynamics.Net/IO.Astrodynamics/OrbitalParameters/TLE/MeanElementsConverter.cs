@@ -152,7 +152,10 @@ namespace IO.Astrodynamics.OrbitalParameters
                     }
 
                     // Only compute equinoctial if we need to continue iterating
-                    var propagatedEquinoctial = propagatedState.ToEquinoctial();
+                    // The elements of the two states with one GM, that of the centre of the orbit given: that of the Earth of
+                    // the trial TLE would put the difference of the two in the residuals
+                    var propagatedEquinoctial = new StateVector(propagatedState.Position, propagatedState.Velocity, observer, epoch, propagatedState.Frame)
+                        .ToEquinoctial();
 
                     // Compute residuals in equinoctial space (no singularities!)
                     ComputeEquinoctialResidualsInPlace(targetEquinoctial, propagatedEquinoctial, residuals);

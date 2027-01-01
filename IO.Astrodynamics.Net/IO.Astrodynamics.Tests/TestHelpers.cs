@@ -19,6 +19,17 @@ namespace IO.Astrodynamics.Tests
 
         internal static CelestialBody EarthAtJ2000 => new(PlanetsAndMoons.Earth, Frames.Frame.ICRF, new TimeSystem.Time(2000, 1, 1, 12, 0, 0, TimeScale.TDB));
 
+        /// <summary>
+        /// The GM the kernels give the Earth, <c>BODY399_GM</c>, as SPICE's own routines and the runs of the reference tools made with
+        /// it take it: its number whatever the seconds of the motion. Given to the Earth of a test whose reference was computed with
+        /// it, where the Earth of the library has the GM of a geocentric orbit, 1.5035e-8 above.
+        /// </summary>
+        internal static GravitationalParameter EarthKernelGm => new(SpiceApi.Instance.GetCelestialBodyInfo(399).GM, TimeScale.TT);
+
+        /// <summary><see cref="EarthAtJ2000"/> with <see cref="EarthKernelGm"/>.</summary>
+        internal static CelestialBody EarthWithKernelGm => new(PlanetsAndMoons.Earth, Frames.Frame.ICRF,
+            new TimeSystem.Time(2000, 1, 1, 12, 0, 0, TimeScale.TDB), gravitationalParameter: EarthKernelGm);
+
         internal static Barycenter SsbAtJ2000 => new(0, new TimeSystem.Time(2000, 1, 1, 12, 0, 0, TimeScale.TDB));
 
         internal static CelestialBody EarthWithAtmAndGeoAtJ2000 => new(PlanetsAndMoons.Earth, Frames.Frame.ICRF, new TimeSystem.Time(2000, 1, 1, 12, 0, 0, TimeScale.TDB),

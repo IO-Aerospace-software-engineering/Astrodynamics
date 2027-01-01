@@ -180,7 +180,7 @@ public sealed class PropagatedFieldOfViewCase : IDisposable
         End = Start.AddSeconds(6448.0);
         // The light time of a spacecraft target reads it before the search window: one second inside the propagation
         SearchWindow = new Window(Start.AddSeconds(1.0), End.AddSeconds(-1.0));
-        Earth = new CelestialBody(399, Frames.Frame.ICRF, new TimeSystem.Time(2000, 1, 1, 12, 0, 0, TimeScale.TDB));
+        Earth = new CelestialBody(399, Frames.Frame.ICRF, new TimeSystem.Time(2000, 1, 1, 12, 0, 0, TimeScale.TDB), gravitationalParameter: TestHelpers.EarthKernelGm);
         Moon = new CelestialBody(301, Frames.Frame.ICRF, new TimeSystem.Time(2000, 1, 1, 12, 0, 0, TimeScale.TDB));
         Sun = new CelestialBody(10);
         Dss13 = new Site(13, "DSS-13", Earth);

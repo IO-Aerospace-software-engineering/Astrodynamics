@@ -35,9 +35,10 @@ elements whose ToEquinoctial gives every sign pattern of the zeros, parabolic an
 library: Ω = 0 for an equatorial orbit, ω = 0 for a circular one.
 
 Every input is a double, written with repr so that −0.0 survives; the references are exact for these doubles, so they
-measure the computation alone. μ is the Earth GM of the kernels the tests load, as the library reads it (CSPICE
-bodvcd_c, km³/s², times 1e9 in doubles): gm_de440.tpc for IO.Astrodynamics.Tests, gm_de431.tpc for the CLI tests; the
-tests check that the GM of their Earth is this double.
+measure the computation alone. μ is an Earth GM by its name: gm_de440, the GM of the kernel as the library reads it
+(CSPICE bodvcd_c, km³/s², times 1e9 in doubles), which IO.Astrodynamics.Tests give to their Earth, and geocentric, that
+of the orbits about the Earth, 3.986004415e14 m³/s² (TT; IERS Conventions 2010, TN 36, table 1.1), the GM of the Earth of
+the library, which the CLI takes (#1136); the tests check that the GM of their Earth is this double.
 
 Run: python3 -I equinoctial_reference.py > equinoctial_reference.json (needs mpmath and spiceypy), from this directory,
 and copy the output to IO.Astrodynamics.Net/IO.Astrodynamics.Tests/Data/EquinoctialElementsReference/.
@@ -56,8 +57,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NET = os.path.join(HERE, '..', '..', 'IO.Astrodynamics.Net')
 KERNELS = {
     'gm_de440': os.path.join(NET, 'IO.Astrodynamics.Tests', 'Data', 'SolarSystem', 'gm_de440.tpc'),
-    'gm_de431': os.path.join(NET, 'IO.Astrodynamics.CLI.Tests', 'Data', 'SolarSystem', 'gm_de431.tpc'),
 }
+GEOCENTRIC_GM = 3.986004415e14
 SOLVER_TOLERANCE = mp.mpf(10) ** -55
 
 
@@ -230,6 +231,7 @@ def vector(x):
 class Generator:
     def __init__(self):
         self.gm = {name: earth_gm(path) for name, path in KERNELS.items()}
+        self.gm['geocentric'] = GEOCENTRIC_GM
         self.walker_vs_classical = mp.mpf(0)
 
     def check_against_classical(self, p, f, g, h, k, l, mu, position):
@@ -407,9 +409,9 @@ def main():
         eq('suite 154, i 120', 'suite', 7425.0 * 1000.0, -0.01736481776669301, 0.09848077530122082,
            1.3268278963378763, 1.1133407984528383, 210.0 * D),
     ]
-    # The CLI test kernels carry gm_de431
+    # The CLI takes the GM of the library's Earth
     cli_names = ('circular, i 30, node 40 (suite 155)', 'equatorial, e 0.05, lop 120 (suite 156)', 'suite 151, generic')
-    cli = [eq(c['name'], 'cli', *[float(c[n]) for n in ('p', 'f', 'g', 'h', 'k', 'l')], dts=(0.0, 600.0), gm='gm_de431')
+    cli = [eq(c['name'], 'cli', *[float(c[n]) for n in ('p', 'f', 'g', 'h', 'k', 'l')], dts=(0.0, 600.0), gm='geocentric')
            for c in cases if c['name'] in cli_names]
     # Parabolic elements built by hand; P not finite comes from KeplerianElements (NaN) and StateVector (±∞). Within
     # the parabolic band, |e − 1| < 1e-6, the state is the conic of e: P, or q (1 + e) when P is not finite

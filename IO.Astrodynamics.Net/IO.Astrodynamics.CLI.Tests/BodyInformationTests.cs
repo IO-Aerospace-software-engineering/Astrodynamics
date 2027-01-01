@@ -15,8 +15,8 @@ public class BodyInformationsTests
             var earth = new Body.CelestialBody(399);
 
             // Every value parses back to its property (#681: Mass, GM and the radii were printed to 7 digits, GM under
-            // "m^3.s^2"), and against the text of the kernels of these tests, read independently of CSPICE's pool: GM
-            // within 1 ulp of gm_de431.tpc's BODY399_GM times 1e9 (1 ulp measured, CSPICE's parse), the radii exactly
+            // "m^3.s^2"). The GM of the Earth is that of the orbits about it, not BODY399_GM of the kernels (#1136), and
+            // the radii are those of the text of the kernels of these tests, read independently of CSPICE's pool: exactly
             // pck00011.tpc's BODY399_RADII times 1000
             Assert.StartsWith($"{"Type :",32} Planet", res);
             Assert.All(res.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries), line => Assert.Equal(" : ", line.Substring(30, 3)));
@@ -26,8 +26,12 @@ public class BodyInformationsTests
             Assert.Equal(earth.Mass, ToStringLines.Number(res, "Mass (kg) :"));
             var gm = ToStringLines.Number(res, "GM (m^3/s^2) :");
             Assert.Equal(earth.GM, gm);
-            var gmText = TextKernelReference.Read("Data/SolarSystem/gm_de431.tpc", "BODY399_GM").Single() * 1e9;
-            Assert.True(System.Math.Abs(BitConverter.DoubleToInt64Bits(gm) - BitConverter.DoubleToInt64Bits(gmText)) <= 1, $"GM {gm:R}, kernel text {gmText:R}");
+            Assert.Equal(3.986004415e14, gm);
+
+            // That of the Moon is the kernels': within 1 ulp of gm_de431.tpc's BODY301_GM times 1e9 (CSPICE's parse)
+            var moonGm = ToStringLines.Number(CliRun.Ok("celestial-body-info", "301", "-K", "Data"), "GM (m^3/s^2) :");
+            var gmText = TextKernelReference.Read("Data/SolarSystem/gm_de431.tpc", "BODY301_GM").Single() * 1e9;
+            Assert.True(System.Math.Abs(BitConverter.DoubleToInt64Bits(moonGm) - BitConverter.DoubleToInt64Bits(gmText)) <= 1, $"GM {moonGm:R}, kernel text {gmText:R}");
             var radii = TextKernelReference.Read("Data/SolarSystem/pck00011.tpc", "BODY399_RADII");
             Assert.Equal(radii[0] * 1000.0, ToStringLines.Number(res, "Equatorial radius (m) :"));
             Assert.Equal(radii[2] * 1000.0, ToStringLines.Number(res, "Polar radius (m) :"));

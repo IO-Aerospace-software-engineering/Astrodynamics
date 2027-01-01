@@ -195,7 +195,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     private static void Leo(BitFingerprint f, double tolerance, bool fixedStep)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
-            GeopotentialModelParameters.Egm2008(10));
+            GeopotentialModelParameters.Egm2008(10), gravitationalParameter: TestHelpers.EarthKernelGm);
         var orbit = new StateVector(new Vector3(5442162.5926801835, -4068949.8468206248, -13456.851447751518),
             new Vector3(2858.1975428173836, 3809.7859312745794, 6002.1266931226886), earth, LeoEpoch, Frames.Frame.ICRF);
         var spacecraft = new Spacecraft(-1001, "FP_LEO", 100.0, orbit, 10000.0, new Clock("FP_LEO_CLK", 256));
@@ -208,7 +208,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     private static void Sso(BitFingerprint f)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, SsoEpoch,
-            GeopotentialModelParameters.Egm2008(10));
+            GeopotentialModelParameters.Egm2008(10), gravitationalParameter: TestHelpers.EarthKernelGm);
         var elements = new KeplerianElements(7078137.0, 0.001, 98.186 * System.Math.PI / 180.0,
             75.0 * System.Math.PI / 180.0, 90.0 * System.Math.PI / 180.0, 0.0, earth, SsoEpoch, Frames.Frame.ICRF);
         var orbit = elements.ToStateVector();
@@ -223,7 +223,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
             "1 26824U 01024A   26040.43262683 -.00000207  00000-0  00000+0 0  9994",
             "2 26824   0.9230  86.6125 0002726 324.4840  12.2632  0.98820941 21659");
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, tle.Epoch,
-            GeopotentialModelParameters.Egm2008(10));
+            GeopotentialModelParameters.Egm2008(10), gravitationalParameter: TestHelpers.EarthKernelGm);
         var icrf = tle.ToStateVector().ToFrame(Frames.Frame.ICRF).ToStateVector();
         var orbit = new StateVector(icrf.Position, icrf.Velocity, earth, icrf.Epoch, Frames.Frame.ICRF);
         var spacecraft = new Spacecraft(-1003, "FP_GEO", 3000.0, orbit, 5000.0, new Clock("FP_GEO_CLK", 256),
@@ -240,7 +240,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     private static void LeoDragSrp(BitFingerprint f, double tolerance)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
-            GeopotentialModelParameters.Egm2008(10), new EarthStandardAtmosphere());
+            GeopotentialModelParameters.Egm2008(10), new EarthStandardAtmosphere(), gravitationalParameter: TestHelpers.EarthKernelGm);
         double r0 = 6800000.0;
         double v0 = System.Math.Sqrt(earth.GM / r0);
         var orbit = new StateVector(new Vector3(r0, 0.0, 0.0), new Vector3(0.0, v0, 0.0), earth, LeoEpoch,
@@ -258,7 +258,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         var ssb = Barycenters.SolarSystemBarycenter;
         var earthState = PlanetsAndMoons.EarthBody.GetEphemeris(LeoEpoch, ssb, Frames.Frame.ICRF, Aberration.None);
         double r0 = 7000000.0;
-        double v0 = System.Math.Sqrt(PlanetsAndMoons.EarthBody.GM / r0);
+        double v0 = System.Math.Sqrt(TestHelpers.EarthKernelGm.Value / r0);
         var orbit = new StateVector(earthState.Position + new Vector3(r0, 0.0, 0.0),
             earthState.Velocity + new Vector3(0.0, v0, 0.0), ssb, LeoEpoch, Frames.Frame.ICRF);
         var spacecraft = new Spacecraft(-1103, "FP_SSB", 100.0, orbit, 10000.0, new Clock("FP_SSB_CLK", 256),
@@ -274,7 +274,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     private static void Maneuvers(BitFingerprint f)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
-            GeopotentialModelParameters.Egm2008(10), new EarthStandardAtmosphere());
+            GeopotentialModelParameters.Egm2008(10), new EarthStandardAtmosphere(), gravitationalParameter: TestHelpers.EarthKernelGm);
         var orbit = new KeplerianElements(6778137.0, 0.002, 0.9, 0.3, 1.1, 0.2, earth, LeoEpoch, Frames.Frame.ICRF)
             .ToStateVector();
         var spacecraft = new Spacecraft(-1201, "FP_MAN", 1000.0, orbit, 3000.0, new Clock("FP_MAN_CLK", 65536),
@@ -298,7 +298,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     private static void CovarianceStepControl(BitFingerprint f)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
-            GeopotentialModelParameters.Egm2008(20), new Nrlmsise00Model(SpaceWeather.Nominal));
+            GeopotentialModelParameters.Egm2008(20), new Nrlmsise00Model(SpaceWeather.Nominal), gravitationalParameter: TestHelpers.EarthKernelGm);
         double r0 = 6750000.0;
         double v0 = System.Math.Sqrt(earth.GM / r0);
         var covariance = Matrix.Diagonal(100.0, 100.0, 100.0, 0.01, 0.01, 0.01);
@@ -319,7 +319,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     private static void VelocityVerlet(BitFingerprint f)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
-            GeopotentialModelParameters.Egm2008(20), new EarthStandardAtmosphere());
+            GeopotentialModelParameters.Egm2008(20), new EarthStandardAtmosphere(), gravitationalParameter: TestHelpers.EarthKernelGm);
         double r0 = 6800000.0;
         double v0 = System.Math.Sqrt(earth.GM / r0);
         var orbit = new StateVector(new Vector3(r0, 0.0, 0.0), new Vector3(0.0, 0.5 * v0, 0.866 * v0), earth, LeoEpoch,
@@ -352,7 +352,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     private static void Degree70Polar(BitFingerprint f)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
-            GeopotentialModelParameters.Egm2008(70));
+            GeopotentialModelParameters.Egm2008(70), gravitationalParameter: TestHelpers.EarthKernelGm);
         var elements = new KeplerianElements(7000000.0, 0.001, System.Math.PI / 2.0, 0.2, 0.0, 0.0, earth, LeoEpoch,
             Frames.Frame.ICRF);
         var orbit = elements.ToStateVector();
@@ -366,7 +366,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
     private static void Degree70FieldAtThePole(BitFingerprint f)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
-            GeopotentialModelParameters.Egm2008(70));
+            GeopotentialModelParameters.Egm2008(70), gravitationalParameter: TestHelpers.EarthKernelGm);
         var fixedFrame = earth.Frame;
         const double radius = 7000000.0;
         double[] latitudes =

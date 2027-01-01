@@ -250,13 +250,13 @@ public sealed class ReferenceCases
         var sun = new CelestialBody(Stars.Sun);
         var day = TimeSpan.FromDays(1.0);
 
-        _pointMassEarth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch);
+        _pointMassEarth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, gravitationalParameter: TestHelpers.EarthKernelGm);
         R1 = new ReferenceCase("R1",
             State(EarthEquatorialRadius + 700.0e3, 0.001, 45.0, 30.0, 60.0, 10.0, _pointMassEarth),
             new CelestialItem[] { _pointMassEarth }, day, false, false)
         {
             PositionStep = 10.0, VelocityStep = 1e-2,
-            NewBodies = () => new CelestialItem[] { new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch) }
+            NewBodies = () => new CelestialItem[] { new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, gravitationalParameter: TestHelpers.EarthKernelGm) }
         };
 
         var earthR2 = Earth(10, true);
@@ -307,7 +307,7 @@ public sealed class ReferenceCases
         // The Earth of the force partials (PartialsTestCases.Earth), so that the tests that used it keep their figures
         var earthEclipsing = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, null,
             new Nrlmsise00Model(SpaceWeather.Nominal), albedo: 0.3, thermalEffectiveTemperature: 254.0,
-            thermalEmissivity: 0.95);
+            thermalEmissivity: 0.95, gravitationalParameter: TestHelpers.EarthKernelGm);
         Eclipsing = new ReferenceCase("Eclipsing",
             new StateVector(new Vector3(-7378137.0, 0.0, 0.0), new Vector3(0.0, -5509.9, -4623.4), earthEclipsing,
                 Epoch, Frames.Frame.ICRF),
@@ -445,8 +445,8 @@ public sealed class ReferenceCases
         var geopotential = GeopotentialModelParameters.Egm2008(degree);
         return atmosphere
             ? new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, geopotential,
-                new Nrlmsise00Model(SpaceWeather.Nominal))
-            : new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, geopotential);
+                new Nrlmsise00Model(SpaceWeather.Nominal), gravitationalParameter: TestHelpers.EarthKernelGm)
+            : new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, geopotential, gravitationalParameter: TestHelpers.EarthKernelGm);
     }
 
     private static StateVector State(double semiMajorAxis, double eccentricity, double inclination, double node,

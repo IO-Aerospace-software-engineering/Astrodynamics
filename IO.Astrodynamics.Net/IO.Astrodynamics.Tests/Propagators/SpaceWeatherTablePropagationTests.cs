@@ -48,7 +48,7 @@ public class SpaceWeatherTablePropagationTests
     public void AcrossMidnight_AsTwoPropagationsCutThere(string kind, double bound)
     {
         var table = Storm();
-        var initial = new KeplerianElements(6778e3, 0.001, 0.9, 0.3, 0.2, 0.1, new CelestialBody(399), Start, Frames.Frame.ICRF).ToStateVector();
+        var initial = new KeplerianElements(6778e3, 0.001, 0.9, 0.3, 0.2, 0.1, new CelestialBody(399, gravitationalParameter: TestHelpers.EarthKernelGm), Start, Frames.Frame.ICRF).ToStateVector();
 
         var whole = Propagate(initial, End, new Nrlmsise00Model(table), kind);
         var state = Propagate(initial, Midnight, new Nrlmsise00Model(table.GetSpaceWeather(Start)), kind).GetStateVector(Midnight);

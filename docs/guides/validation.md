@@ -217,11 +217,11 @@ passed both:
 
 | Category | The runner's model | Inputs of conformance-tests#25 | Without them (main before #25) |
 |----------|--------------------|--------------------------------|---------------------|
-| `propagator` | EGM2008 of the suite's `data/` with its GM and radius applied to the whole field (`GeopotentialCentralTerm.ModelGravitationalParameter`), third bodies as point masses, RK7(8) at 1e-13 (1e-11 before lot 2), ICRF | `kernels`: the Earth orientation file and `gm_de440.tpc` of `data/`, loaded for the case | the runner's kernels |
-| `eclipse` | two-body trajectory, the managed occultation search of #495 (the pck00011 ellipsoid oriented by `IAU_EARTH`, the Sun's sphere), geometric, transitions to 1 µs | `gm_km3_s2`: the GM of the trajectory, applied as a field of degree 0 whose central term takes it, the state of the elements with it (velocity scaled by √GM); `kernels` | the kernel GM |
+| `propagator` | EGM2008 of the suite's `data/` with its GM and radius applied to the whole field (the GM of the model given to the central body), third bodies as point masses, RK7(8) at 1e-13 (1e-11 before lot 2), ICRF | `kernels`: the Earth orientation file and `gm_de440.tpc` of `data/`, loaded for the case | the runner's kernels |
+| `eclipse` | two-body trajectory, the managed occultation search of #495 (the pck00011 ellipsoid oriented by `IAU_EARTH`, the Sun's sphere), geometric, transitions to 1 µs | `gm_km3_s2`: the GM of the trajectory, given to the Earth of the orbit, whose elements and attraction take it; `kernels` | the kernel GM |
 | `tracking_data` | the station on the Earth's kernel ellipsoid in ITRF93, the UTC grid of the window, the Moon's sphere, geometric | `location.ellipsoid`: checked against the kernel radii (1 µm), ERROR otherwise, since a `Site` takes no other ellipsoid; `kernels` | the kernel ellipsoid |
 | `pointing_triad` | TRIAD of the instrument's boresight and reference vector towards the case's directions, LT-corrected from the Earth's centre minus the spacecraft's position (the runner's `EarthCentreLightTimeTarget`; a `CelestialAttitudeTarget` with `Aberration.LT` corrects from the spacecraft since #740, 1.0e-6 rad from the case's model for 001), compared by the rotation angle 4·atan2(‖q − s·g‖, ‖q + s·g‖) | — | the same |
-| `geosynchronous` | `CelestialBody.GeosynchronousOrbit` with a declared period (#494), the lot-1 keys of its quantities | `sidereal_period_s`, `gm_km3_s2` (checked against the kernel GM, ERROR otherwise), `kernels` | the period of ITRF93 at the epoch |
+| `geosynchronous` | `CelestialBody.GeosynchronousOrbit` with a declared period (#494), the lot-1 keys of its quantities | `sidereal_period_s`, `gm_km3_s2`, given to the Earth of the orbit, `kernels` | the period of ITRF93 at the epoch |
 
 Every output of these categories takes its key from the table of §12 (the eclipse instants by
 their difference in seconds, the arcs and the field-of-view flag exact), and a missing key is an
@@ -260,7 +260,7 @@ runs with the Earth, the Moon and Mars oriented through SPICE by the kernels of 
 
 | Item | The runner | ERROR |
 |------|------------|-------|
-| Field | the table of §12.1 by `geopotential_model` (`GeopotentialFieldCatalog`): EGM2008 (3.986004415e14 m³/s², 6378136.3 m), LP165P (4.902801056e12 m³/s², 1738 km), GMM-2B (4.28283719012840e13 m³/s², 3397 km), read from `data/`, the model's GM and radius on the whole field (`GeopotentialCentralTerm.ModelGravitationalParameter`), at degree 0 the point mass of the model's GM; `"none"`, the point mass of the kernel GM | an unknown model, the field of another body than the central body, a degree beyond the file's, `"none"` with a degree other than 0 |
+| Field | the table of §12.1 by `geopotential_model` (`GeopotentialFieldCatalog`): EGM2008 (3.986004415e14 m³/s², 6378136.3 m), LP165P (4.902801056e12 m³/s², 1738 km), GMM-2B (4.28283719012840e13 m³/s², 3397 km), read from `data/`, the model's GM and radius on the whole field (the same GM given to the central body), at degree 0 the point mass of the model's GM; `"none"`, the point mass of the kernel GM | an unknown model, the field of another body than the central body, a degree beyond the file's, `"none"` with a degree other than 0 |
 | Drag | `Nrlmsise00Model` at the case's constant F10.7, F10.7A and Ap, every switch on (switch 9 = 1: the daily Ap alone), in place of the US 1976 atmosphere, which put 006 to 009 1.9 to 67 km off | drag about another body than the Earth, another atmosphere model, `drag: true` |
 | SRP | the library's cannonball with its occulters, every celestial body of the propagation but the Sun | SRP about another body than the Earth, `shadow_bodies` other than those occulters, `srp: true` |
 | Spacecraft | the case's mass, area and coefficients; without drag and SRP a case may omit them | drag or SRP without the spacecraft block, which the runner defaulted before |
@@ -775,9 +775,8 @@ What these cases do not cover: an OPM of another operator, and its acceptance by
 
 Against the goldens of conformance-tests#25 (GMAT R2026a, the state entered and read in EarthICRF, EGM2008 from a
 `.cof` whose header carries the model's GM and radius; two-body cases 004 and 005 with the GM of `gm_de440.tpc`), the
-magnitude of the error of the final state, with the model's GM in the central term
-(`GeopotentialCentralTerm.ModelGravitationalParameter`, as the runner computes them), over the TT seconds of the day
-(#501). Measured in Release, 2026-11-01: RK7(8), the `RK78IntegratorTests.Conformance00x_*` tests (the runner gives the same within its kernels:
+magnitude of the error of the final state, with the model's GM in the central term too (the library's default since
+14.0.0, an option before, as the runner computes them), over the TT seconds of the day (#501). Measured in Release, 2026-11-01: RK7(8), the `RK78IntegratorTests.Conformance00x_*` tests (the runner gives the same within its kernels:
 its per-component deltas are in [The earlier categories](#the-earlier-categories)), and the runner for 004 and 005 (Linux);
 Velocity-Verlet, the `PropagatorTests.Conformance00x_*` tests. The figures of the tests are those of the CI of
 [#505](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/505) (run 41268715428), the same on
@@ -819,21 +818,21 @@ almost entirely the truncation error of the integrator: 279.5 m over 24 h on the
 alone (see [Integrators](../reference/integrators.md#accuracy-and-cost)). At GEO the orbital motion
 is slow enough for a 1 s step to be nearly exact.
 
-### Against GMAT With EGM2008's GM In The Central Term
+### The GM Of The Earth Against GMAT
 
 The goldens of cases 001 to 003 of conformance-tests#25 are GMAT R2026a runs with EGM2008, from a `.cof` whose header
 carries the GM and the radius of the model, which GMAT applies to the central term as well as to the harmonics (decision
-17 of [#457](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/457)); the runner computes them with
-the option below. The library evaluates the
-central term with the GM of its kernels by default; with
-`GeopotentialCentralTerm.ModelGravitationalParameter` it takes the model's GM there too
-([Force Models](../reference/force-models.md#the-central-term-with-the-gm-of-the-model)). Against GMAT's runs of the
+17 of [#457](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/457)). Since 14.0.0 the library does
+the same by itself: [the GM of the Earth](../reference/celestial-bodies.md#the-gm-of-a-body) is EGM2008's, the TT value
+of a geocentric orbit. Before, its central term took the GM of the kernels, a TDB value, unless an option was set; the
+third column is that former default, now an Earth given the kernel GM. Against GMAT's runs of the
 study of those cases (copied with their scripts and logs into `Data/GmatConformancePropagators`), the largest component
 of the final state (`GmatConformancePropagatorTests`, over the TT seconds of the day; CI run 41268715428 of #505,
-2026-11-01, the same on Linux, Windows and macOS arm64 to the digits of the table):
+2026-11-01, the same on Linux, Windows and macOS arm64 to the digits of the table; the same digits on Linux on
+2027-01-01, as the default):
 
-| Case | With the model's GM, RK7(8) 1e-11 | With the kernel GM (default), RK7(8) 1e-11 | With the model's GM, Velocity-Verlet 1 s |
-|------|-----------------------------------|--------------------------------------------|------------------------------------------|
+| Case | The Earth of the library, RK7(8) 1e-11 | An Earth given the kernel GM (the default before 14.0.0), RK7(8) 1e-11 | The Earth of the library, Velocity-Verlet 1 s |
+|------|----------------------------------------|------------------------------------------------------------------------|-----------------------------------------------|
 | 001, LEO, 10×10, Moon, Sun | 1.91 cm, 0.023 mm/s | 15.52 m, 17.3 mm/s | not run (truncation about 300 m) |
 | 002, GEO, 70×70, Moon, Sun, planets | 0.83 cm, 0.0007 mm/s | 6.89 m, 0.49 mm/s | 39.7 cm, 0.028 mm/s (7.28 m with the kernel GM) |
 | 003, SSO, 10×10, Moon, Sun | 1.14 cm, 0.0087 mm/s | 18.36 m, 20.0 mm/s | not run (truncation about 250 m) |
@@ -942,7 +941,7 @@ Known sources of the centimeter residual between IO.Astrodynamics (RK7(8)) and t
 | Earth orientation of the gravity field | SPICE `ITRF93` with `earth_latest_high_prec.bpc`, EOP included | GMAT's own Earth-fixed reduction and EOP file | Measured with GMAT R2026a (2026-10-19): from `EarthICRF`, GMAT's Earth-fixed frame is within about 2.6e-8 rad of `ITRF93`; from `EarthMJ2000Eq` coordinates taken as ICRF, as in the scripts of cases 001 to 003, 1.8e-7 rad ([Against GMAT](#against-gmat-h2)) | Measured; the effect on the goldens of cases 001 to 003 not isolated |
 | Inertial frame | `Frame.ICRF` (SPICE `J2000`, ICRF-aligned) | The state entered and read in `EarthICRF` since conformance-tests#25, integrated in GMAT's `EarthMJ2000Eq`, whose rotation to `EarthICRF` changes by 1e-10 to 2e-10 rad in a day (8.3e-6 km on 002, counted in the golden's spread); `EarthMJ2000Eq` (EME2000) before | Measured with GMAT R2026a (2026-10-19): GMAT turns `EarthICRF`, whose axes are those of `J2000`, to `EarthMJ2000Eq` by 2.1e-7 rad (43.7 mas) at 2021-03-20 12:00 TDB, mostly about y, drifting by 9.3e-10 rad over the day; about 1.5 m at 7000 km and 8.9 m in GEO ([Against GMAT](#against-gmat-h2)) | Measured at the epoch of the H2 cases; the effect on the goldens of cases 001 to 003, at their own epochs, not isolated |
 | Ephemerides | `de440s.bsp` | `de440s.bsp`, the same file (identical MD5) | None | Verified |
-| Constants (Earth GM, reference radius of the field) | The central term with the GM of `gm_de440.tpc` (3.98600435507e14 m³/s², TDB-compatible); the harmonics of EGM2008 with its own GM and reference radius (3.986004415e14 m³/s², 6378136.3 m) since #410, before which they took the GM of the kernels and the equatorial radius of `pck00011.tpc` (6378136.6 m) | The GM and the radius of EGM2008 in the header of the `.cof`, applied to the whole field (conformance-tests#25); GMAT defaults and the JGM3 file before | Measured (2026-10-23): the old constants put the harmonics 7.9e-8 away from EGM2008 at degree 2 (9.5e-10 m/s² in LEO 400 km): over one day 7.8 cm on R2 and 1.6 mm on R4; the residuals of cases 001 to 003 against their goldens changed by 0.15 m at most. Remaining: the GM and the radius of EGM2008 are TT-compatible values, used with the TDB-compatible coordinates of the propagation, as GMAT and the ICGEM convention do; scaled to TDB-compatible values (Klioner et al., 2010), the harmonics would change by 4.5e-8, about 4.5 cm a day on R2. The central term takes the model's GM on request, GMAT's convention for a `.cof` header (decision 18 of #457; [above](#against-gmat-with-egm2008s-gm-in-the-central-term)), which the runner applies to the propagator cases | Fixed ([#410](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/410)); the TDB scaling a known approximation |
+| Constants (Earth GM, reference radius of the field) | EGM2008's GM and reference radius (3.986004415e14 m³/s², TT-compatible, 6378136.3 m) in the whole field since 14.0.0, the central term with the GM of `gm_de440.tpc` before (3.98600435507e14 m³/s², TDB-compatible); in the harmonics since #410, before which they took the GM of the kernels and the equatorial radius of `pck00011.tpc` (6378136.6 m) | The GM and the radius of EGM2008 in the header of the `.cof`, applied to the whole field (conformance-tests#25); GMAT defaults and the JGM3 file before | Measured (2026-10-23): the old constants put the harmonics 7.9e-8 away from EGM2008 at degree 2 (9.5e-10 m/s² in LEO 400 km): over one day 7.8 cm on R2 and 1.6 mm on R4; the residuals of cases 001 to 003 against their goldens changed by 0.15 m at most. The kernel GM in the central term put the orbit 15.5 m, 6.9 m and 18.4 m away after a day ([above](#the-gm-of-the-earth-against-gmat)). Remaining: the positions of the Moon, the Sun and the planets and their GMs are TDB-compatible values, not scaled to TT, as GMAT and the suite do not scale them: 1.5e-8 of their acceleration | Fixed ([#410](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/410), [#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)); the scaling of the third bodies a known approximation |
 | Time scales | The TT seconds between the instants of the window about the Earth, the forces at TT₀ + t (#501); the end read as tagged | Elapsed time `ElapsedSecs = 86400`, A1 (TT) seconds | Over the TDB seconds the library integrated before #501, the final state moved by |v|·δ, δ the change of TDB − TT over the day: 5.1 cm in LEO from 2021-03-20, most of the decimeter residuals of 001 to 003; sampling the end of the window in the wrong scale shifted it by about 18 µs, 0.14 m in LEO (before #410) | Resolved ([#501](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/501)) |
 | Integration error | RK7(8), tolerances 1e-11 (1e-13 in the runner) | PrinceDormand78, accuracy 1e-13 | The library's integration error on the GEO of the two-body cases is 8.1e-6 m over the TT length against Kepler (design of #501, §9), while 004 and 005 are 4.3 mm and 4.1 mm from GMAT over one sidereal day (the runner at 1e-13): the residual is not the library's integration, but GMAT's integration, its handling of the epochs or its constants. The 0.08 m of 004 and 005 over the TDB seconds before #501 was mostly |v|·δ | Not attributed |
 
@@ -966,8 +965,8 @@ Along-track error of the forecast, the largest over the orbit that ends on that 
 
 | Drag | 1 day | 3 days | 5 days | 7 days | 90 % of the weeks, 7 days | Largest, 7 days |
 |------|-------|--------|--------|--------|---------------------------|-----------------|
-| Usual (286 weeks) | 16 m | 96 m | 248 m | 443 m | 899 m | 7.4 km |
-| Fitted on the week before (284 weeks) | 15 m | 55 m | 110 m | 200 m | 590 m | 4.3 km |
+| Usual (286 weeks) | 20 m | 54 m | 153 m | 310 m | 764 m | 7.3 km |
+| Fitted on the week before (284 weeks) | 23 m | 63 m | 107 m | 175 m | 605 m | 4.5 km |
 
 The other two directions stay under 50 m on every week: after 7 days the radial error has a median of 17 m and a
 largest value of 27 m, the cross-track error 28 m and 49 m.
@@ -977,24 +976,25 @@ largest:
 
 | Year | Weeks | Usual drag | Fitted drag | Fitted drag, largest |
 |------|-------|------------|-------------|----------------------|
-| 2017 | 53 | 523 m | 252 m | 713 m |
-| 2018 | 52 | 421 m | 160 m | 555 m |
-| 2019 | 44 | 319 m | 132 m | 479 m |
-| 2020 | 53 | 407 m | 140 m | 755 m |
-| 2021 | 51 | 524 m | 225 m | 1.0 km |
-| 2022 | 20 | 1.0 km | 526 m | 2.1 km |
-| 2023 and January 2024 | 13 | 1.8 km | 1.4 km | 4.3 km |
+| 2017 | 53 | 387 m | 249 m | 620 m |
+| 2018 | 52 | 285 m | 154 m | 572 m |
+| 2019 | 44 | 184 m | 128 m | 364 m |
+| 2020 | 53 | 272 m | 132 m | 792 m |
+| 2021 | 51 | 388 m | 218 m | 974 m |
+| 2022 | 20 | 893 m | 460 m | 2.2 km |
+| 2023 and January 2024 | 13 | 1.7 km | 1.4 km | 4.5 km |
 
 What the campaign says of the choices of a propagation:
 
 - **The space weather matters more than its forecast.** With the library's default, nominal space weather (F10.7 150,
-  Ap 4), the median after 7 days is 3.1 km; with the values of the day before, held fixed, 443 m; with those observed
-  each day, which nobody knows at the start, 427 m. Give the model [the space weather of each
+  Ap 4), the median after 7 days is 3.2 km; with the values of the day before, held fixed, 310 m; with those observed
+  each day, which nobody knows at the start, 292 m. Give the model [the space weather of each
   day](../reference/force-models.md#the-space-weather-of-each-day): the table below.
-- **Fit the drag when a past orbit is known.** The usual drag was too small on all the weeks but one: the factor that
-  fits a week has a median of 1.61 and lies between 1.15 and 2.23 on 90 % of them. The campaign cannot tell the area
+- **Fit the drag when a past orbit is known.** The usual drag was too small on 261 of the 286 weeks: the factor that
+  fits a week has a median of 1.36 and lies between 0.94 and 1.87 on 90 % of them. The campaign cannot tell the area
   and Cd of the satellite from the density of the model. The fitted drag gave a smaller error than the usual one on
-  249 of the 284 weeks.
+  218 of the 284 weeks. The factor also takes a part of the forces that the library [does not
+  model](#the-gm-of-the-earth-on-the-measured-orbit).
 - **What is not fitted.** The cross-track error is mostly the solid Earth tides, which the library does not model:
   the median of another independent reference tool with them is 3 m after 7 days, 29 m without them. The radial error is not attributed here.
 
@@ -1003,27 +1003,50 @@ same 286 weeks with the usual drag, along-track after 7 days:
 
 | Space weather | Median | 90 % of the weeks | Largest | 2017 to 2021, median | 2022 to January 2024, median |
 |---------------|--------|-------------------|---------|----------------------|------------------------------|
-| Nominal, the library's default | 3.1 km | 4.0 km | 10.4 km | 3.2 km | 1.9 km |
-| The values of the day before the start, held fixed | 443 m | 899 m | 7.4 km | 412 m | 1.5 km |
-| The table, measured up to the day before the start | 416 m | 805 m | 7.1 km | 406 m | 1.2 km |
-| The table, measured up to the day after the start: a state two days old when its orbit is computed | 426 m | 841 m | 6.7 km | 409 m | 1.3 km |
-| Observed each day, known after the fact only | 427 m | 809 m | 6.4 km | 414 m | 1.0 km |
+| Nominal, the library's default | 3.2 km | 4.1 km | 10.3 km | 3.3 km | 2.0 km |
+| The values of the day before the start, held fixed | 310 m | 764 m | 7.3 km | 281 m | 1.4 km |
+| The table, measured up to the day before the start | 281 m | 670 m | 7.0 km | 271 m | 1.0 km |
+| The table, measured up to the day after the start: a state two days old when its orbit is computed | 291 m | 706 m | 6.6 km | 274 m | 1.1 km |
+| Observed each day, known after the fact only | 292 m | 674 m | 6.2 km | 279 m | 867 m |
 
-Against nominal space weather, the table gives a smaller error on 275 of the 286 weeks; against the values of the day
-before held fixed, on 195: a small gain when the Sun is quiet, a larger one when it is active. With a quiet Sun it
+Against nominal space weather, the table gives a smaller error on 277 of the 286 weeks; against the values of the day
+before held fixed, on 190: a small gain when the Sun is quiet, a larger one when it is active. With a quiet Sun it
 does as well as the values observed each day: a better forecast of the space weather would not help, what is left
 comes from the density of the model and from the drag of the satellite. With an active Sun a perfect forecast would
 gain a little more. No rule forecasts a storm: the largest errors stay kilometres. The rule was chosen on the 59 weeks
-of Sentinel-1A from 2021 to 2023; on the 227 others, which played no part in that choice, the median is 401 m and 403
-m, against 412 m with the values held fixed and 3.2 km with the nominal ones.
+of Sentinel-1A from 2021 to 2023; on the 227 others, which played no part in that choice, the median is 265 m and 266
+m, against 277 m with the values held fixed and 3.3 km with the nominal ones.
 
 That other reference tool, given the same forces and the same states of the Sun and the Moon on one week out of six (48 weeks),
 stays within 0.31 m of the library radially, 0.08 m cross-track and 61 m along-track over the 7 days, 18 m at the
 median: the two agree far better with one another than either does with the satellite. With the
-rule of the table, written again in its own code, it stays as close: 62 m at most along-track, 18 m at the median.
+rule of the table, written again in its own code, it stays as close: 62 m at most along-track, 19 m at the median.
+
+### The GM Of The Earth On The Measured Orbit
+
+Since 14.0.0 the Earth has [the GM of a geocentric orbit](../reference/celestial-bodies.md#the-gm-of-a-body), the TT
+value of the IERS Conventions, where it had that of the kernels, a TDB value 1.5e-8 smaller. The measured orbit tells
+which one is right, because an error of GM moves the satellite along its orbit in proportion to the time, and one of the
+drag as its square: both are fitted to the along-track error of each of the same 48 weeks, with the space weather observed
+each day. The part in proportion to the time, mean of the weeks and its standard error:
+
+| Forces | GM of the kernels (before 14.0.0) | GM of a geocentric orbit |
+|--------|-----------------------------------|--------------------------|
+| Those above, the solid Earth tides and relativity, in the other reference tool | −18.8 ± 1.2 m a day | +0.6 ± 1.2 m a day |
+| Those above, in the library | −2.7 ± 3.0 m a day | +16.8 ± 3.0 m a day |
+
+With every force that counts at this level, the satellite follows the GM of a geocentric orbit, and that of the kernels
+is 15 standard errors away. The library alone shows the contrary, because it models neither the solid tides nor
+relativity: what they are worth on this orbit, about 16 m a day, nearly cancelled the former error of GM. That error is
+gone and the missing forces remain, to be added.
+
+On the whole campaign the change is a gain over several days and a small loss at their start. With the usual drag the
+median is 20 m instead of 16 m after 1 day, 54 m instead of 96 m after 3 and 310 m instead of 443 m after 7. With the
+drag fitted on the week before, whose factor took a part of the former error, it is 23 m instead of 15 m after 1 day, 63 m
+instead of 55 m after 3 and 175 m instead of 200 m after 7. The radial and the cross-track errors do not change.
 
 Each of the 48,000 hours or so of these weeks was also propagated from its own measured state, to look for a maneuver
-that the files do not mark: all stay within 3 m of the next hour but one, 208 m on 2022-10-10, where the published
+that the files do not mark: all stay within 4 m of the next hour but one, 207 m on 2022-10-10, where the published
 velocities are noisy by some mm/s while the positions stay smooth to a millimetre and the orbit goes on unchanged: no
 maneuver. No week starts from such a state (noise of the velocities under 0.001 mm/s at each start).
 
@@ -1035,7 +1058,7 @@ whose values can differ from those published on the day.
 `Sentinel1MeasuredOrbitTests` propagates three of these weeks, in 2019, 2021 and 2023, with both drags and with the
 table, and holds each error to about 1.1 times what was measured. The whole campaign is run by hand with
 [`tools/sentinel1_reference`](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/tree/main/tools/sentinel1_reference),
-whose `measurements.txt` gives the line of each week (2026-12-28, Linux).
+whose `measurements.txt` gives the line of each week (2027-01-01, Linux).
 
 *Contains modified Copernicus Sentinel data 2017 to 2024. Ap: GFZ Helmholtz Centre for Geosciences, CC BY 4.0 ([Matzka
 et al., 2021](https://doi.org/10.1029/2020SW002641)). F10.7: Dominion Radio Astrophysical Observatory and Natural
@@ -1508,7 +1531,7 @@ is given: on G3, seven fields within 0.4 m of radius and 1.5e-8 of GM gave 3.4e-
 | Model | Library | GMAT | Residual |
 |-------|---------|------|----------|
 | Frame | SPICE `J2000` | the state in `EarthICRF`, whose axes are those of `J2000` (the Sun of `de440s.bsp` equal to 2e-16); integration in `EarthMJ2000Eq`, the reports turned to ICRF by the constant rotation of the start (2.1e-7 rad) | none measurable |
-| Two-body, geopotential | the central term with the GM of `gm_de440.tpc`; EGM2008 to degree 70, its harmonics with its own GM and reference radius (#410) | the same field converted to GMAT's `.cof`: the kernel GM in the header, which GMAT applies to both terms, the radius of EGM2008, every coefficient times GM_EGM2008 / GM_kernel | identical field, to the 15 digits of the `.cof` |
+| Two-body, geopotential | the central term with the GM of `gm_de440.tpc`, given to the Earth of the cases since 14.0.0 (the default before); EGM2008 to degree 70, its harmonics with its own GM and reference radius (#410) | the same field converted to GMAT's `.cof`: the kernel GM in the header, which GMAT applies to both terms, the radius of EGM2008, every coefficient times GM_EGM2008 / GM_kernel | identical field, to the 15 digits of the `.cof` |
 | Earth orientation | `ITRF93`, `earth_latest_high_prec.bpc` | IAU-1976/FK5 with GMAT's EOP file | about 2.6e-8 rad at the epoch of the cases |
 | Third bodies | `de440s.bsp` | the same SPK through SPICE, the same GM | none measurable |
 | SRP | cannonball, two-circle shadow | spherical, the same flux at 1 AU, AU, Earth and Sun radii | Φ: GMAT leaves out the derivative of the shadow function (its own warning, quoted under the Φ table) |

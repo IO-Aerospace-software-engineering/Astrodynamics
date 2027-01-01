@@ -4,8 +4,8 @@ GMAT R2026a's propagations of the cases `propagator` 001, 002 and 003 of the con
 to the whole field, its GM and radius in the `.cof` header, which GMAT applies to the central term and to the
 harmonics. They are the runs `icrf` of the study of the pre-existing conformance cases (2026-10-27), the goldens that
 decision 17 of [#457](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/457) gives those
-cases. `GmatConformancePropagatorTests` compares the library with them, with
-`GeopotentialCentralTerm.ModelGravitationalParameter` (decision 18 of #457).
+cases. `GmatConformancePropagatorTests` compares the library with them: its Earth has the GM of EGM2008 since 14.0.0
+(#1136), an option before (decision 18 of #457).
 
 These files are not written by `tools/gmat_reference`, and `gmat-reference.yml` does not run them: they are copied from
 the study and kept here as they were run.

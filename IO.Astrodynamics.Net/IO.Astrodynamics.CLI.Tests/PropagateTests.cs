@@ -155,11 +155,11 @@ public class PropagateTests
             }
         }
 
-        // Assert against the 60-digit state, with the GM of the kernels of these tests (gm_de431). The start goes
+        // Assert against the 60-digit state, with the GM of the library's Earth (geocentric). The start goes
         // through AtEpoch (K): measured again on the Kepler solver of #453; twice the worst over Linux, Windows and
         // macOS arm64 (CI run 40413920226, 2026-10-26): 2.55e-16 (suite 156, macOS arm64) and 2.80e-16 (suite 155)
         Assert.StartsWith(Written(outputDirectory), res);
-        Assert.Equal(reference.Gm["gm_de431"], gm);
+        Assert.Equal(reference.Gm["geocentric"], gm);
         var (position, velocity) = c.At(0.0).RelativeError(start);
         _output.WriteLine($"MEASURE #452 PropagateFromEquinoctial_StartsAtTheReference, {name}: position " +
                           $"{position:E2}, velocity {velocity:E2} (relative)");

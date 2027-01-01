@@ -38,7 +38,9 @@ public class GravitationalAccelerationTest
             TimeSystem.Time.J2000Tdb,
             Frames.Frame.ICRF);
         var res = gravity.ComputeGravitationalAcceleration(parkingOrbit);
-        Assert.Equal(new Vector3(-8.620251632937341, 0.0, 0.0), res);
+        // -GM / r^2
+        Assert.Equal(new Vector3(-3.986004415e14 / (6800000.0 * 6800000.0), 0.0, 0.0), res, TestHelpers.VectorComparer);
+        Assert.Equal(-3.986004415e14 / (6800000.0 * 6800000.0), res.X, 1e-14);
     }
 
     [Fact]

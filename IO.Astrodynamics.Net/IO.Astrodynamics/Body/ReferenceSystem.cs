@@ -1,6 +1,7 @@
 // Copyright 2027. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using IO.Astrodynamics.DataProvider;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Propagator;
 using IO.Astrodynamics.TimeSystem;
@@ -50,10 +51,9 @@ public abstract class ReferenceSystem
     /// </summary>
     /// <exception cref="InvalidOperationException">The body has none finite and above 0: a body of the kernels without
     /// <c>BODYnnn_GM</c>.</exception>
-    public GravitationalParameter GravitationalParameter => Center.GivenGravitationalParameter ??
-        new GravitationalParameter(
-            OrbitalParameters.OrbitalParameters.ObserverGravitationalParameter(Center, "the reference system", "its gravitational parameter"),
-            TimeScale.TDB);
+    public GravitationalParameter GravitationalParameter => new(
+        OrbitalParameters.OrbitalParameters.ObserverGravitationalParameter(Center, "the reference system", "its gravitational parameter"),
+        TimeScale);
 
     /// <summary>The time argument of a propagation in this system.</summary>
     internal abstract PropagationTimeArgument TimeArgument { get; }
@@ -78,9 +78,44 @@ public abstract class ReferenceSystem
     internal static PropagationTimeArgument TimeArgumentOf(ILocalizable center) =>
         IsGeocentric(center) ? PropagationTimeArgument.Tt : PropagationTimeArgument.Tdb;
 
+    /// <summary>
+    /// The GM of a body from the record of its data provider: where the body is the centre, in the scale of its system, and
+    /// where it is not, in TDB, the scale of the planetary ephemerides.
+    /// </summary>
+    /// <remarks>
+    /// The kernels hold the GM of the ephemerides, in TDB. About the Earth, whose system counts TT seconds, the centre takes the
+    /// conventional value of that system instead (<see cref="GeocentricSystem.ConventionalGravitationalParameter"/>), and the
+    /// Earth as a third body keeps that of the kernels. A GM the record was given (a <see cref="DataProvider.MemoryDataProvider"/>, a custom
+    /// provider) is kept, in the scale of the system of the body.
+    /// </remarks>
+    internal static (double GM, double EphemerisGM) ResolveGravitationalParameter(CelestialItem item, CelestialBodyInfo information) =>
+        IsGeocentric(item) && information.HasKernelGM
+            ? (GeocentricSystem.ConventionalGravitationalParameter, information.GM)
+            : (information.GM, ToEphemeris(item, information.GM));
+
+    /// <summary>The GM given to a body, in the scale of its system and in TDB.</summary>
+    internal static (double GM, double EphemerisGM) ResolveGravitationalParameter(CelestialItem item, GravitationalParameter given) =>
+        (given.In(TimeArgumentOf(item).Scale).Value, given.In(TimeScale.TDB).Value);
+
+    /// <summary>
+    /// <paramref name="gm"/>, in the scale of the system of a body, in TDB: itself but for the Earth, and for a number that is
+    /// no gravitational parameter (0 for a body without one), which the users of a GM refuse.
+    /// </summary>
+    internal static double ToEphemeris(CelestialItem item, double gm) =>
+        IsGeocentric(item) && OrbitalParameters.OrbitalParameters.IsGravitationalParameter(gm)
+            ? new GravitationalParameter(gm, TimeScale.TT).In(TimeScale.TDB).Value
+            : gm;
+
     // About the Earth: GCRF and TT
     private sealed class GeocentricSystem(CelestialItem center) : ReferenceSystem(center)
     {
+        /// <summary>
+        /// The gravitational parameter of the Earth, its atmosphere included, in TT: 3.986004415e14 m³/s², the TT-compatible value
+        /// of the IERS Conventions (2010), IERS Technical Note 36, table 1.1 and its notes (3.986004418e14 in TCG), that of EGM2008 and the
+        /// one GMAT gives an orbit about the Earth.
+        /// </summary>
+        internal const double ConventionalGravitationalParameter = GeopotentialModelParameters.Egm2008GravitationalParameter;
+
         public override string InertialFrameName => "GCRF";
 
         internal override PropagationTimeArgument TimeArgument => PropagationTimeArgument.Tt;

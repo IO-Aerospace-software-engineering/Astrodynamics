@@ -255,7 +255,7 @@ public class EarthOrientationSettingTests
         int id = System.Threading.Interlocked.Decrement(ref _nextId);
         var earth = centre as CelestialBody ?? PlanetsAndMoons.EarthBody;
         double r0 = 6778137.0;
-        double v0 = System.Math.Sqrt(earth.GM / r0);
+        double v0 = System.Math.Sqrt(TestHelpers.EarthKernelGm.Value / r0); // the same state about the Earth and in SSB mode
         var geocentric = new StateVector(new Vector3(r0, 0.0, 0.0), new Vector3(0.0, v0 * System.Math.Cos(0.9), v0 * System.Math.Sin(0.9)),
             earth, epoch, Frames.Frame.ICRF);
         var initial = centre is CelestialBody ? geocentric : geocentric.RelativeTo(centre, Aberration.None).ToStateVector();

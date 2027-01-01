@@ -21,7 +21,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void Create()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
             TimeSystem.Time epoch = TimeSystem.Time.UtcNow.ToTdb();
             KeplerianElements ke = new KeplerianElements(20000, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -58,7 +58,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ToKeplerian()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
             TimeSystem.Time epoch = TimeSystem.Time.UtcNow.ToTdb();
             KeplerianElements ke = new KeplerianElements(20000, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -104,7 +104,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ToStateVector()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements ke = new KeplerianElements(6.800803544958167E+06, 1.353139738203394E-03,
                 5.171921958517460E+01 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -120,7 +120,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ToStateVector2()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             Astrodynamics.OrbitalParameters.OrbitalParameters ke = new KeplerianElements(6.800803544958167E+06, 1.353139738203394E-03,
                 5.171921958517460E+01 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -135,7 +135,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void SingularityZeroEccentricity()
         {
-            KeplerianElements original = new KeplerianElements(42000000, 0.0, 1.0, 2.0, 1.0, 0.5, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            KeplerianElements original = new KeplerianElements(42000000, 0.0, 1.0, 2.0, 1.0, 0.5, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             KeplerianElements transformed = original.ToStateVector().ToKeplerianElements();
             Assert.Equal(original.SemiMajorAxis(), transformed.SemiMajorAxis(), 3);
             Assert.Equal(original.Eccentricity(), transformed.Eccentricity(), 6);
@@ -148,7 +148,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void SingularityZeroEccentricityZeroInclination()
         {
-            KeplerianElements original = new KeplerianElements(42000000, 0.2, 0.3, 2.0, 1.0, 0.5, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            KeplerianElements original = new KeplerianElements(42000000, 0.2, 0.3, 2.0, 1.0, 0.5, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var originalSv = original.ToStateVector();
             KeplerianElements transformed = originalSv.ToKeplerianElements();
             Assert.Equal(original.SemiMajorAxis(), transformed.SemiMajorAxis(), 3);
@@ -160,7 +160,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void TrueAnomaly10()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements ke = new KeplerianElements(20000, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -172,7 +172,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void TrueAnomaly0()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements ke = new KeplerianElements(12800000.0, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -185,7 +185,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void TrueAnomaly180()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements ke = new KeplerianElements(20000, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -199,7 +199,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void TrueAnomaly300()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements ke = new KeplerianElements(20000, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -211,7 +211,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ExcentricityVector()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements ke = new KeplerianElements(7487.36, 0.0918, 0.0, 0.0, 0.0,
                 0.0 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -226,7 +226,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void AscendingNodeVector()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements ke = new KeplerianElements(8811.47, 0.228, IO.Astrodynamics.Constants.HalfPi * 0.5, 0.0, 0.0,
                 0.0 * IO.Astrodynamics.Constants.Deg2Rad, earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC), Frames.Frame.ICRF);
@@ -240,7 +240,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void DescendingNodeVector()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements ke = new KeplerianElements(8811.47, 0.228, IO.Astrodynamics.Constants.HalfPi * 0.5, 0.0, 0.0,
                 0.0 * IO.Astrodynamics.Constants.Deg2Rad, earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC), Frames.Frame.ICRF);
@@ -254,7 +254,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void EccentricAnomaly()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements ke = new KeplerianElements(20000, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -281,7 +281,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void SpecificOrbitalEnergyMomentum()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements ke = new KeplerianElements(6800811.78582, 0.00134,
                 51.71 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -295,7 +295,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void PerigeeVectorAnomaly()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements ke = new KeplerianElements(20000, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -312,7 +312,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ApogeeVectorAnomaly()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements ke = new KeplerianElements(20000, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -329,7 +329,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void TrueAnomalyToMeanAnomaly()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             KeplerianElements km0 = new KeplerianElements(20000, 0.3, 0.0, 0.0, 0.0, 0.0, earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
                 Frames.Frame.ICRF);
@@ -367,7 +367,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void Equality()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
             TimeSystem.Time epoch = TimeSystem.Time.UtcNow.ToTdb();
             KeplerianElements ke = new KeplerianElements(20000, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
@@ -400,7 +400,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         {
             KeplerianElements ke = new KeplerianElements(12000000, 0.0, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
-                50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthAtJ2000,
+                50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             Assert.Equal(100.0, ke.TrueLongitude() * Astrodynamics.Constants.Rad2Deg);
         }
@@ -410,7 +410,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         {
             KeplerianElements ke = new KeplerianElements(20000, 0.0, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
-                50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthAtJ2000,
+                50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.UtcNow.ToTdb(),
                 Frames.Frame.ICRF);
             Assert.Equal(100.0, ke.MeanLongitude() * Astrodynamics.Constants.Rad2Deg);
@@ -421,7 +421,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         {
             KeplerianElements ke = KeplerianElements.Parabolic(6800000.0, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
-                50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthAtJ2000,
+                50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.UtcNow.ToTdb(),
                 Frames.Frame.ICRF);
             Assert.True(ke.IsParabolic());
@@ -432,7 +432,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         {
             KeplerianElements ke = new KeplerianElements(20000, 0.0, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
-                50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthAtJ2000,
+                50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.UtcNow.ToTdb(),
                 Frames.Frame.ICRF);
             Assert.True(ke.IsCircular());
@@ -444,7 +444,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
             // A hyperbola has a < 0 (#738: a = 20000 m with e = 1.1 is refused since 11.0.0)
             KeplerianElements ke = new KeplerianElements(-20000, 1.1, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
-                50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthAtJ2000,
+                50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.UtcNow.ToTdb(),
                 Frames.Frame.ICRF);
             Assert.True(ke.IsHyperbolic());
@@ -453,7 +453,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void HyperbolicToState()
         {
-            var ke = new KeplerianElements(-6800000.0, 1.2, 0.2, 0.3, 0.4, 0.5, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var ke = new KeplerianElements(-6800000.0, 1.2, 0.2, 0.3, 0.4, 0.5, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var sv = ke.ToStateVector();
             var ke2 = sv.ToKeplerianElements();
             Assert.Equal(ke.SemiMajorAxis(), ke2.SemiMajorAxis(), 3);
@@ -469,7 +469,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ParabolicToState()
         {
-            var ke = KeplerianElements.Parabolic(6800000.0, 0.2, 0.3, 0.4, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var ke = KeplerianElements.Parabolic(6800000.0, 0.2, 0.3, 0.4, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var sv = ke.ToStateVector();
             var ke2 = sv.ToKeplerianElements();
             Assert.Equal(ke, ke2, TestHelpers.KeplerComparer);
@@ -478,7 +478,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void EllipticToState()
         {
-            var ke = new KeplerianElements(6800000.0, 0.2, 0.2, 0.3, 0.4, 0.5, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var ke = new KeplerianElements(6800000.0, 0.2, 0.2, 0.3, 0.4, 0.5, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var sv = ke.ToStateVector();
             var ke2 = sv.ToKeplerianElements();
             Assert.Equal(ke.SemiMajorAxis(), ke2.SemiMajorAxis(), 3);
@@ -494,7 +494,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void HyperbolicToEquinoctial()
         {
-            var ke = new KeplerianElements(-6800000.0, 1.2, 0.2, 0.3, 0.4, 0.5, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var ke = new KeplerianElements(-6800000.0, 1.2, 0.2, 0.3, 0.4, 0.5, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var eq = ke.ToEquinoctial();
             var ke2 = eq.ToKeplerianElements();
             Assert.Equal(ke, ke2, TestHelpers.KeplerComparer);
@@ -503,7 +503,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ParabolicToEquinoctial()
         {
-            var ke = KeplerianElements.Parabolic(6800000.0, 0.2, 0.3, 0.4, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var ke = KeplerianElements.Parabolic(6800000.0, 0.2, 0.3, 0.4, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var eq = ke.ToEquinoctial();
             var ke2 = eq.ToKeplerianElements();
             Assert.Equal(ke, ke2, TestHelpers.KeplerComparer);
@@ -512,7 +512,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void EllipticToEquinoctial()
         {
-            var ke = new KeplerianElements(6800000.0, 0.2, 0.2, 0.3, 0.4, 0.5, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var ke = new KeplerianElements(6800000.0, 0.2, 0.2, 0.3, 0.4, 0.5, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var eq = ke.ToEquinoctial();
             var ke2 = eq.ToKeplerianElements();
             Assert.Equal(ke, ke2, TestHelpers.KeplerComparer);
@@ -523,7 +523,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         {
             KeplerianElements ke = new KeplerianElements(6800000.0, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 40.0 * IO.Astrodynamics.Constants.Deg2Rad,
-                50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthAtJ2000,
+                50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.UtcNow.ToTdb(),
                 Frames.Frame.ICRF);
             Assert.Equal(5100000.0, ke.SemiLatusRectum(), 6);
@@ -533,7 +533,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         public void ParabolicPerigeeRadius()
         {
             KeplerianElements ke = KeplerianElements.Parabolic(6800000.0, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
-                40.0 * IO.Astrodynamics.Constants.Deg2Rad, 50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthAtJ2000,
+                40.0 * IO.Astrodynamics.Constants.Deg2Rad, 50.0 * IO.Astrodynamics.Constants.Deg2Rad, 10.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.UtcNow.ToTdb(), Frames.Frame.ICRF);
             Assert.Equal(6800000.0, ke.PerigeeRadius(), 6);
         }
@@ -543,7 +543,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         {
             var epoch = TimeSystem.Time.J2000Tdb;
             KeplerianElements ke = new KeplerianElements(8000000.0, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
-                40.0 * IO.Astrodynamics.Constants.Deg2Rad, 50.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, TestHelpers.EarthAtJ2000,
+                40.0 * IO.Astrodynamics.Constants.Deg2Rad, 50.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0, TestHelpers.EarthWithKernelGm,
                 epoch, Frames.Frame.ICRF);
             var orbitalPeriod = ke.Period();
             var expectedApogeeTime = epoch + 0.5 * orbitalPeriod;
@@ -556,7 +556,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         {
             var epoch = TimeSystem.Time.J2000Tdb;
             KeplerianElements ke = new KeplerianElements(8000000.0, 0.5, 30.0 * IO.Astrodynamics.Constants.Deg2Rad,
-                40.0 * IO.Astrodynamics.Constants.Deg2Rad, 50.0 * IO.Astrodynamics.Constants.Deg2Rad, Astrodynamics.Constants.PI, TestHelpers.EarthAtJ2000,
+                40.0 * IO.Astrodynamics.Constants.Deg2Rad, 50.0 * IO.Astrodynamics.Constants.Deg2Rad, Astrodynamics.Constants.PI, TestHelpers.EarthWithKernelGm,
                 epoch, Frames.Frame.ICRF);
             var orbitalPeriod = ke.Period();
             var expectedApogeeTime = epoch + 0.5 * orbitalPeriod;
@@ -580,7 +580,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
                 double raan = random.NextDouble() * IO.Astrodynamics.Constants.TwoPi;
                 double aop = random.NextDouble() * IO.Astrodynamics.Constants.TwoPi;
                 double m = random.NextDouble() * IO.Astrodynamics.Constants.TwoPi;
-                yield return new KeplerianElements(ApsisSemiMajorAxes[k % ApsisSemiMajorAxes.Length], e, i, raan, aop, m, TestHelpers.EarthAtJ2000,
+                yield return new KeplerianElements(ApsisSemiMajorAxes[k % ApsisSemiMajorAxes.Length], e, i, raan, aop, m, TestHelpers.EarthWithKernelGm,
                     TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             }
         }
@@ -588,7 +588,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         // The position of the conic of the elements at a mean anomaly, by SPICE conics (N0067), the reference of the apsides
         internal static Vector3 SpiceConicPosition(double a, double e, double i, double raan, double aop, double meanAnomaly)
         {
-            var ke = new KeplerianElements(a, e, i, raan, aop, meanAnomaly, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var ke = new KeplerianElements(a, e, i, raan, aop, meanAnomaly, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             return SpiceApi.Instance.ConvertConicElementsToStateVector(ke).Position;
         }
 
@@ -670,10 +670,10 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [InlineData(0.7)]
         public void ApsisVectors_OfMeanElements_Throw_AsTheirEccentricityVectorDoes(double e)
         {
-            var mean = new KeplerianElements(7000e3, e, 0.5, 1.0, 2.0, 0.3, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF,
+            var mean = new KeplerianElements(7000e3, e, 0.5, 1.0, 2.0, 0.3, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF,
                 null, null, null, OrbitalElementsType.Mean);
             var meanEquinoctial = new EquinoctialElements(7000e3 * (1.0 - e * e), e * System.Math.Cos(3.0), e * System.Math.Sin(3.0),
-                System.Math.Tan(0.25) * System.Math.Cos(1.0), System.Math.Tan(0.25) * System.Math.Sin(1.0), 3.3, TestHelpers.EarthAtJ2000,
+                System.Math.Tan(0.25) * System.Math.Cos(1.0), System.Math.Tan(0.25) * System.Math.Sin(1.0), 3.3, TestHelpers.EarthWithKernelGm,
                 TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF, null, OrbitalElementsType.Mean);
 
             foreach (IO.Astrodynamics.OrbitalParameters.OrbitalParameters orbit in new IO.Astrodynamics.OrbitalParameters.OrbitalParameters[] { mean, meanEquinoctial })

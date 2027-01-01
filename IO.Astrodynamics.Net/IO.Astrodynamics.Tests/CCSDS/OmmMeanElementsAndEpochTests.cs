@@ -199,13 +199,13 @@ public class OmmMeanElementsAndEpochTests
     {
         // e = 1 − 1e-6, the double 0.99999899999999997 (1 − e = 1.0000000000287557e-6), is elliptical for the library
         // (IsElliptical) and accepted. Reference: tools/near_parabolic_mean_elements/reference.py at that double, 50 digits,
-        // the kernel GM: q = a (1 − e) = 6.7948630336539880174 m, and the true anomaly of Kepler's equation at M = 30°,
+        // the GM of a geocentric orbit: q = a (1 − e) = 6.7948630677076888814 m, and the true anomaly of Kepler's equation at M = 30°,
         // 3.1401083279070511055 rad, the reading of the message's theory (the band's Barker reading gives 51.79°)
         var elements = WithMeanMotionAndEccentricity(1.0 - 1E-06).ToMeanElements();
 
         Assert.False(elements.IsParabolic());
         Assert.True(elements.IsElliptical());
-        Assert.True(System.Math.Abs(elements.PerigeeRadius() - 6.7948630336539880174) <= PerigeeRadiusBound * 6.7948630336539880174,
+        Assert.True(System.Math.Abs(elements.PerigeeRadius() - 6.7948630677076888814) <= PerigeeRadiusBound * 6.7948630677076888814,
             $"q = {elements.PerigeeRadius():R}");
         Assert.True(System.Math.Abs(elements.TrueAnomaly() - 3.1401083279070511055) <= TrueAnomalyBound,
             $"ν = {elements.TrueAnomaly():R}");

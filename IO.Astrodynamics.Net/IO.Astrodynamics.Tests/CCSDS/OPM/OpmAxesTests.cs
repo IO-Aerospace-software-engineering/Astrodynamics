@@ -100,7 +100,8 @@ public class OpmAxesTests
     };
 
     private static TimeSystem.Time Utc(DateTime epoch) => new(epoch, TimeScale.UTC);
-    private static CelestialBody Earth() => new(PlanetsAndMoons.Earth);
+    // The Earth of the reference: the two-body motion that turns the axes of TNW takes its GM
+    private static CelestialBody Earth() => new(PlanetsAndMoons.Earth, gravitationalParameter: TestHelpers.EarthKernelGm);
 
     private static StateVector State(Vector3 position, Vector3 velocity, Frames.Frame? frame = null, TimeSystem.Time? epoch = null) =>
         new(position, velocity, Earth(), epoch ?? Utc(Epoch), frame ?? Frames.Frame.ICRF);
@@ -164,7 +165,7 @@ public class OpmAxesTests
 
         // The same through the message, whose units and decimals round the state
         var opm = Message(reference.Position, reference.Velocity, covariance: reference.Turned[ReferenceOf(frame)], covarianceFrame: frame);
-        var read = opm.ToStateVector();
+        var read = opm.ToStateVector(Earth());
         AssertClose(reference.Covariance, read.Covariance!.Value, $"{name}, {frame}, Opm.ToStateVector");
         Assert.Equal(Frames.Frame.ICRF, read.Frame);
         Assert.Equal(opm.Data.StateVector.ToStateVector(Earth(), Frames.Frame.ICRF).Position, read.Position);
@@ -188,7 +189,7 @@ public class OpmAxesTests
     {
         var reference = Cases.Value["leo"];
         var opm = Message(reference.Position, reference.Velocity, stateFrame, reference.Covariance, covarianceFrame);
-        var state = opm.ToStateVector();
+        var state = opm.ToStateVector(Earth());
         Assert.Equal(opm.Data.Covariance.ToMatrixWithUnitConversion(), state.Covariance!.Value);
         Assert.Equal(opm.Data.StateVector.X * 1000.0, state.Position.X);
         Assert.Equal(opm.Data.StateVector.ZDot * 1000.0, state.Velocity.Z);
@@ -201,7 +202,7 @@ public class OpmAxesTests
         // The one rotation of the library from RTN, StateVector.RotateCovarianceFromRtn, that of Cdm.ToStateVector
         var reference = Cases.Value["leo"];
         var opm = Message(reference.Position, reference.Velocity, covariance: reference.Turned["RTN"], covarianceFrame: "RTN");
-        var state = opm.ToStateVector();
+        var state = opm.ToStateVector(Earth());
         var cdm = state.RotateCovarianceFromRtn(opm.Data.Covariance.ToMatrixWithUnitConversion());
         Assert.Equal(Matrix.Create(6, 6, (i, j) => 0.5 * (cdm[i, j] + cdm[j, i])), state.Covariance!.Value);
 
@@ -275,7 +276,7 @@ public class OpmAxesTests
         // SOFA (the columns of which are the images of the TEME axes), the covariance is that of the ICRF state
         var reference = Cases.Value["leo"];
         var given = covarianceFrame == "ICRF" ? reference.Covariance : reference.Turned[covarianceFrame];
-        var state = Message(reference.Position, reference.Velocity, "TEME", given, covarianceFrame).ToStateVector();
+        var state = Message(reference.Position, reference.Velocity, "TEME", given, covarianceFrame).ToStateVector(Earth());
         Assert.Equal(Frames.Frame.TEME, state.Frame);
         if (covarianceFrame != "ICRF")
         {
@@ -300,7 +301,7 @@ public class OpmAxesTests
         var position = new Vector3(6_778_137.0, 1000.0, -2000.0);
         var velocity = new Vector3(10.0, 6_000.0, 4_300.0);
         var given = Cases.Value["leo"].Turned["RTN"];
-        var state = Message(position, velocity, "ITRF2000", given, covarianceFrame).ToStateVector();
+        var state = Message(position, velocity, "ITRF2000", given, covarianceFrame).ToStateVector(Earth());
         Assert.Equal(Frames.Frame.ITRF93, state.Frame);
         Assert.Equal(position.X, state.Position.X, 6);
 
@@ -327,7 +328,7 @@ public class OpmAxesTests
     public void ToStateVector_ACovarianceInItrf_OfAnInertialState_TakesTheJacobianOfTheRotatingFrame()
     {
         var reference = Cases.Value["leo"];
-        var state = Message(reference.Position, reference.Velocity, covariance: reference.Covariance, covarianceFrame: "itrf-93").ToStateVector();
+        var state = Message(reference.Position, reference.Velocity, covariance: reference.Covariance, covarianceFrame: "itrf-93").ToStateVector(Earth());
         var sxform = Body.CspiceDirect.Sxform("ITRF93", "J2000", state.Epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds);
         var m = Matrix.Create(6, 6, (i, j) => sxform[6 * i + j]);
         AssertClose(m * reference.Covariance * m.Transpose(), state.Covariance!.Value, "ITRF93 to ICRF");
@@ -346,7 +347,7 @@ public class OpmAxesTests
             var fixedState = inertial.ToFrame(itrs);
             foreach (var axes in new[] { "RTN", "TNW", "RSW_ROTATING", "TNW_ROTATING" })
             {
-                var state = Message(fixedState.Position, fixedState.Velocity, "ITRF2020", reference.Turned[axes], axes).ToStateVector();
+                var state = Message(fixedState.Position, fixedState.Velocity, "ITRF2020", reference.Turned[axes], axes).ToStateVector(Earth());
                 Assert.IsType<Frames.ItrsFrame>(state.Frame);
                 AssertClose(reference.Covariance, state.ToFrame(Frames.Frame.ICRF).Covariance!.Value, axes, 1.0e-11);
             }
@@ -431,7 +432,7 @@ public class OpmAxesTests
         var s = source.Data.StateVector;
         var opm = new Opm(source.Header, new OpmMetadata("SAT", "2020-001A", "EARTH", "ICRF", "GPS"),
             new OpmData(new OpmStateVector(epoch, s.X, s.Y, s.Z, s.XDot, s.YDot, s.ZDot), mass: 500.0, covariance: source.Data.Covariance));
-        var spacecraft = opm.ToSpacecraft(-1001);
+        var spacecraft = opm.ToSpacecraft(-1001, observer: Earth());
         var window = new Window(opm.GetEpoch(), TimeSpan.FromDays(1));
         var solution = spacecraft.Propagate(window, new PropagationOptions());
         var rtn = solution.GetStateVector(window.EndDate).RotateCovarianceToRtn(solution.GetCovariance(window.EndDate));
@@ -487,7 +488,7 @@ public class OpmAxesTests
         var opm = Message(position, velocity, "TEME", Diagonal(variances), frameEpoch: DateTime.Parse(date));
         foreach (var covarianceFrame in new[] { null, "TEME" })
         {
-            var state = Message(position, velocity, "TEME", Diagonal(variances), covarianceFrame, frameEpoch: DateTime.Parse(date)).ToStateVector();
+            var state = Message(position, velocity, "TEME", Diagonal(variances), covarianceFrame, frameEpoch: DateTime.Parse(date)).ToStateVector(Earth());
             Assert.Equal(Frames.Frame.ICRF, state.Frame);
             LabelAssert.Equal(Utc(Epoch), state.Epoch);
             double dr = (state.Position - expected.Position).Magnitude(), dv = (state.Velocity - expected.Velocity).Magnitude();
@@ -513,7 +514,7 @@ public class OpmAxesTests
         // of the reference state; in ICRF it is as given
         var reference = Cases.Value["leo"];
         var given = covarianceFrame == "ICRF" ? reference.Covariance : reference.Turned[covarianceFrame];
-        var state = Message(reference.Position, reference.Velocity, "TEME", given, covarianceFrame, frameEpoch: new DateTime(2000, 1, 1, 12, 0, 0)).ToStateVector();
+        var state = Message(reference.Position, reference.Velocity, "TEME", given, covarianceFrame, frameEpoch: new DateTime(2000, 1, 1, 12, 0, 0)).ToStateVector(Earth());
         var covariance = state.Covariance!.Value;
         if (covarianceFrame == "ICRF")
         {
@@ -546,8 +547,8 @@ public class OpmAxesTests
         // The same covariance given on the axes of the state, which the reference of SOFA checks above
         var reference = Cases.Value["leo"];
         var date = new DateTime(2000, 1, 1, 12, 0, 0);
-        var expected = Message(reference.Position, reference.Velocity, "TEME", reference.Covariance, "TEME", frameEpoch: date).ToStateVector();
-        var actual = Message(reference.Position, reference.Velocity, "TEME", reference.Turned[covarianceFrame], covarianceFrame, frameEpoch: date).ToStateVector();
+        var expected = Message(reference.Position, reference.Velocity, "TEME", reference.Covariance, "TEME", frameEpoch: date).ToStateVector(Earth());
+        var actual = Message(reference.Position, reference.Velocity, "TEME", reference.Turned[covarianceFrame], covarianceFrame, frameEpoch: date).ToStateVector(Earth());
         Assert.Equal(Frames.Frame.ICRF, actual.Frame);
         AssertClose(expected.Covariance!.Value, actual.Covariance!.Value, $"TEME of another date, {covarianceFrame}");
     }

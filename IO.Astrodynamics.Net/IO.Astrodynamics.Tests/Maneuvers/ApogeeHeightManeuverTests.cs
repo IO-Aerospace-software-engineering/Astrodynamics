@@ -34,7 +34,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void TargetIsARadiusFromTheCentre()
         {
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             double mu = earth.GM;
             double r1 = earth.EquatorialRadius + 400e3;
             double r2 = earth.EquatorialRadius + 1000e3;
@@ -66,7 +66,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             FuelTank fuelTank10 = new FuelTank("My fuel tank10", 4000.0, 3000.0, "ft2021", "sn0");
             Engine eng = new Engine("My engine", 350.0, 50.0, fuelTank10, "model 1", "sn1");
 
-            ApogeeHeightManeuver apogeeHeightManeuver = new ApogeeHeightManeuver(151000000.0, eng, new TimeSystem.Time(new DateTime(2021, 01, 01),TimeScale.TDB), TimeSpan.FromDays(1.0), TestHelpers.EarthAtJ2000);
+            ApogeeHeightManeuver apogeeHeightManeuver = new ApogeeHeightManeuver(151000000.0, eng, new TimeSystem.Time(new DateTime(2021, 01, 01),TimeScale.TDB), TimeSpan.FromDays(1.0), TestHelpers.EarthWithKernelGm);
 
             Assert.NotNull(apogeeHeightManeuver.Engine);
             Assert.Equal(TimeSpan.FromDays(1.0), apogeeHeightManeuver.HoldDuration);
@@ -94,13 +94,13 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void TryExecuteIncreaseApogee()
         {
-            var orbitalParams = new StateVector(new Vector3(6678000.0, 0.0, 0.0), new Vector3(0.0, 7727.0, 0.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var orbitalParams = new StateVector(new Vector3(6678000.0, 0.0, 0.0), new Vector3(0.0, 7727.0, 0.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var spc = new Spacecraft(-666, "GenericSpacecraft", 1000.0, orbitalParams, 3000.0, new Clock("GenericClk", 65536));
             spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
             spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
 
-            ApogeeHeightManeuver maneuver = new ApogeeHeightManeuver(42164000.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthAtJ2000);
+            ApogeeHeightManeuver maneuver = new ApogeeHeightManeuver(42164000.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthWithKernelGm);
 
             var res = maneuver.TryExecute(orbitalParams);
             // The state after the impulse, the given state unchanged (#588)
@@ -117,13 +117,13 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void TryExecuteDecreaseApogee()
         {
-            var orbitalParams = new StateVector(new Vector3(42164000.0, 0.0, 0.0), new Vector3(0.0, 3075.0, 0.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var orbitalParams = new StateVector(new Vector3(42164000.0, 0.0, 0.0), new Vector3(0.0, 3075.0, 0.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var spc = new Spacecraft(-666, "GenericSpacecraft", 1000.0, orbitalParams, 3000.0, new Clock("GenericClk", 65536));
             spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
             spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
 
-            ApogeeHeightManeuver maneuver = new ApogeeHeightManeuver(6678000.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthAtJ2000);
+            ApogeeHeightManeuver maneuver = new ApogeeHeightManeuver(6678000.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, TestHelpers.EarthWithKernelGm);
 
             var res = maneuver.TryExecute(orbitalParams);
             // The state after the impulse, the given state unchanged (#588)
@@ -143,7 +143,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void ToOpmManeuverParameters_AreTheExecutedImpulseInCcsdsUnits()
         {
-            var orbitalParams = new StateVector(new Vector3(6678000.0, 0.0, 0.0), new Vector3(0.0, 7727.0, 0.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var orbitalParams = new StateVector(new Vector3(6678000.0, 0.0, 0.0), new Vector3(0.0, 7727.0, 0.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var spc = new Spacecraft(-1108, "GenericSpacecraft1108", 1000.0, orbitalParams, 3000.0, new Clock("GenericClk1108", 65536));
             spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
@@ -152,7 +152,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                 spc.Engines.First(),
                 new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB),
                 TimeSpan.Zero,
-                TestHelpers.EarthAtJ2000);
+                TestHelpers.EarthWithKernelGm);
 
             Assert.Throws<InvalidOperationException>(() => maneuver.ToOpmManeuverParameters());
 
@@ -192,7 +192,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [InlineData("GCRF", -7633)]
         public void ToOpmManeuverParameters_ByDefault_NamesTheFrameOfTheDeltaV(string frameName, int naifId)
         {
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             var frame = frameName switch { "ECLIPJ2000" => Frames.Frame.ECLIPJ2000, "GCRF" => Frames.Frame.GCRF, _ => Frames.Frame.ICRF };
             const double r = 6678000.0, v = 7727.0, ra = 42164000.0;
             var icrf = new StateVector(new Vector3(r, 0.0, 0.0), new Vector3(0.0, v, 0.0), earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
@@ -237,13 +237,13 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void ToOpmManeuverParameters_AfterTheReArm_Throws()
         {
-            var state = new StateVector(new Vector3(6678000.0, 0.0, 0.0), new Vector3(0.0, 7727.0, 0.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var state = new StateVector(new Vector3(6678000.0, 0.0, 0.0), new Vector3(0.0, 7727.0, 0.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ECLIPJ2000);
             var spc = new Spacecraft(-7634, "Opm7634", 1000.0, state, 3000.0, new Clock("Opm7634_CLK", 65536));
             spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
             spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
             var maneuver = new ApogeeHeightManeuver(42164000.0, spc.Engines.First(), new TimeSystem.Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero,
-                TestHelpers.EarthAtJ2000);
+                TestHelpers.EarthWithKernelGm);
             spc.SetManeuvers(maneuver);
             maneuver.TryExecute(state);
             Assert.Equal("ECLIPJ2000", maneuver.ToOpmManeuverParameters().ManRefFrame);
@@ -260,12 +260,12 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         [Fact]
         public void ATargetOrbitInAnotherFrame_IsRejectedByThePlan()
         {
-            var orbitalParams = new StateVector(new Vector3(6678000.0, 0.0, 0.0), new Vector3(0.0, 7727.0, 0.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var orbitalParams = new StateVector(new Vector3(6678000.0, 0.0, 0.0), new Vector3(0.0, 7727.0, 0.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var spc = new Spacecraft(-1109, "GenericSpacecraft1109", 1000.0, orbitalParams, 3000.0, new Clock("GenericClk1109", 65536));
             spc.AddFuelTank(new FuelTank("ft", 1000.0, 900.0, "ftA", "123456"));
             spc.AddEngine(new Engine("eng", 450, 50, spc.FuelTanks.First(), "engmk1", "12345"));
-            var target = new KeplerianElements(42164000.0, 0.0, 0.0, 0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ECLIPJ2000);
+            var target = new KeplerianElements(42164000.0, 0.0, 0.0, 0.0, 0.0, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ECLIPJ2000);
 
             var maneuver = new PlaneAlignmentManeuver(target, spc.Engines.First(), TimeSystem.Time.J2000Tdb, TimeSpan.Zero);
             Assert.Equal("maneuvers", Assert.Throws<ArgumentException>(() => spc.SetManeuvers(maneuver)).ParamName);

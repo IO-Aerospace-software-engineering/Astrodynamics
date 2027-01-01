@@ -23,7 +23,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void Create()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             Vector3 pos = new Vector3(1.0, 2.0, 3.0);
             Vector3 vel = new Vector3(4.0, 5.0, 6.0);
@@ -39,7 +39,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void Inverse()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             Vector3 pos = new Vector3(1.0, 2.0, 3.0);
             Vector3 vel = new Vector3(4.0, 5.0, 6.0);
@@ -52,7 +52,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void Add()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             Vector3 pos = new Vector3(1.0, 2.0, 3.0);
             Vector3 vel = new Vector3(4.0, 5.0, 6.0);
@@ -69,7 +69,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void AddExcept()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             Vector3 pos = new Vector3(1.0, 2.0, 3.0);
             Vector3 vel = new Vector3(4.0, 5.0, 6.0);
@@ -85,7 +85,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void Eccentricity()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(-6.116559469556896E+06, -1.546174698676721E+06, 2.521950157430313E+06),
                 new Vector3(-8.078523150700097E+02, -5.477647950892673E+03, -5.297615757935174E+03), earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
@@ -96,7 +96,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void EccentricityVector()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 8000.0, 0.0), earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
                 Frames.Frame.ICRF);
@@ -124,7 +124,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void SpecificOrbitalEnergyMomentum()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(-6.116559469556896E+06, -1.546174698676721E+06, 2.521950157430313E+06),
                 new Vector3(-8.078523150700097E+02, -5.477647950892673E+03, -5.297615757935174E+03), earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
@@ -136,7 +136,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void Inclination()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 5000.0, 5000.0), earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
                 Frames.Frame.ICRF);
@@ -146,7 +146,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void SemiMajorAxis()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(8000000.0, 0.0, 0.0), new Vector3(0.0, 6000.0, 6000.0), earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
                 Frames.Frame.ICRF);
@@ -156,7 +156,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void AscendingNodeVector()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(8000000.0, 0.0, 0.0), new Vector3(0.0, 6000.0, 0.0), earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
                 Frames.Frame.ICRF);
@@ -169,7 +169,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void AscendingNode()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(9208000.0, 3352000, 0.0), new Vector3(-1750, 4830, 5140), earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
                 Frames.Frame.ICRF);
@@ -183,7 +183,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ArgumentOfPeriapis()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(8237000.0, 17000.0, 5308000.0), new Vector3(-2000.0, 6000.0, 3000.0), earth,
                 new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC), Frames.Frame.ICRF);
@@ -199,7 +199,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void TrueAnomaly()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(5070000.0, -2387000.0, 1430000.0), new Vector3(2450.0, 6350.0, 6440.0), earth,
                 new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC), Frames.Frame.ICRF);
@@ -215,7 +215,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void EccentricAnomaly()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(6700000.0, 2494000.0, 0.0), new Vector3(-2150.0, 8850.0, 0.0), earth,
                 new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC), Frames.Frame.ICRF);
@@ -226,7 +226,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void MeanAnomaly()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(-5775.068936894231E+03, -3372.353197848874E+03, 651.695854037289E+03),
                 new Vector3(-0.661469579672604E+03, -7.147573777688288E+03, -2.915719736461653E+03), earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
@@ -238,7 +238,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void Period()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(-5775.068936894231E+03, -3372.353197848874E+03, 651.695854037289E+03),
                 new Vector3(-0.661469579672604E+03, -7.147573777688288E+03, -2.915719736461653E+03), earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
@@ -250,7 +250,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void MeanMotion()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             StateVector sv = new StateVector(new Vector3(-5775.068936894231E+03, -3372.353197848874E+03, 651.695854037289E+03),
                 new Vector3(-0.661469579672604E+03, -7.147573777688288E+03, -2.915719736461653E+03), earth, new TimeSystem.Time(DateTime.UtcNow, TimeScale.UTC),
@@ -281,7 +281,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ToNonInertialFrame()
         {
-            CelestialBody earth = PlanetsAndMoons.EarthBody;
+            CelestialBody earth = TestHelpers.EarthWithKernelGm;
 
             var epoch = new TimeSystem.Time(2000, 1, 1, 12, 0, 0, TimeScale.TDB);
             var earthFrame = new Frames.Frame("ITRF93");
@@ -304,7 +304,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void PerigeeVelocity()
         {
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             var sv = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 8000.0, 0.0), earth, earth.InitialOrbitalParameters.Epoch, Frames.Frame.ICRF);
             Assert.Equal(8000.0, sv.PerigeeVelocity(), 6);
         }
@@ -312,7 +312,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ApogeeVelocity()
         {
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             var sv = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 8000.0, 0.0), earth, earth.InitialOrbitalParameters.Epoch, Frames.Frame.ICRF);
             Assert.Equal(6654.4277759934785, sv.ApogeeVelocity());
         }
@@ -320,7 +320,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void Equality()
         {
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             var sv = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 8000.0, 0.0), earth, earth.InitialOrbitalParameters.Epoch, Frames.Frame.ICRF);
             var sv2 = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 8000.0, 0.0), earth, earth.InitialOrbitalParameters.Epoch, Frames.Frame.ICRF);
             var sv3 = new StateVector(new Vector3(6900000.0, 0.0, 0.0), new Vector3(0.0, 8000.0, 0.0), earth, earth.InitialOrbitalParameters.Epoch, Frames.Frame.ICRF);
@@ -340,7 +340,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ToKeplerian()
         {
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             var sv = earth.GetEphemeris(TimeSystem.Time.J2000Tdb, TestHelpers.Sun, Frames.Frame.ICRF, Aberration.None);
             LabelAssert.Equal(
                 new StateVector(new Vector3(-26499033677.425095, 132757417338.33946, 57556718470.53819),
@@ -361,11 +361,11 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         public void ToKeplerianSingularity()
         {
             var svOrigin =
-                new StateVector(new Vector3(0, 6700000, 0), new Vector3(7900, 0, 0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+                new StateVector(new Vector3(0, 6700000, 0), new Vector3(7900, 0, 0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
 
             var keOrigin = svOrigin.ToKeplerianElements();
             LabelAssert.Equal(new KeplerianElements(7045497.0180164594, 0.0490379908093026, 3.141592653589793, 0.0,
-                4.71238898038469, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF), keOrigin);
+                4.71238898038469, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF), keOrigin);
             var svFinal = keOrigin.ToStateVector();
             Assert.Equal(svFinal, svOrigin, TestHelpers.StateVectorComparer);
         }
@@ -375,7 +375,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         {
             KeplerianElements ke = KeplerianElements.Parabolic(6800000.0, 10.0 * IO.Astrodynamics.Constants.Deg2Rad,
                 20.0 * IO.Astrodynamics.Constants.Deg2Rad,
-                30.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+                30.0 * IO.Astrodynamics.Constants.Deg2Rad, 0.0 * IO.Astrodynamics.Constants.Deg2Rad, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var sv = ke.ToStateVector();
             var svref = SpiceApi.Instance.ConvertConicElementsToStateVector(ke);
@@ -387,14 +387,14 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         public void ToEquatorial()
         {
             var moon = TestHelpers.MoonAtJ2000;
-            var ra = moon.GetEphemeris(TimeSystem.Time.J2000Tdb, TestHelpers.EarthAtJ2000, Frames.Frame.ICRF, Aberration.None).ToEquatorial();
+            var ra = moon.GetEphemeris(TimeSystem.Time.J2000Tdb, TestHelpers.EarthWithKernelGm, Frames.Frame.ICRF, Aberration.None).ToEquatorial();
             LabelAssert.Equal(Equatorial.FromRightAscensionDeclination(3.8824377884372114, -0.19024413568211912, 402448639.8873273, TimeSystem.Time.J2000Tdb), ra);
         }
 
         [Fact]
         public void RelativeTo()
         {
-            var originalSV = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 8000.0, 0.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var originalSV = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 8000.0, 0.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var moonSv = originalSV.RelativeTo(TestHelpers.MoonAtJ2000, Aberration.None).ToStateVector();
             Assert.Equal(
@@ -406,15 +406,15 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void RelativeToAndRevert()
         {
-            var originalSV = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 8000.0, 0.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var originalSV = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 8000.0, 0.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var svSSB = originalSV.RelativeTo(Barycenters.SolarSystemBarycenter, Aberration.None).ToStateVector();
-            var svEarth = svSSB.RelativeTo(TestHelpers.EarthAtJ2000, Aberration.None).ToStateVector();
+            var svEarth = svSSB.RelativeTo(TestHelpers.EarthWithKernelGm, Aberration.None).ToStateVector();
             var deltaP = svEarth.Position - originalSV.Position;
             var deltaV = svEarth.Velocity - originalSV.Velocity;
             Assert.Equal(Vector3.Zero, deltaP);
             Assert.Equal(Vector3.Zero, deltaV);
-            Assert.Equal(TestHelpers.EarthAtJ2000, svEarth.Observer);
+            Assert.Equal(TestHelpers.EarthWithKernelGm, svEarth.Observer);
             LabelAssert.Equal(TimeSystem.Time.J2000Tdb, svEarth.Epoch);
             Assert.Equal(Frames.Frame.ICRF, svEarth.Frame);
         }
@@ -422,7 +422,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void EllipticToKeplerian()
         {
-            var originalSV = new StateVector(new Vector3(6800000.0, 1000.0, -500.0), new Vector3(200.0, 8000.0, -300.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var originalSV = new StateVector(new Vector3(6800000.0, 1000.0, -500.0), new Vector3(200.0, 8000.0, -300.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var ke = originalSV.ToKeplerianElements();
             var sv = ke.ToStateVector();
@@ -432,7 +432,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ParabolicToKeplerian()
         {
-            var ke = KeplerianElements.Parabolic(6800000.0, 0.2, 0.3, 0.4, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var ke = KeplerianElements.Parabolic(6800000.0, 0.2, 0.3, 0.4, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var sv = ke.ToStateVector();
             var ke2 = sv.ToKeplerianElements();
 
@@ -443,7 +443,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void HyperbolicToKeplerian()
         {
-            var originalSV = new StateVector(new Vector3(6800000.0, 1000.0, -500.0), new Vector3(4000.0, 10000.0, -300.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var originalSV = new StateVector(new Vector3(6800000.0, 1000.0, -500.0), new Vector3(4000.0, 10000.0, -300.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var ke = originalSV.ToKeplerianElements();
             var sv = ke.ToStateVector();
@@ -453,7 +453,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void EllipticToEquinoctial()
         {
-            var originalSV = new StateVector(new Vector3(6800000.0, 1000.0, -500.0), new Vector3(200.0, 8000.0, -300.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var originalSV = new StateVector(new Vector3(6800000.0, 1000.0, -500.0), new Vector3(200.0, 8000.0, -300.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var eq = originalSV.ToEquinoctial();
             var sv = eq.ToStateVector();
@@ -463,7 +463,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ParabolicToEquinoctial()
         {
-            var ke = KeplerianElements.Parabolic(6800000.0, 0.2, 0.3, 0.4, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var ke = KeplerianElements.Parabolic(6800000.0, 0.2, 0.3, 0.4, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var sv = ke.ToStateVector();
             var eq = sv.ToEquinoctial();
 
@@ -474,7 +474,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void HyperbolicToEquinoctial()
         {
-            var originalSV = new StateVector(new Vector3(6800000.0, 1000.0, -500.0), new Vector3(4000.0, 10000.0, -300.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var originalSV = new StateVector(new Vector3(6800000.0, 1000.0, -500.0), new Vector3(4000.0, 10000.0, -300.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var eq = originalSV.ToEquinoctial();
             var sv = eq.ToStateVector();
@@ -484,7 +484,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void EllipticToKeplerianUpdatePV()
         {
-            var originalSV = new StateVector(new Vector3(6800000.0, 1000.0, -500.0), new Vector3(200.0, 8000.0, -300.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var originalSV = new StateVector(new Vector3(6800000.0, 1000.0, -500.0), new Vector3(200.0, 8000.0, -300.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var ke = originalSV.ToKeplerianElements();
             var sv = ke.ToStateVector();
@@ -494,7 +494,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ParabolicToKeplerianUpdatePV()
         {
-            var ke = KeplerianElements.Parabolic(6800000.0, 0.2, 0.3, 0.4, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var ke = KeplerianElements.Parabolic(6800000.0, 0.2, 0.3, 0.4, 0.0, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var sv = ke.ToStateVector();
             var ke2 = sv.ToKeplerianElements();
 
@@ -505,7 +505,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void HyperbolicToKeplerianUpdatePV()
         {
-            var originalSV = new StateVector(new Vector3(6800000.0, 1000.0, -500.0), new Vector3(4000.0, 10000.0, -300.0), TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb,
+            var originalSV = new StateVector(new Vector3(6800000.0, 1000.0, -500.0), new Vector3(4000.0, 10000.0, -300.0), TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb,
                 Frames.Frame.ICRF);
             var ke = originalSV.ToKeplerianElements();
             var sv = ke.ToStateVector();
@@ -515,7 +515,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void RelativeTo2()
         {
-            var earthSv = TestHelpers.EarthAtJ2000.GetEphemeris(Astrodynamics.TimeSystem.Time.J2000Tdb, TestHelpers.MoonAtJ2000, Frames.Frame.ICRF, Aberration.None);
+            var earthSv = TestHelpers.EarthWithKernelGm.GetEphemeris(Astrodynamics.TimeSystem.Time.J2000Tdb, TestHelpers.MoonAtJ2000, Frames.Frame.ICRF, Aberration.None);
             var earthSvFromSun = earthSv.RelativeTo(TestHelpers.Sun, Aberration.None).ToStateVector();
             LabelAssert.Equal(
                 new StateVector(new Vector3(-26499033677.42509, 132757417338.33946, 57556718470.53819),
@@ -528,7 +528,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
             var sv = new StateVector(
                 new Vector3(7000000.0, 0.0, 0.0),
                 new Vector3(0.0, 7546.0, 0.0),
-                TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+                TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
 
             var rtn = sv.CreateRtnRotation();
 
@@ -552,7 +552,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
             var sv = new StateVector(
                 new Vector3(6800000.0, 1000000.0, -500000.0),
                 new Vector3(-1000.0, 7000.0, 500.0),
-                TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+                TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
 
             var rtn = sv.CreateRtnRotation();
             // R * R^T should be identity
@@ -568,7 +568,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
             var sv = new StateVector(
                 new Vector3(7000000.0, 0.0, 0.0),
                 new Vector3(0.0, 7546.0, 0.0),
-                TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+                TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
 
             var rtn = sv.ToRtn(sv.Position);
             Assert.Equal(7000000.0, rtn.X, 1); // R component
@@ -582,7 +582,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
             var sv = new StateVector(
                 new Vector3(6800000.0, 1000000.0, -500000.0),
                 new Vector3(-1000.0, 7000.0, 500.0),
-                TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+                TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
 
             var original = new Vector3(100.0, 200.0, 300.0);
             var rtn = sv.ToRtn(original);
@@ -599,7 +599,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
             var sv = new StateVector(
                 new Vector3(7000000.0, 0.0, 0.0),
                 new Vector3(0.0, 7546.0, 0.0),
-                TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+                TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
 
             var covTerms = new double[6, 6];
             covTerms[0, 0] = 100.0; // X variance → maps to R
@@ -646,7 +646,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         public void ToStateVectorAtItsOwnEpoch_IsTheStateWithItsCovariance()
         {
             var epoch = new TimeSystem.Time(new DateTime(2024, 1, 15, 12, 0, 0), TimeScale.UTC);
-            var sv = new StateVector(new Vector3(6778137.0, 0.0, 0.0), new Vector3(0.0, 7500.0, 0.0), TestHelpers.EarthAtJ2000, epoch, Frames.Frame.ICRF,
+            var sv = new StateVector(new Vector3(6778137.0, 0.0, 0.0), new Vector3(0.0, 7500.0, 0.0), TestHelpers.EarthWithKernelGm, epoch, Frames.Frame.ICRF,
                 DistinctCovariance());
 
             Assert.Same(sv, sv.ToStateVector(epoch));
@@ -665,7 +665,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         {
             var epoch = new TimeSystem.Time(new DateTime(2024, 1, 15, 12, 0, 0), TimeScale.UTC);
             var covariance = DistinctCovariance();
-            var sv = new StateVector(new Vector3(6778137.0, 1000.0, -2000.0), new Vector3(10.0, 7500.0, 300.0), TestHelpers.EarthAtJ2000, epoch,
+            var sv = new StateVector(new Vector3(6778137.0, 1000.0, -2000.0), new Vector3(10.0, 7500.0, 300.0), TestHelpers.EarthWithKernelGm, epoch,
                 Frames.Frame.ECLIPJ2000, covariance);
             var tag = frame switch
             {
@@ -700,7 +700,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [Fact]
         public void ToStateVectorAtAnotherEpoch_IsTheTwoBodyMotionWithoutCovariance()
         {
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             const double r = 6778137.0;
             double v = System.Math.Sqrt(earth.GM / r);
             double n = System.Math.Sqrt(earth.GM / (r * r * r));
@@ -748,7 +748,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
                 double i = random.NextDouble() * System.Math.PI;
                 var ke = new KeplerianElements(KeplerianElementsTests.ApsisSemiMajorAxes[k % KeplerianElementsTests.ApsisSemiMajorAxes.Length], 0.0, i,
                     random.NextDouble() * IO.Astrodynamics.Constants.TwoPi, random.NextDouble() * IO.Astrodynamics.Constants.TwoPi,
-                    random.NextDouble() * IO.Astrodynamics.Constants.TwoPi, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+                    random.NextDouble() * IO.Astrodynamics.Constants.TwoPi, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
                 var state = ke.ToStateVector();
                 var sv = new StateVector(state.Position, state.Velocity, state.Observer, state.Epoch, state.Frame);
                 var hHat = sv.SpecificAngularMomentum() / sv.SpecificAngularMomentum().Magnitude();
@@ -779,7 +779,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         public void PerigeeVector_ZeroEccentricityVector_IsTheAscendingNode(double inclinationDegrees)
         {
             double i = inclinationDegrees * IO.Astrodynamics.Constants.Deg2Rad;
-            var earth = TestHelpers.EarthAtJ2000;
+            var earth = TestHelpers.EarthWithKernelGm;
             StateVector sv = null;
             for (double r = 7178e3; r < 7179e3; r += 1.0)
             {
@@ -864,7 +864,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         {
             var epoch = TimeSystem.Time.J2000Tdb;
             var later = epoch.AddSeconds(10.0);
-            StateVector New() => new(new Vector3(x, y, z), new Vector3(vx, vy, vz), TestHelpers.EarthAtJ2000, epoch, Frames.Frame.ICRF);
+            StateVector New() => new(new Vector3(x, y, z), new Vector3(vx, vy, vz), TestHelpers.EarthWithKernelGm, epoch, Frames.Frame.ICRF);
             var covariance = Matrix.Identity6x6();
 
             // A fresh state for each member, so that no member reads a value an earlier one cached
@@ -935,10 +935,10 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         [InlineData(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)]
         public void RectilinearState_SpiceRejectsTheSameStates(double x, double y, double z, double vx, double vy, double vz)
         {
-            Assert.Equal("SPICE(DEGENERATECASE)", IO.Astrodynamics.Tests.Body.CspiceDirect.OscltxError([x, y, z, vx, vy, vz], 0.0, TestHelpers.EarthAtJ2000.GM));
+            Assert.Equal("SPICE(DEGENERATECASE)", IO.Astrodynamics.Tests.Body.CspiceDirect.OscltxError([x, y, z, vx, vy, vz], 0.0, TestHelpers.EarthWithKernelGm.GM));
 
             // The near-rectilinear control has its elements
-            Assert.Null(IO.Astrodynamics.Tests.Body.CspiceDirect.OscltxError([7000e3, 0.0, 0.0, 7.5e3, 1e-9, 0.0], 0.0, TestHelpers.EarthAtJ2000.GM));
+            Assert.Null(IO.Astrodynamics.Tests.Body.CspiceDirect.OscltxError([7000e3, 0.0, 0.0, 7.5e3, 1e-9, 0.0], 0.0, TestHelpers.EarthWithKernelGm.GM));
         }
 
         // #687: a nearly rectilinear state, |h| = 1e-3 m²/s, keeps its RTN rotation, bit for bit the closed form of the rows
@@ -948,7 +948,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters
         {
             var r = new Vector3(7000e3, 0.0, 0.0);
             var v = new Vector3(7.5e3, 1e-3 / 7000e3, 0.0);
-            var sv = new StateVector(r, v, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+            var sv = new StateVector(r, v, TestHelpers.EarthWithKernelGm, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
             var rotation = sv.CreateRtnRotation();
 
             var h = r.Cross(v);

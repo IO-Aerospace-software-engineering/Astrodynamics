@@ -65,17 +65,19 @@ internal static class CelestialBodiesPage
         #endregion
     }
 
-    // docs/reference/celestial-bodies.md, "The reference system of a body"
+    // docs/reference/celestial-bodies.md, "The GM of a body"
     internal static void Block02()
     {
         #region docs/reference/celestial-bodies.md:2
-        // The Earth with the GM of the IERS Conventions and of EGM2008, a TT value
+        // The Earth of a run to compare with a tool that takes the GM of DE440 for a geocentric orbit
+        double kernelGm = SpiceApi.Instance.GetCelestialBodyInfo(PlanetsAndMoons.Earth.NaifId).GM;
         var earth = new CelestialBody(PlanetsAndMoons.Earth,
-            gravitationalParameter: new GravitationalParameter(3.986004415e14, TimeScale.TT));
+            gravitationalParameter: new GravitationalParameter(kernelGm, TimeScale.TT));
 
-        Console.WriteLine(earth.ReferenceSystem.TimeScale);              // TT
-        Console.WriteLine(earth.ReferenceSystem.InertialFrameName);      // GCRF
-        Console.WriteLine(earth.ReferenceSystem.GravitationalParameter); // 398600441500000 m³/s² (TT)
+        Console.WriteLine(PlanetsAndMoons.EarthBody.ReferenceSystem.TimeScale);              // TT
+        Console.WriteLine(PlanetsAndMoons.EarthBody.ReferenceSystem.InertialFrameName);      // GCRF
+        Console.WriteLine(PlanetsAndMoons.EarthBody.ReferenceSystem.GravitationalParameter); // 398600441500000 m³/s² (TT)
+        Console.WriteLine(earth.ReferenceSystem.GravitationalParameter);                     // 398600435507022.6 m³/s² (TT)
         #endregion
     }
 

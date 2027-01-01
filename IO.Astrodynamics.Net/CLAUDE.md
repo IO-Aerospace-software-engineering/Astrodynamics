@@ -499,7 +499,7 @@ The framework supports spherical harmonic gravity modeling using EGM2008 coeffic
 - Coefficients: fully-normalized C_nm and S_nm from EGM2008 (tide-free)
 - Model file starts at degree 2 (degrees 0 and 1 are absent; handled as zeros); the degree is at most the file's highest, every (n, m) with 2 ≤ n ≤ degree present, or the body (or field) throws when it is built (#689)
 - Body, axes and constants: the file carries none, so the parameters do; the field is computed in the axes of the model, and its harmonics take the constants of the model, the central term the GM of the body (#410, #1136)
-- Central term: the kernel GM by default; the model GM with `GeopotentialModelParameters.CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter` (opt-in, decision 18 of #457), so that the whole field takes the model's constants as GMAT applies a `.cof` header, in the acceleration and the partials alike
+- Central term: the GM of the body, for the Earth EGM2008's (TT), as GMAT applies a `.cof` header; no option (14.0.0, #1136)
 
 **Usage**
 ```csharp
@@ -930,7 +930,7 @@ var deg2Rad = IO.Astrodynamics.Constants.Deg2Rad; // not Constants.Deg2Rad (that
    - Legendre functions use geodesy normalization without Condon-Shortley phase
    - The model file starts at degree 2; degrees 0 and 1 are handled as zeros internally; a field of degree 0 or 1 is the point mass of its central term in the frame of the state, without the body's orientation
    - A degree above the model file throws `ArgumentOutOfRangeException` (`maxDegrees`), a file missing a harmonic (n, m) with 2 ≤ n ≤ degree `ArgumentException`, when the body or the field is built (#689)
-   - The harmonics take the constants of the model (#410): EGM2008's GM 3.986004415e14 m³/s² (TT) and radius 6378136.3 m for `Egm2008`, or those given with a file, as its body and its axes (#1136); the central term takes the GM of the body by default, the kernels' unless the body was given one (`gravitationalParameter:`), or the GM of the model with `CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter` (GMAT's `.cof` convention; acceleration and partials alike; `CelestialItem.GM` unchanged)
+   - The harmonics take the constants of the model (#410): EGM2008's GM 3.986004415e14 m³/s² (TT) and radius 6378136.3 m for `Egm2008`, or those given with a file, as its body and its axes (#1136); the central term takes the one GM of the body, `CelestialItem.GM`: 3.986004415e14 m³/s² (TT) for the Earth, the kernels' for another body, or the one given (`gravitationalParameter:`)
 12. **Force Models (Drag & SRP)**: When working with atmospheric drag or solar radiation pressure:
    - Default drag coefficient (Cd) is **2.2** (free-molecular flow for satellites), not 0.3
    - Drag reads the central body's atmosphere: an Earth without a model takes NRLMSISE-00 at nominal space weather; another central body needs a model (#674)

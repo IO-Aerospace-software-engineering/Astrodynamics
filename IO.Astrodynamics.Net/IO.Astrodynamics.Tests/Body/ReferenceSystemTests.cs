@@ -148,26 +148,50 @@ public class ReferenceSystemTests
     }
 
     [Fact]
-    public void AGivenGmOfTheEarth_IsTheWholeFieldOfItsModel_BitForBit()
+    public void TheEarth_TakesTheGmOfAGeocentricOrbit_AndTheEphemeridesThatOfTheKernels()
     {
-        // EGM2008 with its own GM in the central term, reached until now through an option of the model
-        var byBody = Earth(GeopotentialModelParameters.Egm2008(10), new GravitationalParameter(EarthTt, TimeScale.TT));
-        var byOption = Earth(GeopotentialModelParameters.Egm2008(10) with { CentralTerm = GeopotentialCentralTerm.ModelGravitationalParameter });
-        Assert.Equal(byOption.EvaluateGravitationalAcceleration(Leo(byOption)), byBody.EvaluateGravitationalAcceleration(Leo(byBody)));
+        // IERS TN 36, table 1.1: 3.986004418e14 in TCG, 3.986004415e14 in TT; DE440 in TDB, 2.3e-10 away once converted
+        var kernel = SpiceApi.Instance.GetCelestialBodyInfo(399).GM;
+        foreach (var earth in new[] { Earth(), new CelestialBody(399), PlanetsAndMoons.EarthBody })
+        {
+            Assert.Equal(EarthTt, earth.GM);
+            Assert.Equal(kernel, earth.EphemerisGM);
+            Assert.Equal(new GravitationalParameter(EarthTt, TimeScale.TT), earth.ReferenceSystem.GravitationalParameter);
+        }
+
+        Assert.Equal(0.0, new GravitationalParameter(kernel, TimeScale.TDB).In(TimeScale.TT).Value / EarthTt - 1.0, 3e-10);
+        Assert.True(System.Math.Abs(kernel / EarthTt - 1.0) > 1.5e-8);
+    }
+
+    [Fact]
+    public void TheField_HasTheOneGmOfItsBody_WithoutAnOption()
+    {
+        // EGM2008 is normalized to the GM of a geocentric orbit: the given value changes nothing, bit for bit
+        var byDefault = Earth(GeopotentialModelParameters.Egm2008(10));
+        var given = Earth(GeopotentialModelParameters.Egm2008(10), new GravitationalParameter(EarthTt, TimeScale.TT));
+        Assert.Equal(given.EvaluateGravitationalAcceleration(Leo(given)), byDefault.EvaluateGravitationalAcceleration(Leo(byDefault)));
     }
 
     [Fact]
     public void AsAThirdBody_TheEarthAttractsWithItsGmInTdb()
     {
-        // About the Moon the motion counts TDB seconds, whatever the scale the Earth was given in
+        // About the Moon the motion counts TDB seconds: the Earth attracts with the GM of the kernels, whatever its GM for its own
+        // orbits, or with the one it was given, in any scale, counted in TDB seconds
         var moon = Moon();
         var state = LowLunar(moon);
-        var given = Earth(gm: new GravitationalParameter(Earth().GM, TimeScale.TDB).In(TimeScale.TT));
+        var kernel = new GravitationalParameter(SpiceApi.Instance.GetCelestialBodyInfo(399).GM, TimeScale.TDB);
+        var given = Earth(gm: kernel.In(TimeScale.TT));
         Assert.NotEqual(Earth().GM, given.GM);
 
-        var expected = new ThirdBodyPerturbation(Earth(), moon).Apply(state);
-        var actual = new ThirdBodyPerturbation(given, moon).Apply(state);
-        Assert.Equal(0.0, (actual - expected).Magnitude() / expected.Magnitude(), 1e-15);
+        var earth = Earth();
+        var fromEarth = state.Position - earth.GetEphemeris(Start, moon, Frames.Frame.ICRF, Aberration.None).ToStateVector().Position;
+        var moonFromEarth = state.Position - fromEarth;
+        Vector3 Pull(double gm) => (fromEarth * (1.0 / System.Math.Pow(fromEarth.Magnitude(), 3.0)) +
+                                    moonFromEarth * (1.0 / System.Math.Pow(moonFromEarth.Magnitude(), 3.0))) * -gm;
+        var actual = new ThirdBodyPerturbation(earth, moon).Apply(state);
+        Assert.Equal(0.0, (actual - Pull(kernel.Value)).Magnitude() / actual.Magnitude(), 1e-12);
+        Assert.InRange((actual - Pull(earth.GM)).Magnitude() / actual.Magnitude(), 1.5e-8, 1.51e-8);
+        Assert.Equal(0.0, (new ThirdBodyPerturbation(given, moon).Apply(state) - actual).Magnitude() / actual.Magnitude(), 1e-15);
     }
 
     [Fact]
@@ -317,7 +341,7 @@ public class ReferenceSystemTests
     public void ATargetOrbit_AboutTheSameBodyWithAnotherGm_IsRefused()
     {
         var earth = Earth();
-        var other = Earth(gm: new GravitationalParameter(EarthTt, TimeScale.TT));
+        var other = Earth(gm: TestHelpers.EarthKernelGm);
         Spacecraft WithAnEngine(StateVector state)
         {
             var spacecraft = NewSpacecraft(state, -6112);
@@ -333,14 +357,14 @@ public class ReferenceSystemTests
 
         // The same body, and another instance of the same GM, are accepted
         WithAnEngine(Leo(other)).SetManeuvers(new PlaneAlignmentManeuver(target));
-        WithAnEngine(Leo(Earth(gm: new GravitationalParameter(EarthTt, TimeScale.TT)))).SetManeuvers(new PlaneAlignmentManeuver(target));
+        WithAnEngine(Leo(Earth(gm: TestHelpers.EarthKernelGm))).SetManeuvers(new PlaneAlignmentManeuver(target));
     }
 
     [Fact]
     public void Lambert_RefusesAStateAboutItsCentreWithAnotherGm()
     {
         var earth = Earth();
-        var other = Earth(gm: new GravitationalParameter(EarthTt, TimeScale.TT));
+        var other = Earth(gm: TestHelpers.EarthKernelGm);
         var start = Leo(earth);
         StateVector End(CelestialBody body) => new(new Vector3(0.0, 9000000.0, 2000000.0), new Vector3(-6000.0, 0.0, 1000.0), body,
             Start.AddMinutes(40.0), Frames.Frame.ICRF);
