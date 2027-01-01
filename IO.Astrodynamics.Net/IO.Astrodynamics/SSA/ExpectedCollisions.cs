@@ -42,6 +42,9 @@ internal sealed class ExpectedCollisions
     // The half-width of the first panels around a meeting, in sigmas of the density in time
     private const double Reach = 5.0;
 
+    // The least sigma of a density in time, as a share of the dates around it: the panels around a meeting always end
+    private const double ShortestWidth = 1.0e-9;
+
     private readonly CollisionRate _rate;
     private readonly double _period;
     private readonly double _before;
@@ -244,12 +247,12 @@ internal sealed class ExpectedCollisions
         void Add(double seconds)
         {
             double center = _rate.Read(seconds);
+            _rate.Keep(seconds);
             scan.Add(new Sample(seconds, center, center + _rate.SquaredDistanceToSphere - _rate.SquaredDistance));
         }
 
         foreach (int side in new[] { -1, 1 })
         {
-            _rate.Restart();
             double limit = side < 0 ? -_before : _after, step = FirstStep * _period;
             for (double seconds = side < 0 ? 0.0 : step; seconds < limit; seconds += step)
             {
@@ -283,8 +286,6 @@ internal sealed class ExpectedCollisions
                 }
 
                 double low = scan[System.Math.Max(i - 1, 0)].Seconds, high = scan[System.Math.Min(i + 1, scan.Count - 1)].Seconds;
-                _rate.Restart();
-                _rate.Read(scan[i].Seconds);
                 double seconds = Brent.Minimize(read, low, high, 1.0e-7 * (high - low), out double least);
                 if (!(least <= here))
                 {
@@ -394,11 +395,11 @@ internal sealed class ExpectedCollisions
     // The sigma of a density in time: where −2 ln of it is 1 above its least
     private double Width(Func<double, double> read, double seconds, double least, double longest)
     {
-        double step = 1.0e-3 * longest;
+        double step = 1.0e-3 * longest, shortest = ShortestWidth * longest;
         for (int i = 0; i < 40; i++)
         {
             double rise = 0.5 * (read(System.Math.Min(seconds + step, _after)) + read(System.Math.Max(seconds - step, _before))) - least;
-            if (rise > 4.0)
+            if (!(rise <= 4.0))
             {
                 step /= double.IsFinite(rise) ? System.Math.Sqrt(rise) : 8.0;
             }
@@ -413,11 +414,16 @@ internal sealed class ExpectedCollisions
             }
             else
             {
-                return step / System.Math.Sqrt(rise);
+                return System.Math.Max(step / System.Math.Sqrt(rise), shortest);
+            }
+
+            if (!(step > shortest))
+            {
+                break;
             }
         }
 
-        return step;
+        return System.Math.Max(step, shortest);
     }
 
     // The approach cut at each meeting and around it, without what is too far from all of them to add anything: between two
@@ -437,15 +443,12 @@ internal sealed class ExpectedCollisions
             cuts[seconds] = !double.IsFinite(distance) || distance < least + Negligible;
         }
 
-        _rate.Restart();
         Cut(_before);
         foreach (var (seconds, width, _) in meetings)
         {
             cuts[seconds] = true;
             foreach (int side in new[] { -1, 1 })
             {
-                _rate.Restart();
-                _rate.Read(seconds);
                 for (double offset = Reach * width;; offset *= 3.0)
                 {
                     double cut = seconds + side * offset;
@@ -463,7 +466,6 @@ internal sealed class ExpectedCollisions
             }
         }
 
-        _rate.Restart();
         Cut(_after);
         var panels = new List<(double From, double To)>();
         (double Seconds, bool Counts) from = (double.NaN, false);
@@ -487,7 +489,6 @@ internal sealed class ExpectedCollisions
     {
         double half = 0.5 * (to - from), middle = 0.5 * (to + from), kronrod = 0.0, gauss = 0.0;
         Span<double> values = stackalloc double[21];
-        _rate.Restart();
         for (int i = 0; i < 21; i++)
         {
             int k = i <= 10 ? i : 20 - i;

@@ -51,9 +51,14 @@ internal sealed class CollisionRate
     private readonly double _radius;
     private readonly int _nodesPerPanel;
 
-    // Where the iterations start: the elements where the last ones settled
+    // Where the iterations start: the elements where the last ones settled, or those of the nearest date kept
     private readonly double[] _start1 = new double[N];
     private readonly double[] _start2 = new double[N];
+    private bool _startsAtMean;
+
+    // The dates kept, in order, and the elements of both orbits where each settled, null when the two cannot meet then
+    private readonly List<double> _dates = [];
+    private readonly List<double[]> _settled = [];
 
     private readonly double[] _elements1 = new double[N];
     private readonly double[] _elements2 = new double[N];
@@ -64,10 +69,17 @@ internal sealed class CollisionRate
     private readonly double[] _root1 = new double[N * N];
     private readonly double[] _root2 = new double[N * N];
 
-    // The relative state at the date read last: mean, covariance, inverse and axes of the covariance of the position
+    // The relative state at the date read last: its mean, and the lower triangular root L of its covariance L Lᵀ, the rows of the
+    // velocity only once they are asked for. The covariance itself is never formed: for an uncertainty a million times longer than
+    // it is wide, its rounding hides the width
+    private const int Columns = 2 * N + 3;
     private readonly double[] _mean = new double[N];
-    private readonly double[] _covariance = new double[N * N];
-    private readonly double[] _inverse = new double[9];
+    private readonly double[] _columns = new double[N * Columns];
+    private readonly double[] _root = new double[N * N];
+    private bool _velocityIsRead;
+
+    // W = L⁻¹ of the position, lower triangular: W r is the relative position in sigmas
+    private readonly double[] _sigmas = new double[9];
 
     internal CollisionRate(OrbitUncertainty first, OrbitUncertainty second, double radius, bool survey = false)
     {
@@ -94,7 +106,7 @@ internal sealed class CollisionRate
     internal ReadOnlySpan<double> Mean => _mean;
 
     /// <summary>The radius in sigmas along the narrowest axis of the uncertainty, an upper bound.</summary>
-    internal double RadiusInSigmas => _radius * System.Math.Sqrt(_inverse[0] + _inverse[4] + _inverse[8]);
+    internal double RadiusInSigmas => _radius * System.Math.Sqrt(Square(_sigmas));
 
     /// <summary>The sum of the two radii.</summary>
     internal double Radius => _radius;
@@ -130,6 +142,44 @@ internal sealed class CollisionRate
     {
         _first.Elements.CopyTo(_start1, 0);
         _second.Elements.CopyTo(_start2, 0);
+        _startsAtMean = true;
+    }
+
+    /// <summary>
+    /// Keeps a date just read, and where the iterations settled if the two can meet then. The next dates start from the nearer of the two
+    /// kept on each side where they can, else from the mean orbits: what is read at a date then depends on that date alone, not on the
+    /// one read before it.
+    /// </summary>
+    /// <param name="seconds">The date read last, in seconds since the closest approach.</param>
+    internal void Keep(double seconds)
+    {
+        int index = _dates.BinarySearch(seconds);
+        if (index < 0)
+        {
+            _dates.Insert(~index, seconds);
+            _settled.Insert(~index, IsSettled && SquaredDistance < Impossible ? [.. _start1, .. _start2] : null);
+        }
+    }
+
+    private void StartNear(double seconds)
+    {
+        if (_dates.Count == 0)
+        {
+            return;
+        }
+
+        int index = _dates.BinarySearch(seconds), after = index < 0 ? ~index : index, before = index < 0 ? after - 1 : index;
+        var (earlier, later) = (before >= 0 ? _settled[before] : null, after < _dates.Count ? _settled[after] : null);
+        var nearest = earlier is null || later is not null && _dates[after] - seconds < seconds - _dates[before] ? later : earlier;
+        if (nearest is null)
+        {
+            Restart();
+            return;
+        }
+
+        nearest.AsSpan(0, N).CopyTo(_start1);
+        nearest.AsSpan(N, N).CopyTo(_start2);
+        _startsAtMean = false;
     }
 
     /// <summary>
@@ -146,16 +196,11 @@ internal sealed class CollisionRate
             return 0.0;
         }
 
-        double cross = 0.0, square = 0.0;
-        for (int i = 0; i < 3; i++)
-        {
-            for (int j = 0; j < 3; j++)
-            {
-                cross += _mean[i] * _inverse[3 * i + j] * _mean[j + 3];
-                square += _mean[i + 3] * _inverse[3 * i + j] * _mean[j + 3];
-            }
-        }
-
+        Span<double> position = stackalloc double[3];
+        Span<double> velocity = stackalloc double[3];
+        InSigmas(_mean.AsSpan(0, 3), position);
+        InSigmas(_mean.AsSpan(3, 3), velocity);
+        double cross = Dot(position, velocity), square = Square(velocity);
         return square > 0.0 ? -cross / square : 0.0;
     }
 
@@ -168,15 +213,16 @@ internal sealed class CollisionRate
     internal double Read(double seconds)
     {
         Dates++;
+        StartNear(seconds);
         double density = Iterate(seconds);
-        if (!IsSettled)
+        if (_startsAtMean || IsSettled && SquaredDistance < Impossible)
         {
-            // From the mean orbits rather than from where the last date settled
-            Restart();
-            density = Iterate(seconds);
+            return density;
         }
 
-        return density;
+        // The iterations can start too far along the orbits to come back, which says nothing of this date: from the mean orbits too
+        Restart();
+        return Iterate(seconds);
     }
 
     private double Iterate(double seconds)
@@ -185,6 +231,7 @@ internal sealed class CollisionRate
         _start2.CopyTo(_elements2, 0);
         double previous = double.NaN, lastChange = double.NaN, least = double.PositiveInfinity;
         double share = 1.0;
+        Span<double> position = stackalloc double[3];
         Span<double> pull = stackalloc double[3];
         Span<double> along1 = stackalloc double[N];
         Span<double> along2 = stackalloc double[N];
@@ -198,13 +245,9 @@ internal sealed class CollisionRate
                 return double.PositiveInfinity;
             }
 
-            double distance = 0.0;
-            for (int i = 0; i < 3; i++)
-            {
-                pull[i] = _inverse[3 * i] * _mean[0] + _inverse[3 * i + 1] * _mean[1] + _inverse[3 * i + 2] * _mean[2];
-                distance += pull[i] * _mean[i];
-            }
-
+            InSigmas(_mean.AsSpan(0, 3), position);
+            Pull(position, pull);
+            double distance = Square(position);
             SquaredDistance = distance;
             double change = System.Math.Abs(distance - previous);
             least = System.Math.Min(least, distance);
@@ -241,8 +284,13 @@ internal sealed class CollisionRate
 
         if (IsSettled)
         {
-            _elements1.CopyTo(_start1, 0);
-            _elements2.CopyTo(_start2, 0);
+            // Two objects too far apart to meet are no place to start the next date from
+            if (SquaredDistance < Impossible)
+            {
+                _elements1.CopyTo(_start1, 0);
+                _elements2.CopyTo(_start2, 0);
+                _startsAtMean = false;
+            }
         }
         else if (least > Impossible && double.IsFinite(least))
         {
@@ -281,36 +329,38 @@ internal sealed class CollisionRate
         }
 
         Span<double> y = [zy * x[2] - zz * x[1], zz * x[0] - zx * x[2], zx * x[1] - zy * x[0]];
-        double missX = 0.0, missY = 0.0, a = 0.0, b = 0.0, c = 0.0, slope = 0.0, stiffness = 0.0;
-        for (int i = 0; i < 3; i++)
-        {
-            missX += x[i] * _mean[i];
-            missY += y[i] * _mean[i];
-            for (int j = 0; j < 3; j++)
-            {
-                double covariance = _covariance[N * i + j];
-                a += x[i] * covariance * x[j];
-                b += x[i] * covariance * y[j];
-                c += y[i] * covariance * y[j];
-                slope += _mean[i] * _inverse[3 * i + j] * v[j];
-                stiffness += v[i] * _inverse[3 * i + j] * v[j];
-            }
-        }
+        Span<double> position = stackalloc double[3];
+        Span<double> velocity = stackalloc double[3];
+        InSigmas(_mean.AsSpan(0, 3), position);
+        InSigmas(v, velocity);
 
+        // The root of the covariance across the velocity
+        Span<double> alongX = stackalloc double[3];
+        Span<double> alongY = stackalloc double[3];
         double share1 = 0.0, share2 = 0.0;
-        for (int i = 0; i < 3; i++)
+        for (int k = 0; k < 3; k++)
         {
-            for (int j = 0; j < 3; j++)
+            for (int i = 0; i < 3; i++)
             {
-                for (int k = 0; k < N; k++)
-                {
-                    share1 += _inverse[3 * i + j] * _root1[N * i + k] * _root1[N * j + k];
-                    share2 += _inverse[3 * i + j] * _root2[N * i + k] * _root2[N * j + k];
-                }
+                alongX[k] += x[i] * _root[N * i + k];
+                alongY[k] += y[i] * _root[N * i + k];
             }
         }
 
-        return new StraightEncounter(missX, missY, EncounterPlaneGaussian.FromCovariance(a, b, c), slope, stiffness, share1, share2);
+        Span<double> column = stackalloc double[3];
+        Span<double> inSigmas = stackalloc double[3];
+        for (int k = 0; k < N; k++)
+        {
+            (column[0], column[1], column[2]) = (_root1[k], _root1[N + k], _root1[2 * N + k]);
+            InSigmas(column, inSigmas);
+            share1 += Square(inSigmas);
+            (column[0], column[1], column[2]) = (_root2[k], _root2[N + k], _root2[2 * N + k]);
+            InSigmas(column, inSigmas);
+            share2 += Square(inSigmas);
+        }
+
+        return new StraightEncounter(Dot(x, _mean.AsSpan(0, 3)), Dot(y, _mean.AsSpan(0, 3)),
+            EncounterPlaneGaussian.FromCovariance(Square(alongX), Dot(alongX, alongY), Square(alongY)), Dot(position, velocity), Square(velocity), share1, share2);
     }
 
     /// <summary>
@@ -318,45 +368,37 @@ internal sealed class CollisionRate
     /// </summary>
     internal double Flow()
     {
+        ReadVelocity();
+
         // The velocity given the position, v = v0 + G r, and what is left of its covariance
         Span<double> gain = stackalloc double[9];
         Span<double> spread = stackalloc double[9];
         Span<double> velocity = stackalloc double[3];
         for (int i = 0; i < 3; i++)
         {
-            for (int j = 0; j < 3; j++)
-            {
-                for (int k = 0; k < 3; k++)
-                {
-                    gain[3 * i + j] += _covariance[N * (i + 3) + k] * _inverse[3 * k + j];
-                }
-            }
-        }
-
-        for (int i = 0; i < 3; i++)
-        {
             velocity[i] = _mean[i + 3];
             for (int j = 0; j < 3; j++)
             {
-                velocity[i] -= gain[3 * i + j] * _mean[j];
-                spread[3 * i + j] = _covariance[N * (i + 3) + j + 3];
-                for (int k = 0; k < 3; k++)
+                for (int k = j; k < 3; k++)
                 {
-                    spread[3 * i + j] -= gain[3 * i + k] * _covariance[N * k + j + 3];
+                    gain[3 * i + j] += _root[N * (i + 3) + k] * _sigmas[3 * k + j];
+                }
+
+                velocity[i] -= gain[3 * i + j] * _mean[j];
+                for (int k = 0; k <= System.Math.Min(i, j); k++)
+                {
+                    spread[3 * i + j] += _root[N * (i + 3) + k + 3] * _root[N * (j + 3) + k + 3];
                 }
             }
         }
 
         // How much the logarithm of the density varies on the sphere: the grid follows
-        double pull = 0.0;
-        for (int i = 0; i < 3; i++)
-        {
-            double term = _inverse[3 * i] * _mean[0] + _inverse[3 * i + 1] * _mean[1] + _inverse[3 * i + 2] * _mean[2];
-            pull += term * term;
-        }
-
+        Span<double> position = stackalloc double[3];
+        Span<double> pull = stackalloc double[3];
+        InSigmas(_mean.AsSpan(0, 3), position);
+        Pull(position, pull);
         double inSigmas = RadiusInSigmas;
-        double variation = _radius * System.Math.Sqrt(pull) + 0.5 * inSigmas * inSigmas;
+        double variation = _radius * System.Math.Sqrt(Square(pull)) + 0.5 * inSigmas * inSigmas;
 
         // Around the equator of the relative velocity, the band where its uncertainty decides which way the two go, as the
         // sine of its half-width: 1 when they hardly move from each other, and there is then no direction to read the sphere from
@@ -410,51 +452,112 @@ internal sealed class CollisionRate
             _mean[i] = value;
         }
 
-        Multiply(_derivatives1, _first.Root, _root1);
-        Multiply(_derivatives2, _second.Root, _root2);
-        for (int i = 0; i < N; i++)
-        {
-            for (int j = 0; j <= i; j++)
-            {
-                double value = 0.0;
-                for (int k = 0; k < N; k++)
-                {
-                    value += _root1[N * i + k] * _root1[N * j + k] + _root2[N * i + k] * _root2[N * j + k];
-                }
+        RootOf(0);
+        _velocityIsRead = false;
+    }
 
-                _covariance[N * i + j] = _covariance[N * j + i] = value;
+    // The velocity at the date read last: what the search of the pair that meets does without
+    private void ReadVelocity()
+    {
+        if (!_velocityIsRead)
+        {
+            RootOf(3);
+            _velocityIsRead = true;
+        }
+    }
+
+    // Three rows of the root of the covariance, those of the position before those of the velocity. The covariance is the product by
+    // themselves of the rows of both roots side by side, so its own root is what they are in axes of their own (Gram-Schmidt)
+    private void RootOf(int first)
+    {
+        Multiply(_derivatives1, _first.Root, _root1, first);
+        Multiply(_derivatives2, _second.Root, _root2, first);
+        for (int i = first; i < first + 3; i++)
+        {
+            var row = _columns.AsSpan(Columns * i, Columns);
+            _root1.AsSpan(N * i, N).CopyTo(row);
+            _root2.AsSpan(N * i, N).CopyTo(row[N..]);
+            row[(2 * N)..].Clear();
+            if (i < 3)
+            {
+                row[2 * N + i] = SmallestSigma * _radius;
+            }
+
+            for (int j = 0; j < i; j++)
+            {
+                _root[N * i + j] = TakeAway(_columns.AsSpan(Columns * j, Columns), row);
+            }
+
+            double norm = System.Math.Sqrt(Square(row));
+            _root[N * i + i] = norm;
+            double scale = norm > 0.0 ? 1.0 / norm : 0.0;
+            foreach (ref double term in row)
+            {
+                term *= scale;
             }
         }
-
-        double floor = SmallestSigma * _radius * SmallestSigma * _radius;
-        _covariance[0] += floor;
-        _covariance[N + 1] += floor;
-        _covariance[2 * N + 2] += floor;
     }
 
-    // The inverse and the determinant of the covariance of the relative position, by its Cholesky root
+    // What a row has along an axis, taken away from it
+    private static double TakeAway(ReadOnlySpan<double> axis, Span<double> row)
+    {
+        double share = Dot(axis, row);
+        for (int k = 0; k < row.Length; k++)
+        {
+            row[k] -= share * axis[k];
+        }
+
+        return share;
+    }
+
+    // The inverse of the root of the covariance of the relative position, and the determinant
     private bool Invert()
     {
-        double l00 = System.Math.Sqrt(_covariance[0]);
-        double l10 = _covariance[N] / l00, l20 = _covariance[2 * N] / l00;
-        double l11 = System.Math.Sqrt(_covariance[N + 1] - l10 * l10);
-        double l21 = (_covariance[2 * N + 1] - l20 * l10) / l11;
-        double l22 = System.Math.Sqrt(_covariance[2 * N + 2] - l20 * l20 - l21 * l21);
-        double i00 = 1.0 / l00, i11 = 1.0 / l11, i22 = 1.0 / l22;
-        double i10 = -l10 * i00 * i11, i21 = -l21 * i11 * i22, i20 = -(l20 * i00 + l21 * i10) * i22;
-        _inverse[0] = i00 * i00 + i10 * i10 + i20 * i20;
-        _inverse[1] = _inverse[3] = i10 * i11 + i20 * i21;
-        _inverse[2] = _inverse[6] = i20 * i22;
-        _inverse[4] = i11 * i11 + i21 * i21;
-        _inverse[5] = _inverse[7] = i21 * i22;
-        _inverse[8] = i22 * i22;
+        double l00 = _root[0], l10 = _root[N], l11 = _root[N + 1], l20 = _root[2 * N], l21 = _root[2 * N + 1], l22 = _root[2 * N + 2];
+        double i00 = 1.0 / l00, i11 = 1.0 / l11, i22 = 1.0 / l22, i10 = -l10 * i00 * i11;
+        _sigmas[0] = i00;
+        _sigmas[3] = i10;
+        _sigmas[4] = i11;
+        _sigmas[6] = -(l20 * i00 + l21 * i10) * i22;
+        _sigmas[7] = -l21 * i11 * i22;
+        _sigmas[8] = i22;
         LogDeterminant = 2.0 * (System.Math.Log(l00) + System.Math.Log(l11) + System.Math.Log(l22));
-        return double.IsFinite(LogDeterminant + _inverse[0]);
+        return double.IsFinite(LogDeterminant + Square(_sigmas));
     }
 
-    private static void Multiply(double[] left, double[] right, double[] product)
+    // A vector in sigmas of the relative position, W r
+    private void InSigmas(ReadOnlySpan<double> vector, Span<double> inSigmas)
     {
-        for (int i = 0; i < N; i++)
+        inSigmas[0] = _sigmas[0] * vector[0];
+        inSigmas[1] = _sigmas[3] * vector[0] + _sigmas[4] * vector[1];
+        inSigmas[2] = _sigmas[6] * vector[0] + _sigmas[7] * vector[1] + _sigmas[8] * vector[2];
+    }
+
+    // The covariance of the position inverted times a vector, from that vector in sigmas: Wᵀ (W r)
+    private void Pull(ReadOnlySpan<double> inSigmas, Span<double> pull)
+    {
+        pull[0] = _sigmas[0] * inSigmas[0] + _sigmas[3] * inSigmas[1] + _sigmas[6] * inSigmas[2];
+        pull[1] = _sigmas[4] * inSigmas[1] + _sigmas[7] * inSigmas[2];
+        pull[2] = _sigmas[8] * inSigmas[2];
+    }
+
+    private static double Square(ReadOnlySpan<double> vector) => Dot(vector, vector);
+
+    private static double Dot(ReadOnlySpan<double> one, ReadOnlySpan<double> other)
+    {
+        double sum = 0.0;
+        for (int i = 0; i < one.Length; i++)
+        {
+            sum += one[i] * other[i];
+        }
+
+        return sum;
+    }
+
+    // Three rows of a product
+    private static void Multiply(double[] left, double[] right, double[] product, int first)
+    {
+        for (int i = first; i < first + 3; i++)
         {
             for (int j = 0; j < N; j++)
             {
@@ -560,8 +663,8 @@ internal sealed class CollisionRate
                     double cx = across * cos, cy = across * sin;
                     double ux = along * zx + cx * xx + cy * yx, uy = along * zy + cx * xy + cy * yy, uz = along * zz + cx * xz + cy * yz;
                     double dx = _radius * ux - _mean[0], dy = _radius * uy - _mean[1], dz = _radius * uz - _mean[2];
-                    double exponent = constant - 0.5 * (dx * (_inverse[0] * dx + 2.0 * _inverse[1] * dy + 2.0 * _inverse[2] * dz) +
-                                                        dy * (_inverse[4] * dy + 2.0 * _inverse[5] * dz) + dz * _inverse[8] * dz);
+                    double s0 = _sigmas[0] * dx, s1 = _sigmas[3] * dx + _sigmas[4] * dy, s2 = _sigmas[6] * dx + _sigmas[7] * dy + _sigmas[8] * dz;
+                    double exponent = constant - 0.5 * (s0 * s0 + s1 * s1 + s2 * s2);
                     ring += System.Math.Exp(exponent) * Inwards(ux, uy, uz, _radius, velocity, gain, spread);
                 }
 
@@ -738,11 +841,8 @@ internal sealed class CollisionRate
     // The axes of the covariance of the relative position in columns, the widest first, by Jacobi's rotations
     private double[] PositionAxes(out double[] variances)
     {
-        double[] a =
-        [
-            _covariance[0], _covariance[1], _covariance[2], _covariance[N], _covariance[N + 1], _covariance[N + 2], _covariance[2 * N],
-            _covariance[2 * N + 1], _covariance[2 * N + 2]
-        ];
+        // The rows of the root turned until they are orthogonal (Jacobi, one-sided): their squares are then the variances
+        double[] a = [_root[0], 0.0, 0.0, _root[N], _root[N + 1], 0.0, _root[2 * N], _root[2 * N + 1], _root[2 * N + 2]];
         double[] v = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
         for (int sweep = 0; sweep < 30; sweep++)
         {
@@ -751,21 +851,16 @@ internal sealed class CollisionRate
             {
                 for (int q = p + 1; q < 3; q++)
                 {
-                    double off = a[3 * p + q];
-                    if (System.Math.Abs(off) <= 1.0e-16 * System.Math.Sqrt(System.Math.Abs(a[4 * p] * a[4 * q])))
+                    double pp = Square(a.AsSpan(3 * p, 3)), qq = Square(a.AsSpan(3 * q, 3)), off = Dot(a.AsSpan(3 * p, 3), a.AsSpan(3 * q, 3));
+                    if (System.Math.Abs(off) <= 1.0e-15 * System.Math.Sqrt(pp * qq))
                     {
                         continue;
                     }
 
                     rotated = true;
-                    double theta = (a[4 * q] - a[4 * p]) / (2.0 * off);
+                    double theta = (qq - pp) / (2.0 * off);
                     double t = (theta >= 0.0 ? 1.0 : -1.0) / (System.Math.Abs(theta) + System.Math.Sqrt(theta * theta + 1.0));
                     double c = 1.0 / System.Math.Sqrt(t * t + 1.0), s = t * c;
-                    for (int k = 0; k < 3; k++)
-                    {
-                        (a[3 * k + p], a[3 * k + q]) = (c * a[3 * k + p] - s * a[3 * k + q], s * a[3 * k + p] + c * a[3 * k + q]);
-                    }
-
                     for (int k = 0; k < 3; k++)
                     {
                         (a[3 * p + k], a[3 * q + k]) = (c * a[3 * p + k] - s * a[3 * q + k], s * a[3 * p + k] + c * a[3 * q + k]);
@@ -781,9 +876,9 @@ internal sealed class CollisionRate
         }
 
         int[] order = [0, 1, 2];
-        Array.Sort(order, (i, j) => a[4 * j].CompareTo(a[4 * i]));
-        double floor = SmallestSigma * _radius * SmallestSigma * _radius;
-        variances = [System.Math.Max(a[4 * order[0]], floor), System.Math.Max(a[4 * order[1]], floor), System.Math.Max(a[4 * order[2]], floor)];
+        double[] squares = [Square(a.AsSpan(0, 3)), Square(a.AsSpan(3, 3)), Square(a.AsSpan(6, 3))];
+        Array.Sort(order, (i, j) => squares[j].CompareTo(squares[i]));
+        variances = [squares[order[0]], squares[order[1]], squares[order[2]]];
         var axes = new double[9];
         for (int i = 0; i < 3; i++)
         {

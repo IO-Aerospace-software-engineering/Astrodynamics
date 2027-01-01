@@ -79,8 +79,9 @@ Measured on the PC of the published figures (AMD Ryzen 7 5800X, one core, Releas
 | `ScaledMax`, an encounter at 3 m/s | 3 ms | 73 ms |
 
 With one covariance only, the greatest probability is searched over every length of the unknown one, by the real number where the
-known uncertainty bends with the orbit. Two objects that stay together with a long uncertainty take up to 0.6 s, and `ScaledMax` up
-to 5 s, on a slower core (2.1 GHz Xeon). `Screen` computes the probability only for the candidates closer than
+known uncertainty bends with the orbit: about 0.3 s for half of the real encounters that NASA publishes, and up to 10 s for two
+objects that stay together. Two such objects with a long uncertainty take up to 0.6 s with both covariances, and `ScaledMax` up to
+5 s. These times are those of slower cores (Xeon at 2.1 and 2.8 GHz). `Screen` computes the probability only for the candidates closer than
 `MaxMissDistanceMeters`.
 
 ## Covariance at TCA
