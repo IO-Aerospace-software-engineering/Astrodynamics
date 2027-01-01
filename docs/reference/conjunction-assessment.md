@@ -68,15 +68,15 @@ Measured on the PC of the published figures (AMD Ryzen 7 5800X, one core, Releas
 
 | Call | Before | 14.0.0 |
 |---|---|---|
-| `Analyze`, a fast encounter | 1.3 ms | 2.0 ms |
-| `Analyze`, an encounter at 3 m/s | 1.3 ms | 9 ms |
-| `Analyze`, two objects that stay together (1 cm/s) | 1.3 ms | 12 ms |
-| `Analyze`, a fast encounter, one covariance only | 1.3 ms | 116 ms |
-| `Screen`, 300 objects, 25 kept | 0.13 s | 0.38 s |
-| `EvaluateAvoidance`, 18 burns | 51 ms | 77 ms |
-| `EvaluateAvoidance`, 18 burns, one covariance only | 50 ms | 3.8 s |
-| `ScaledMax`, a fast encounter | 2.5 ms | 23 ms |
-| `ScaledMax`, an encounter at 3 m/s | 3 ms | 73 ms |
+| `Analyze`, a fast encounter | 1.2 ms | 2.3 ms |
+| `Analyze`, an encounter at 3 m/s | 1.2 ms | 9 ms |
+| `Analyze`, two objects that stay together (1 cm/s) | 1.2 ms | 12 ms |
+| `Analyze`, a fast encounter, one covariance only | 1.2 ms | 172 ms |
+| `Screen`, 300 objects, 25 kept | 0.12 s | 0.51 s |
+| `EvaluateAvoidance`, 18 burns | 50 ms | 84 ms |
+| `EvaluateAvoidance`, 18 burns, one covariance only | 49 ms | 4.4 s |
+| `ScaledMax`, a fast encounter | 2.5 ms | 39 ms |
+| `ScaledMax`, an encounter at 3 m/s | 3 ms | 70 ms |
 
 With one covariance only, the greatest probability is searched over every length of the unknown one, by the real number where the
 known uncertainty bends with the orbit: about 0.3 s for half of the real encounters that NASA publishes, and up to 10 s for two
