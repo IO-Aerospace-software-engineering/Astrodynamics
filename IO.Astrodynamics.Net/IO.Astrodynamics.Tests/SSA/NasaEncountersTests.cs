@@ -92,7 +92,7 @@ public class NasaEncountersTests
 
         Write($"{within} in the 95 % interval of the Monte Carlo, farthest at {monteCarlo:F2} half widths; largest relative gap with Nc3D {nasa:E2}; largest offset of the date {offset * 1000.0:F3} ms");
         Assert.True(offset <= 0.5e-3 + 1e-6, $"offset {offset} s");
-        Assert.True(nasa <= 3e-3, $"gap {nasa}");
+        Assert.True(nasa <= 1e-3, $"gap {nasa}");
         Assert.True(within >= 51, $"{within} in the interval");
         Assert.True(monteCarlo <= 1.3, $"{monteCarlo} half widths");
     }

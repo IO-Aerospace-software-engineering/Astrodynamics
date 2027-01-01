@@ -137,8 +137,7 @@ public partial class ConjunctionAssessmentTests
                 {
                     SampleStep = TimeSpan.FromDays(1.0),
                     MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                    SecondaryHardBodyRadiusMeters = 0.0,
-                    LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                    SecondaryHardBodyRadiusMeters = 0.0
                 });
 
             // Assert: the Pc, the remediation and the maximum-Pc flags

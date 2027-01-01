@@ -10,12 +10,16 @@ namespace IO.Astrodynamics.Ssa;
 /// </summary>
 /// <remarks>
 /// The six elements are the mean motion n, k = e cos(ω + IΩ), h = e sin(ω + IΩ), q = tan^I(i/2) cos Ω, p = tan^I(i/2) sin Ω
-/// and the mean longitude, I = −1 for an inclination above 90° so that no orbit is singular.
+/// and the mean longitude. I = −1 for an inclination above 135° only, so that no orbit is singular: a polar or a
+/// sun-synchronous one keeps the elements of NASA's programs, which give the same probability to a few parts in 1e5.
 /// </remarks>
 internal sealed class EquinoctialUncertainty : OrbitUncertainty
 {
     // An orbit this close to a parabola has no mean longitude worth the name
     private const double LargestSquaredEccentricity = 0.98;
+
+    // The direct elements are singular at 180°, the retrograde ones at 0°
+    private const double CosineOfTheChange = -0.70710678118654752;
 
     private readonly int _sense;
 
@@ -37,7 +41,12 @@ internal sealed class EquinoctialUncertainty : OrbitUncertainty
             return null;
         }
 
-        int sense = position[0] * velocity[1] - position[1] * velocity[0] >= 0.0 ? 1 : -1;
+        double[] momentum =
+        [
+            position[1] * velocity[2] - position[2] * velocity[1], position[2] * velocity[0] - position[0] * velocity[2],
+            position[0] * velocity[1] - position[1] * velocity[0]
+        ];
+        int sense = momentum[2] >= CosineOfTheChange * Norm(momentum) ? 1 : -1;
         var elements = ToElements(position, velocity, gm, sense);
         if (!IsClosed(elements))
         {

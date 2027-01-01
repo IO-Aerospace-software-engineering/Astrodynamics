@@ -33,9 +33,8 @@ namespace IO.Astrodynamics.Tests.SSA;
 /// every 20 s over the encounter (slow ones) or refined from the TCA alone (fast ones), each change from negative to
 /// positive refined by Newton. A slow encounter goes from the farthest point before the closest approach to the
 /// farthest after: two objects on neighbouring orbits come close again about every half orbit, and each of these
-/// approaches is an encounter of its own, which <c>AnalyzeAll</c> lists. The probability of the library is compared over
-/// the encounter alone, the pairs already together at its start left out, since it counts the entries. Foster's keeps the
-/// count of #403, over the ±45 min of the window, which cuts the encounter or holds a part of its neighbours.
+/// approaches is an encounter of its own, which <c>AnalyzeAll</c> lists. The pairs already together at its start are left
+/// out, since the probability counts the entries.
 /// </para>
 /// <para>
 /// Full-force Monte Carlo: initial states (and Cd) drawn per object, each propagated by the library with the force model
@@ -43,11 +42,9 @@ namespace IO.Astrodynamics.Tests.SSA;
 /// secondary sample counted (a two-sample U-statistic, its 99 % interval from its Hoeffding variance).
 /// </para>
 /// <para>
-/// The assertions, the operational band of #403 (C3, decided by S. Guillet, 2026-12-04). The probability of the library
-/// is within 10 % of the 99 % interval of the Monte Carlo on every row, flagged or not. Foster: |Foster/MC − 1| ≤ 10 % wherever
-/// <see cref="EncounterQualityFlags.LowRelativeVelocityEncounter"/> is not raised, and a departure beyond the band
-/// established at 99 % (the whole interval of Foster/MC outside [0.9, 1.1]) raised. The slow rows of θ between 2.6 and
-/// 16.6 (1.5 and 2 m/s) are flagged by the default threshold; they record where Foster stands there, to place it.
+/// The assertion, in the band of #403 (C3, decided by S. Guillet, 2026-12-04): the probability of the library is within 10 %
+/// of the 99 % interval of the Monte Carlo on every row. Foster's over the Monte Carlo is written beside it: it departs on
+/// the slow rows, which is why no encounter takes it (#1137).
 /// </para>
 /// </remarks>
 public partial class FosterMonteCarloValidationTests
@@ -59,7 +56,7 @@ public partial class FosterMonteCarloValidationTests
     /// Slow encounters (#403): the secondary passes 200 m from the protected object (120 m radial, 160 m normal) at the
     /// TCA, drift-free relative to it (its inertial velocity the protected one − n x0 T̂, Clohessy–Wiltshire) plus a
     /// relative velocity of <paramref name="relativeSpeed"/> m/s along N or R, the position and velocity sigmas of P0
-    /// (100 m, 0.1 m/s) scaled apart, the analysis window ±45 min, the Monte Carlo over that window and over the encounter alone.
+    /// (100 m, 0.1 m/s) scaled apart, the analysis window ±45 min, the Monte Carlo over the encounter.
     /// </summary>
     [LongValidationTheory]
     [InlineData(1.0, 1.0, 'N', 3.0, 3_000_000)]
@@ -147,60 +144,38 @@ public partial class FosterMonteCarloValidationTests
             new ConjunctionAnalysisOptions { SecondaryHardBodyRadiusMeters = radius, ComputeNonlinearityIndex = true });
         double mu = _case.Earth.GM;
         double toTca = PropagationTimeArgument.Tt.SecondsBetween(start, encounter.EncounterState.Epoch);
-        double from = PropagationTimeArgument.Tt.SecondsBetween(start, analysisWindow.StartDate);
-        double to = PropagationTimeArgument.Tt.SecondsBetween(start, analysisWindow.EndDate);
         // The encounter alone: two objects on neighbouring orbits come back near each other every half orbit, and each time is
         // an encounter of its own. A fast one is the whole window
-        double encounterFrom = slow ? toTca - ToTheFarthest(protectedStart, secondaryStart, mu, toTca, -1) : from;
-        double encounterTo = slow ? toTca + ToTheFarthest(protectedStart, secondaryStart, mu, toTca, 1) : to;
-        var (windowHits, encounterHits) = MinimumDistanceHits(protectedStart, secondaryStart, mu, toTca, (from, to),
-            (encounterFrom, encounterTo), encounter.CollisionRisk.CombinedHardBodyRadiusMeters, samples, slow);
-        AssertFosterBand(name, encounter, (double)windowHits / samples, ClopperPearson(windowHits, samples, 0.01), $"{windowHits} hits of {samples}");
-        AssertProbabilityBand(name, encounter, (double)encounterHits / samples, ClopperPearson(encounterHits, samples, 0.01),
-            $"{encounterHits} hits of {samples}, from {encounterFrom - toTca:F0} s to {encounterTo - toTca:F0} s of the closest approach");
+        double from = slow
+            ? toTca - ToTheFarthest(protectedStart, secondaryStart, mu, toTca, -1)
+            : PropagationTimeArgument.Tt.SecondsBetween(start, analysisWindow.StartDate);
+        double to = slow
+            ? toTca + ToTheFarthest(protectedStart, secondaryStart, mu, toTca, 1)
+            : PropagationTimeArgument.Tt.SecondsBetween(start, analysisWindow.EndDate);
+        long hits = MinimumDistanceHits(protectedStart, secondaryStart, mu, toTca, from, to,
+            encounter.CollisionRisk.CombinedHardBodyRadiusMeters, samples, slow);
+        AssertProbabilityBand(name, encounter, (double)hits / samples, ClopperPearson(hits, samples, 0.01),
+            $"{hits} hits of {samples}, from {from - toTca:F0} s to {to - toTca:F0} s of the closest approach");
     }
 
-    // The probability of the library, on every encounter, flagged or not: no departure beyond the band is established
+    // The probability of the library, on every encounter: no departure beyond the band is established
     private void AssertProbabilityBand(string name, EncounterCase encounter, double monteCarlo, (double Low, double High) interval, string count)
     {
         double value = encounter.CollisionRisk.ProbabilityOfCollision!.Value;
         var (low, high) = interval;
-        _output.WriteLine($"{name}, the encounter: probability {value:E4}, Monte Carlo {monteCarlo:E4} ({count}, 99 % [{low:E4}, {high:E4}]); " +
+        var state = encounter.EncounterState;
+        double nu = System.Math.Max(state.ProtectedCovariance.NonlinearityIndex ?? 0.0, state.SecondaryCovariance.NonlinearityIndex ?? 0.0);
+        _output.WriteLine($"{name}: ν {nu:E2}, v_rel {encounter.RelativeSpeedMetersPerSecond:F3} m/s; probability {value:E4}, Monte Carlo {monteCarlo:E4} ({count}, 99 % [{low:E4}, {high:E4}]); " +
                           $"probability/MC {value / monteCarlo:F3} ([{value / high:F3}, {value / low:F3}]); Foster/MC " +
                           $"{TwoDimensionalProbability.Of(encounter) / monteCarlo:F3}");
         Assert.True(low > 0.0, "no hit: the row resolves nothing");
         Assert.True(value / high <= 1.0 + Band && value / low >= 1.0 - Band, $"{name}: probability/MC [{value / high:F3}, {value / low:F3}] beyond the 10 % band");
     }
 
-    // Foster's: a departure beyond the band established at 99 % is flagged; written with ν, θ and the flags
-    private void AssertFosterBand(string name, EncounterCase encounter, double monteCarlo, (double Low, double High) interval, string count)
-    {
-        var (low, high) = interval;
-        double foster = TwoDimensionalProbability.Of(encounter);
-        var state = encounter.EncounterState;
-        double nu = System.Math.Max(state.ProtectedCovariance.NonlinearityIndex ?? 0.0, state.SecondaryCovariance.NonlinearityIndex ?? 0.0);
-        double arc = ConjunctionAssessment.EncounterArc(encounter.ProtectedState, state.RelativeState.RelativeVelocityRtn,
-            state.CombinedCovarianceRtn, encounter.CollisionRisk.CombinedHardBodyRadiusMeters);
-        bool flagged = state.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter);
-        bool beyond = foster / low < 1.0 - Band || foster / high > 1.0 + Band;
-        _output.WriteLine($"{name}: ν {nu:E2}, θ {arc:G3}, v_rel {encounter.RelativeSpeedMetersPerSecond:F3} m/s; Foster {foster:E4}, " +
-                          $"Monte Carlo {monteCarlo:E4} ({count}, 99 % [{low:E4}, {high:E4}]); Foster/MC {foster / monteCarlo:F3} " +
-                          $"([{foster / high:F3}, {foster / low:F3}]); flags {state.QualityFlags}");
-        Assert.True(low > 0.0, "no hit: the row resolves nothing");
-        // C3 of #403: wherever the flag is not raised, |Foster/MC − 1| ≤ 10 %; and a departure beyond the band
-        // established at 99 % is flagged
-        if (!flagged)
-        {
-            Assert.True(System.Math.Abs(foster / monteCarlo - 1.0) <= Band, $"{name}: Foster/MC {foster / monteCarlo:F3} unflagged, beyond the 10 % band");
-        }
-
-        Assert.True(!beyond || flagged, $"{name}: Foster/MC [{foster / high:F3}, {foster / low:F3}] beyond the 10 % band, unflagged");
-    }
-
     /// <summary>
     /// Drag and the geopotential (#403): two objects at 400 km (A/m 0.02 m²/kg, Cd 2.2), EGM2008 8×8 and NRLMSISE-00,
     /// crossing at 70° after 72 h, 200 m apart (120 m radial, 160 m normal) at the TCA of the full force model (the
-    /// secondary's initial state shot through its state transition matrix). Foster with the covariance propagated, Cd
+    /// secondary's initial state shot through its state transition matrix). The probability with the covariance propagated, Cd
     /// considered with σ <paramref name="cdSigma"/> when not 0 (and drawn by the Monte Carlo); the Monte Carlo of the same
     /// force model, <paramref name="perSide"/> samples per object, every pair counted, the states read every 2 s over
     /// ±<paramref name="halfGridSeconds"/> s of the TCA, the motion rectilinear over those 2 s.
@@ -280,7 +255,6 @@ public partial class FosterMonteCarloValidationTests
             double probability = hits / ((double)perSide * perSide);
             double half = 2.576 * System.Math.Sqrt(Variance(rows) / perSide + Variance(columns) / perSide);
             string name = $"drag σCd {cdSigma} HBR {radius:F0} m", count = $"{hits} pair hits of {perSide}²";
-            AssertFosterBand(name, encounters[k], probability, (probability - half, probability + half), count);
             AssertProbabilityBand(name, encounters[k], probability, (probability - half, probability + half), count);
         }
     }
@@ -349,35 +323,31 @@ public partial class FosterMonteCarloValidationTests
 
     // --- Two-body Monte Carlo ---
 
-    // The pairs that come below the radius over the window, and over the encounter alone
-    private static (long Window, long Encounter) MinimumDistanceHits(StateVector protectedStart, StateVector secondaryStart, double mu,
-        double toTca, (double From, double To) window, (double From, double To) encounter, double radius, int samples, bool slow)
+    // The pairs that come below the radius over the encounter
+    private static long MinimumDistanceHits(StateVector protectedStart, StateVector secondaryStart, double mu,
+        double toTca, double from, double to, double radius, int samples, bool slow)
     {
         var protectedFactor = Cholesky(protectedStart);
         var secondaryFactor = Cholesky(secondaryStart);
         const int chunks = 100;
-        long total = 0, encounters = 0;
+        long total = 0;
         Parallel.For(0, chunks, chunk =>
         {
             var random = new Random(BeyondSeed + chunk);
-            long hits = 0, entries = 0;
+            long hits = 0;
             var p = new double[6];
             var s = new double[6];
             for (int i = 0; i < samples / chunks; i++)
             {
                 Sample(protectedStart, protectedFactor, random, p);
                 Sample(secondaryStart, secondaryFactor, random, s);
-                var (inWindow, inEncounter) = slow
-                    ? SlowMeeting(p, s, mu, window, encounter, radius)
-                    : FastMeeting(p, s, mu, toTca, window, radius);
-                hits += inWindow ? 1 : 0;
-                entries += inEncounter ? 1 : 0;
+                bool meets = slow ? SlowMeeting(p, s, mu, from, to, radius) : FastMeeting(p, s, mu, toTca, from, to, radius);
+                hits += meets ? 1 : 0;
             }
 
             System.Threading.Interlocked.Add(ref total, hits);
-            System.Threading.Interlocked.Add(ref encounters, entries);
         });
-        return (total, encounters);
+        return total;
     }
 
     // The seconds from the closest approach to the farthest point of the mean orbits on one side, half an orbit at most
@@ -397,40 +367,39 @@ public partial class FosterMonteCarloValidationTests
         return half;
     }
 
-    // Whether one pair of a fast encounter comes below the radius over the window, by its one closest approach near the TCA
-    private static (bool Window, bool Encounter) FastMeeting(double[] p, double[] s, double mu, double toTca, (double From, double To) window, double radius)
-    {
-        bool meets = Distance(p, s, mu, window.From) < radius || Distance(p, s, mu, window.To) < radius ||
-                     Refine(p, s, mu, toTca, window.From, window.To).Distance < radius;
-        return (meets, meets);
-    }
+    // Whether one pair of a fast encounter comes below the radius, by its one closest approach near the TCA
+    private static bool FastMeeting(double[] p, double[] s, double mu, double toTca, double from, double to, double radius)
+        => Distance(p, s, mu, from) < radius || Distance(p, s, mu, to) < radius || Refine(p, s, mu, toTca, from, to).Distance < radius;
 
-    // Whether one pair of a slow encounter comes below the radius over the window, and over the encounter alone. A pair
-    // already together at the start of the encounter is not one of its entries: it met in the encounter before
-    private static (bool Window, bool Encounter) SlowMeeting(double[] p, double[] s, double mu, (double From, double To) window,
-        (double From, double To) encounter, double radius)
+    // Whether one pair of a slow encounter comes below the radius. A pair already together at the start of the encounter is
+    // not one of its entries: it met in the encounter before
+    private static bool SlowMeeting(double[] p, double[] s, double mu, double from, double to, double radius)
     {
-        bool together = Distance(p, s, mu, encounter.From) < radius;
-        bool inWindow = Distance(p, s, mu, window.From) < radius || Distance(p, s, mu, window.To) < radius;
-        bool inEncounter = Distance(p, s, mu, encounter.To) < radius;
-        double from = System.Math.Min(window.From, encounter.From), to = System.Math.Max(window.To, encounter.To);
+        if (Distance(p, s, mu, from) < radius)
+        {
+            return false;
+        }
+
+        if (Distance(p, s, mu, to) < radius)
+        {
+            return true;
+        }
+
         const double step = 20.0;
         double previous = RangeRate(p, s, mu, from, out _);
         for (double t = from + step; t < to + step; t += step)
         {
             double tk = System.Math.Min(t, to);
             double current = RangeRate(p, s, mu, tk, out _);
-            if (previous < 0.0 && current >= 0.0)
+            if (previous < 0.0 && current >= 0.0 && Refine(p, s, mu, tk - step / 2.0, tk - step, tk).Distance < radius)
             {
-                var (date, distance) = Refine(p, s, mu, tk - step / 2.0, tk - step, tk);
-                inWindow |= distance < radius && date >= window.From && date <= window.To;
-                inEncounter |= distance < radius && date >= encounter.From && date <= encounter.To;
+                return true;
             }
 
             previous = current;
         }
 
-        return (inWindow, inEncounter && !together);
+        return false;
     }
 
     // Newton on the range rate from t, kept within [low, high]; the root and the distance there

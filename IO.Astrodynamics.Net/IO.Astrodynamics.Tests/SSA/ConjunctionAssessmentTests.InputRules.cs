@@ -348,8 +348,7 @@ public partial class ConjunctionAssessmentTests
                 new ConjunctionAnalysisOptions
                 {
                     SampleStep = TimeSpan.FromDays(1.0),
-                    MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                    LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                    MaxEventSearchStep = TimeSpan.FromDays(1.0)
                 });
 
             // Assert: the combined radius of the two, and the exact Pc at the reference's radius within the bound of the

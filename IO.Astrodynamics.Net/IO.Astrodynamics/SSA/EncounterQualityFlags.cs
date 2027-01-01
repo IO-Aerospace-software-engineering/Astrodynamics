@@ -44,14 +44,7 @@ public enum EncounterQualityFlags
     /// </summary>
     StaleCovarianceUsed = 1 << 4,
 
-    /// <summary>
-    /// A slow or a long encounter, that a straight relative motion does not describe: the relative speed is below
-    /// <see cref="ConjunctionAnalysisOptions.LowRelativeSpeedThresholdMetersPerSecond"/>, or the encounter arc
-    /// θ = n (R + 3 σ_v) / v_rel is at or above <see cref="ConjunctionAnalysisOptions.EncounterArcThresholdRadians"/>
-    /// (#403). The probability takes the real motion since 14.0.0 (#1137) and is right there too: this flag describes the
-    /// encounter, and says nothing against its probability. It is removed in 14.0.0.
-    /// </summary>
-    LowRelativeVelocityEncounter = 1 << 5,
+    // 1 << 5 was LowRelativeVelocityEncounter, removed in 14.0.0 (#1137)
 
     /// <summary>
     /// The covariance of one participant alone is known, so the probability is the greatest one that an uncertainty of the

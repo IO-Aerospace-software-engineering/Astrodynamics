@@ -454,8 +454,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         Assert.Equal(3, encounters.Count);
@@ -503,8 +502,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         LabelAssert.Equal(end, encounter.EncounterState.Epoch);
@@ -547,8 +545,7 @@ public partial class ConjunctionAssessmentTests
     {
         SampleStep = TimeSpan.FromDays(1.0),
         MaxEventSearchStep = TimeSpan.FromDays(1.0),
-        SecondaryHardBodyRadiusMeters = 0.0,
-        LowRelativeSpeedThresholdMetersPerSecond = 0.0
+        SecondaryHardBodyRadiusMeters = 0.0
     };
 
     [Theory]
@@ -1330,8 +1327,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         Assert.True(System.Math.Abs((encounter.EncounterState.Epoch - tca).TotalSeconds) < 1e-4,
@@ -1425,8 +1421,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         var encounter = Assert.Single(encounters);
@@ -1517,8 +1512,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             }));
 
         Assert.True(System.Math.Abs((encounter.EncounterState.Epoch - tca).TotalSeconds) < 1e-4);
@@ -1609,8 +1603,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         Assert.True(System.Math.Abs((encounter.EncounterState.Epoch - tca).TotalSeconds) < 1e-4);
@@ -1862,8 +1855,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         Assert.True(encounter.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.MissingSecondaryCovariance));
@@ -2014,8 +2006,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         Assert.Equal(EncounterQualityFlags.StaleCovarianceUsed, encounter.EncounterState.QualityFlags);
@@ -2061,8 +2052,7 @@ public partial class ConjunctionAssessmentTests
         var options = new ConjunctionAnalysisOptions
         {
             SampleStep = TimeSpan.FromDays(1.0),
-            MaxEventSearchStep = TimeSpan.FromDays(1.0),
-            LowRelativeSpeedThresholdMetersPerSecond = 0.0
+            MaxEventSearchStep = TimeSpan.FromDays(1.0)
         };
         var encounter = ConjunctionAssessment.Analyze(protectedSpacecraft, protectedTrajectory,
             secondarySpacecraft, secondaryTrajectory, window, options);
@@ -2099,30 +2089,6 @@ public partial class ConjunctionAssessmentTests
         Assert.NotNull(encounter.CollisionRisk.ProbabilityOfCollision);
         Assert.True(encounter.CollisionRisk.ProjectedCovariance.Get(0, 0) > 0.0);
         Assert.True(encounter.CollisionRisk.ProjectedCovariance.Get(1, 1) > 0.0);
-    }
-
-    [Fact]
-    public void Analyze_LowRelativeVelocityEncounter_IsFlagged()
-    {
-        var earth = CreateEarth();
-        var protectedSpacecraft = CreateSpacecraft(-3305, "P", earth,
-            new Vector3(6_800_000.0, 0.0, 0.0),
-            new Vector3(0.0, 7_656.2204182967143, 0.0));
-        var secondary = CreateSpacecraft(-3306, "S", earth,
-            new Vector3(6_800_000.0, 100.0, 0.0),
-            new Vector3(0.0, 7_656.1704182967140, 0.0));
-
-        var encounter = ConjunctionAssessment.Analyze(
-            protectedSpacecraft,
-            secondary,
-            new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddMinutes(1.0)),
-            new ConjunctionAnalysisOptions
-            {
-                LowRelativeSpeedThresholdMetersPerSecond = 100.0
-            });
-
-        Assert.True(encounter.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
-        Assert.True(encounter.EncounterState.RelativeState.RelativeVelocityInertial.Magnitude() < 100.0);
     }
 
     // ========== Avoidance Tests ==========
