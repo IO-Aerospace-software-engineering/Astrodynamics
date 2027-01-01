@@ -285,8 +285,9 @@ public static class ConjunctionAssessment
         ValidateTrajectoryCoverage(protectedTrajectory, screeningWindow, nameof(protectedTrajectory));
         ValidateTrajectoryCoverage(secondaryTrajectory, screeningWindow, nameof(secondaryTrajectory));
 
-        var protectedSource = CreateTrajectoryStateSource(protectedSpacecraft, protectedTrajectory, observer, screeningWindow);
-        var secondarySource = CreateTrajectoryStateSource(secondaryObject, secondaryTrajectory, observer, screeningWindow);
+        var frame = CommonFrame(protectedSpacecraft, protectedTrajectory, secondaryObject, secondaryTrajectory);
+        var protectedSource = CreateTrajectoryStateSource(protectedSpacecraft, protectedTrajectory, observer, screeningWindow, frame);
+        var secondarySource = CreateTrajectoryStateSource(secondaryObject, secondaryTrajectory, observer, screeningWindow, frame);
         if (!CanUseDensePolynomialSearch(protectedSource, secondarySource))
         {
             ThrowIfReadsOverWindowOnSampledSearch(options, nameof(options));
@@ -388,8 +389,9 @@ public static class ConjunctionAssessment
         ValidateTrajectoryCoverage(protectedTrajectory, screeningWindow, nameof(protectedTrajectory));
         ValidateTrajectoryCoverage(secondaryTrajectory, screeningWindow, nameof(secondaryTrajectory));
 
-        var protectedSource = CreateTrajectoryStateSource(protectedSpacecraft, protectedTrajectory, observer, screeningWindow);
-        var secondarySource = CreateTrajectoryStateSource(secondaryObject, secondaryTrajectory, observer, screeningWindow);
+        var frame = CommonFrame(protectedSpacecraft, protectedTrajectory, secondaryObject, secondaryTrajectory);
+        var protectedSource = CreateTrajectoryStateSource(protectedSpacecraft, protectedTrajectory, observer, screeningWindow, frame);
+        var secondarySource = CreateTrajectoryStateSource(secondaryObject, secondaryTrajectory, observer, screeningWindow, frame);
         if (!CanUseDensePolynomialSearch(protectedSource, secondarySource))
         {
             ThrowIfReadsOverWindowOnSampledSearch(options, nameof(options));
@@ -642,7 +644,8 @@ public static class ConjunctionAssessment
                     context.DragCoefficient, context.ReflectivityCoefficient);
                 var trajectory = PropagateOption(trial, _forceModel.NewIntegrator(ForceEvaluationContext.FromSpacecraft(trial)),
                     window, null, _forceModel.OrientationCache, _forceModel.SyncRoot);
-                protectedSource = CreateTrajectoryStateSource(trial, trajectory, _observer, window);
+                // In ICRF, the frame of the states of the secondary object (#1132)
+                protectedSource = CreateTrajectoryStateSource(trial, trajectory, _observer, window, Frame.ICRF);
             }
 
             var protectedResolver = new EncounterCovarianceResolver(trial, protectedSource.Solution, null, window.EndDate,
@@ -799,7 +802,8 @@ public static class ConjunctionAssessment
 
         private RemainingApproaches AnalyzeOption(Spacecraft trial, PropagationSolution trajectory, in Window window)
         {
-            var protectedSource = CreateTrajectoryStateSource(trial, trajectory, _observer, window);
+            // In ICRF, the frame of the states of the secondary object (#1132)
+            var protectedSource = CreateTrajectoryStateSource(trial, trajectory, _observer, window, Frame.ICRF);
             return AnalyzeRemaining(trial, _encounterCase, ApproachesAfter(window.StartDate, _options.ApproachWindow, _end),
                 window.StartDate, _analysisOptions, protectedSource, _secondarySource, null, _secondaryResolver);
         }
@@ -3553,17 +3557,22 @@ public static class ConjunctionAssessment
         _ => TrajectorySource.Kernel
     };
 
+    // The states of a propagation relative to the observer, in the given frame, or in that of the propagation when it is
+    // null or the same, as they are (#1132: before 13.10.0 always as they are, whatever the frame of the other object)
     private static StateSamplingSource CreateTrajectoryStateSource(
         ILocalizable localizable,
         PropagationSolution trajectory,
         ILocalizable observer,
-        Window screeningWindow)
+        Window screeningWindow,
+        Frame frame)
     {
         var trajectoryObserver = ResolveTrajectoryObserver(localizable, trajectory);
         var trajectoryFrame = ResolveTrajectoryFrame(localizable, trajectory);
         var searchKnots = CollectTrajectoryKnots(trajectory, screeningWindow);
+        bool turned = frame is not null && !trajectoryFrame.Equals(frame);
         DenseTrajectorySource denseTrajectory = null;
-        if (trajectoryObserver.NaifId == observer.NaifId)
+        // The polynomial search reads the steps in the frame they were integrated in
+        if (!turned && trajectoryObserver.NaifId == observer.NaifId)
         {
             denseTrajectory = new DenseTrajectorySource(
                 trajectoryObserver,
@@ -3576,6 +3585,11 @@ public static class ConjunctionAssessment
             {
                 var (position, velocity) = trajectory.InterpolateAt(epoch);
                 var state = new StateVector(position, velocity, trajectoryObserver, epoch, trajectoryFrame);
+                if (turned)
+                {
+                    state = state.ToFrame(frame);
+                }
+
                 return trajectoryObserver.NaifId == observer.NaifId
                     ? state
                     : state.RelativeTo(observer, Aberration.None).ToStateVector();
@@ -3585,6 +3599,11 @@ public static class ConjunctionAssessment
             denseTrajectory,
             trajectory);
     }
+
+    // The frame two propagations are compared in: null, the one they share, or ICRF (#1132)
+    private static Frame CommonFrame(ILocalizable first, PropagationSolution firstTrajectory, ILocalizable second,
+        PropagationSolution secondTrajectory) =>
+        ResolveTrajectoryFrame(first, firstTrajectory).Equals(ResolveTrajectoryFrame(second, secondTrajectory)) ? null : Frame.ICRF;
 
     // The observer and frame of the states of a trajectory: those of its solution (#955, C12; the first output state of
     // the run before, the same instances), or of the initial orbit of the participant for a solution built by hand
