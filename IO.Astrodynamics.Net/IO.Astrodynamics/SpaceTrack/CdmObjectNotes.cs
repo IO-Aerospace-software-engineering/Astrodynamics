@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.Math;
+using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.SpaceTrack;
 
@@ -14,7 +15,10 @@ namespace IO.Astrodynamics.SpaceTrack;
 /// </summary>
 public sealed class CdmObjectNotes
 {
-    private const double MinimumResidualsAcceptedPercent = 80.0;
+    /// <summary>The share of the residuals in percent under which the observations are to be looked at
+    /// (<see cref="SpaceTrack.TrackingIssues.FewResidualsAccepted"/>), of the NASA handbook.</summary>
+    public const double MinimumResidualsAcceptedPercent = 80.0;
+
     private const double PayloadMaximumWeightedRms = 1.5;
     private const double RocketBodyMaximumWeightedRms = 2.0;
     private const double OtherMaximumWeightedRms = 5.0;
@@ -25,7 +29,7 @@ public sealed class CdmObjectNotes
     // An area is written with few digits: 78.5 m² for the disc of 5 m gives 4.9988 m
     private const double UsualRadiusRounding = 0.005;
 
-    internal CdmObjectNotes(CdmSegment segment, DateTime tcaUtc)
+    internal CdmObjectNotes(CdmSegment segment, Time tca)
     {
         var data = segment.Data;
         Comments = Array.AsReadOnly(new[]
@@ -40,7 +44,14 @@ public sealed class CdmObjectNotes
         DensityForecastUncertainty = CdmCommentReader.Number(Comments, null, "DCP Density Forecast Uncertainty");
         DensitySensitivityPosition = CdmCommentReader.Vector(Comments, "m", "DCP Sensitivity Vector RTN Pos", "DCP Sensitivity Vector Position");
         DensitySensitivityVelocity = CdmCommentReader.Vector(Comments, "m/s", "DCP Sensitivity Vector RTN Vel", "DCP Sensitivity Vector Velocity");
-        TrackingIssues = FindIssues(data?.OdParameters, segment.Metadata?.ObjectType, tcaUtc);
+        MaximumWeightedRms = segment.Metadata?.ObjectType switch
+        {
+            ObjectType.Payload => PayloadMaximumWeightedRms,
+            ObjectType.RocketBody => RocketBodyMaximumWeightedRms,
+            _ => OtherMaximumWeightedRms
+        };
+        LastObservationAge = tca - (data?.OdParameters?.TimeLastObservationEnd ?? data?.OdParameters?.TimeLastObservationStart);
+        TrackingIssues = FindIssues(data?.OdParameters);
     }
 
     /// <summary>Every comment of the segment of the object, as written, in the order of the blocks of the standard.</summary>
@@ -103,7 +114,17 @@ public sealed class CdmObjectNotes
         return UsualRadii.Any(usual => System.Math.Abs(radius - usual) < UsualRadiusRounding) ? null : radius;
     }
 
-    private static TrackingIssues FindIssues(CdmOdParameters? observations, ObjectType? type, DateTime tcaUtc)
+    /// <summary>The weighted residual (<c>WEIGHTED_RMS</c>) above which the observations of the object are to be looked at
+    /// (<see cref="SpaceTrack.TrackingIssues.HighWeightedRms"/>), of the NASA handbook: 1.5 for a payload, 2 for a rocket body, 5 for
+    /// a debris or an object of another type or without one.</summary>
+    public double MaximumWeightedRms { get; }
+
+    /// <summary>The time from the last observation of the object to the encounter, by <c>TIME_LASTOB_END</c>, or
+    /// <c>TIME_LASTOB_START</c> without it: what is compared with <c>ACTUAL_OD_SPAN</c>
+    /// (<see cref="SpaceTrack.TrackingIssues.LastObservationTooOld"/>). Null when the CDM gives neither.</summary>
+    public TimeSpan? LastObservationAge { get; }
+
+    private TrackingIssues FindIssues(CdmOdParameters? observations)
     {
         var issues = TrackingIssues.None;
         if (observations == null)
@@ -111,8 +132,7 @@ public sealed class CdmObjectNotes
             return issues;
         }
 
-        if ((observations.TimeLastObservationEndUtc ?? observations.TimeLastObservationStartUtc) is { } last &&
-            observations.ActualOdSpanDays is { } span && (tcaUtc - last).TotalDays > span)
+        if (LastObservationAge?.TotalDays > observations.ActualOdSpanDays)
         {
             issues |= TrackingIssues.LastObservationTooOld;
         }
@@ -122,12 +142,6 @@ public sealed class CdmObjectNotes
             issues |= TrackingIssues.FewResidualsAccepted;
         }
 
-        double maximum = type switch
-        {
-            ObjectType.Payload => PayloadMaximumWeightedRms,
-            ObjectType.RocketBody => RocketBodyMaximumWeightedRms,
-            _ => OtherMaximumWeightedRms
-        };
-        return observations.WeightedRms > maximum ? issues | TrackingIssues.HighWeightedRms : issues;
+        return observations.WeightedRms > MaximumWeightedRms ? issues | TrackingIssues.HighWeightedRms : issues;
     }
 }

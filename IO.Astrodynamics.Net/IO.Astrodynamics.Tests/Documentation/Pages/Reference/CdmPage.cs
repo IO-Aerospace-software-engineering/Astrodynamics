@@ -68,10 +68,24 @@ internal static class CdmPage
         #endregion
     }
 
-    // docs/reference/cdm.md, "Example"
-    internal static void Block02(EncounterCase encounter)
+    // docs/reference/cdm.md, "Where a state comes from"
+    internal static Cdm Block02(Cdm received, EncounterCase encounter)
     {
         #region docs/reference/cdm.md:2
+        // Inputs: received (Cdm), the alert that the state of the secondary comes from, as its object 2; encounter (EncounterCase)
+        Cdm written = encounter.ToCdm(new CdmExportOptions
+        {
+            Originator = "MyOpsCenter",
+            SecondaryStateSource = CdmStateSource.From(received, CdmObjectRole.Object2)
+        });
+        #endregion
+        return written;
+    }
+
+    // docs/reference/cdm.md, "Example"
+    internal static void Block03(EncounterCase encounter)
+    {
+        #region docs/reference/cdm.md:3
         // Inputs: encounter (EncounterCase)
         var cdm = encounter.ToCdm(new CdmExportOptions
         {
@@ -88,9 +102,9 @@ internal static class CdmPage
     }
 
     // docs/reference/cdm.md, "Ingest"
-    internal static void Block03(Cdm cdm)
+    internal static void Block04(Cdm cdm)
     {
-        #region docs/reference/cdm.md:3
+        #region docs/reference/cdm.md:4
         // Inputs: cdm (Cdm)
         StateVector object1 = cdm.ToStateVector(CdmObjectRole.Object1);
         StateVector object2 = cdm.ToStateVector(CdmObjectRole.Object2);
