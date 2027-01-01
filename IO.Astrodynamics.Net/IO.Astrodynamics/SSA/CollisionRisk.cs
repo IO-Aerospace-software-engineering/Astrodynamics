@@ -1,6 +1,7 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 using System.Globalization;
 using IO.Astrodynamics.Math;
+using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.Ssa;
 
@@ -38,13 +39,26 @@ public sealed class CollisionRisk
     public double CombinedHardBodyRadiusMeters { get; }
 
     /// <summary>
-    /// Gets the probability of collision when it could be computed, otherwise <see langword="null"/>.
+    /// Gets the probability of collision: the expected number of collisions over the approach
+    /// (<see cref="CollisionProbability.Of"/>), or the greatest one (<see cref="CollisionProbability.FrisbeeMax"/>) when the
+    /// covariance of one object alone is known; <see langword="null"/> when it could not be computed, an encounter to take
+    /// as unsafe (#1137: the 2D probability before 13.11.0).
     /// </summary>
     public double? ProbabilityOfCollision { get; }
 
     /// <summary>
-    /// Gets the encounter-plane covariance used by the 2D collision-probability model: a copy of the one the result holds,
-    /// which the constructor copied too, so that a term set on the matrix given or returned does not reach it (#722).
+    /// Gets the date when the two objects would most probably meet, which can be minutes away from the closest approach of
+    /// the two mean orbits when they come slowly together or when the uncertainty bends with the orbit;
+    /// <see langword="null"/> without a probability, or when no meeting is possible.
+    /// </summary>
+    public Time? MostProbableMeeting { get; internal init; }
+
+    /// <summary>
+    /// Gets the combined position covariance projected on the encounter plane at the closest approach, what a 2D
+    /// probability takes (<see cref="CollisionProbability.Foster2D"/>), with the unknown covariance that makes it the
+    /// greatest when one alone is known. It describes the encounter; <see cref="ProbabilityOfCollision"/> is not computed from
+    /// it. A copy of the one the result holds, which the constructor copied too, so that a term set on the matrix given or
+    /// returned does not reach it (#722).
     /// </summary>
     public Matrix ProjectedCovariance => _projectedCovariance.Copy();
 

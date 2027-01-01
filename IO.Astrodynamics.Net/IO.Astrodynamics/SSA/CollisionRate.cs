@@ -42,7 +42,7 @@ internal sealed class CollisionRate
     private const double SmallestSigma = 1.0e-4;
 
     // The squared distance in sigmas beyond the nearest point of the sphere where a density is no longer read
-    private const double Negligible = 60.0;
+    private const double Negligible = 36.0;
 
     private static readonly double LogNormalization = -1.5 * System.Math.Log(2.0 * System.Math.PI);
 
@@ -572,7 +572,7 @@ internal sealed class CollisionRate
 
     // --- An uncertainty narrower than the sphere: rings across its narrowest axis, arcs where the two others let them be ---
 
-    private const int NodesPerPanel = 12;
+    private const int NodesPerPanel = 8;
 
     // Where the panels of a Gaussian are cut, in sigmas from its center
     private static readonly double[] Cuts = [-3.5, -1.2, 0.0, 1.2, 3.5];

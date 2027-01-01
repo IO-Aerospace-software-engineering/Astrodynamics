@@ -41,6 +41,9 @@ internal sealed class ScaledMaximumSearch
     // A climb ends when Newton's step promises less than this relative gain
     private const double SmallestGain = 1.0e-4;
     private const int MaximumSteps = 30;
+
+    // A collision this sure leaves less than that gain to find
+    private const double Certain = 1.0 - SmallestGain;
     private const double LongestLogarithmicStep = 2.0;
     private const int MaximumHalvings = 8;
 
@@ -120,7 +123,7 @@ internal sealed class ScaledMaximumSearch
             .Select(node => Climb((w1, w2) => Estimate(w1, w2).Value, shares[node.Row], shares[node.Column], lowest))
             .OrderByDescending(top => top.Value).ToList();
         double best = 0.0;
-        for (int i = 0, climbs = 0; i < tops.Count && climbs < ExactClimbs; i++)
+        for (int i = 0, climbs = 0; i < tops.Count && climbs < ExactClimbs && best < Certain; i++)
         {
             // The nodes of one ridge reach the same maximum
             if (i == 0 || tops[i].Value < tops[i - 1].Value * (1.0 - 1.0e-3))
@@ -194,7 +197,7 @@ internal sealed class ScaledMaximumSearch
     {
         const double h = DifferenceStep;
         double best = function(w1, w2);
-        for (int step = 0; step < MaximumSteps; step++)
+        for (int step = 0; step < MaximumSteps && best < Certain; step++)
         {
             // At most the length of the interval, for a covariance too small to count, or null
             var (_, share1, share2) = Estimate(w1, w2);
@@ -224,11 +227,7 @@ internal sealed class ScaledMaximumSearch
             var logarithmic = Step((gradient1 * per1, gradient2 * per2),
                 ((curvature11 * per1 + gradient1) * per1, curvature12 * per1 * per2, (curvature22 * per2 + gradient2) * per2),
                 LogarithmicRoom(w1, lowest), LogarithmicRoom(w2, lowest));
-            if (!(System.Math.Max(linear.Gain, logarithmic.Gain) > SmallestGain))
-            {
-                break;
-            }
-
+            double gain = System.Math.Max(linear.Gain, logarithmic.Gain);
             var (from1, from2, before) = (w1, w2, best);
             void Try(double next1, double next2)
             {
@@ -239,6 +238,21 @@ internal sealed class ScaledMaximumSearch
                 {
                     (best, w1, w2) = (value, next1, next2);
                 }
+            }
+
+            // A step that promises almost nothing is the last one, and a single integral gives what is left
+            if (!(gain > SmallestGain))
+            {
+                if (linear.Gain >= logarithmic.Gain)
+                {
+                    Try(from1 + linear.Move1 * unit1, from2 + linear.Move2 * unit2);
+                }
+                else
+                {
+                    Try(from1 * System.Math.Exp(logarithmic.Move1), from2 * System.Math.Exp(logarithmic.Move2));
+                }
+
+                break;
             }
 
             double fraction = 1.0;

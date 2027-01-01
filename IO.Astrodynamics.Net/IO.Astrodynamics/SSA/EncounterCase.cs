@@ -111,6 +111,9 @@ public sealed class EncounterCase
     /// </summary>
     internal PropagationSolution ProtectedSolution { get; init; }
 
+    /// <summary>Gets what the probabilities of this encounter are computed from; null for a case built by hand.</summary>
+    internal EncounterProbability Probability { get; init; }
+
     /// <summary>
     /// Gets the options the analysis used, the radius of the secondary resolved (#683): the options given, or the defaults,
     /// with <see cref="ConjunctionAnalysisOptions.SecondaryHardBodyRadiusMeters"/> the radius the analysis took for the

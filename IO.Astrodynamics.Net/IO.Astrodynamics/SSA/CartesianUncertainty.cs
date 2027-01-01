@@ -6,7 +6,7 @@ namespace IO.Astrodynamics.Ssa;
 
 /// <summary>
 /// The uncertainty of an open orbit, a flyby for instance, or of one close to a parabola: Gaussian in the position and the
-/// velocity at the closest approach, which go along the orbit in universal variables.
+/// velocity at the closest approach, which go along the orbit in universal variables, or straight on without a known gravity.
 /// </summary>
 /// <remarks>
 /// The derivatives are those of R. H. Battin, <i>An Introduction to the Mathematics and Methods of Astrodynamics</i>, revised
@@ -15,6 +15,9 @@ namespace IO.Astrodynamics.Ssa;
 internal sealed class CartesianUncertainty : OrbitUncertainty
 {
     private const int MaximumIterations = 60;
+
+    // Without gravity nothing brings two objects back: the encounter is read over a day
+    private const double PeriodWithoutGravity = 86400.0;
 
     private CartesianUncertainty(double gm, double[] elements, double[] root) : base(gm, elements, root)
     {
@@ -26,25 +29,26 @@ internal sealed class CartesianUncertainty : OrbitUncertainty
         get
         {
             double distance = Norm(Elements);
-            return TwoPi * distance * System.Math.Sqrt(distance / GM);
+            return GM == 0.0 ? PeriodWithoutGravity : TwoPi * distance * System.Math.Sqrt(distance / GM);
         }
     }
 
     /// <summary>
-    /// The uncertainty of a state given by the square root of its covariance; null for a state at the center or not finite.
+    /// The uncertainty of a state given by the square root of its covariance; null for a state not finite, or at a center with
+    /// gravity.
     /// </summary>
     internal static CartesianUncertainty Of(double[] position, double[] velocity, double[] stateRoot, double gm)
     {
         double[] elements = [..position, ..velocity];
-        return IsState(elements) && Array.TrueForAll(stateRoot, double.IsFinite) ? new CartesianUncertainty(gm, elements, stateRoot) : null;
+        return IsState(elements, gm) && Array.TrueForAll(stateRoot, double.IsFinite) ? new CartesianUncertainty(gm, elements, stateRoot) : null;
     }
 
     private protected override OrbitUncertainty With(double[] root) => new CartesianUncertainty(GM, Elements, root);
 
     /// <inheritdoc />
-    internal override bool IsValid(double[] elements) => IsState(elements);
+    internal override bool IsValid(double[] elements) => IsState(elements, GM);
 
-    private static bool IsState(double[] elements) => Norm(elements) > 0.0 && Array.TrueForAll(elements, double.IsFinite);
+    private static bool IsState(double[] elements, double gm) => (gm == 0.0 || Norm(elements) > 0.0) && Array.TrueForAll(elements, double.IsFinite);
 
     private protected override double[] DifferenceTo(double[] position, double[] velocity, double seconds)
     {
@@ -61,6 +65,20 @@ internal sealed class CartesianUncertainty : OrbitUncertainty
     /// <inheritdoc />
     internal override void Evaluate(double[] elements, double seconds, double[] state, double[] derivatives)
     {
+        if (GM == 0.0)
+        {
+            Array.Clear(derivatives);
+            for (int i = 0; i < 3; i++)
+            {
+                state[i] = elements[i] + seconds * elements[i + 3];
+                state[i + 3] = elements[i + 3];
+                derivatives[Dimension * i + i] = derivatives[Dimension * (i + 3) + i + 3] = 1.0;
+                derivatives[Dimension * i + i + 3] = seconds;
+            }
+
+            return;
+        }
+
         ReadOnlySpan<double> r0 = elements.AsSpan(0, 3), v0 = elements.AsSpan(3, 3);
         double root = System.Math.Sqrt(GM), from = Norm(elements);
         double sigma = (r0[0] * v0[0] + r0[1] * v0[1] + r0[2] * v0[2]) / root;

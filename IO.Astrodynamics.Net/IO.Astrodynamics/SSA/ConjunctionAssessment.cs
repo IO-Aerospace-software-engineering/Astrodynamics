@@ -46,14 +46,23 @@ public static class ConjunctionAssessment
             IReadOnlyList<Time> searchKnots,
             TrajectorySource trajectory,
             DenseTrajectorySource denseTrajectory = null,
-            PropagationSolution solution = null)
+            PropagationSolution solution = null,
+            Time? start = null)
         {
+            Start = start;
             GetState = getState;
             SearchKnots = searchKnots;
             Trajectory = trajectory;
             DenseTrajectory = denseTrajectory;
             Solution = solution;
         }
+
+        // The burn that the trajectory of an avoidance option starts at: the object did not come from before it on this orbit
+        private Time? Start { get; }
+
+        // The dates where the orbit of the participant changes at once
+        public IEnumerable<Time> Burns => (Solution?.Maneuvers ?? []).Where(maneuver => maneuver.DeltaV.Magnitude() > 0.0)
+            .Select(maneuver => maneuver.Epoch).Concat(Start is { } start ? [start] : []);
 
         // How the states are computed, reported on the encounter (R17 of #668)
         public TrajectorySource Trajectory { get; }
@@ -173,13 +182,8 @@ public static class ConjunctionAssessment
             // analysis, so that the re-analysis of its avoidance options carries it too (decision of 2026-11-14 on #683)
             double own = OwnHardBodyRadius(candidate);
             double radius = own > 0.0 ? own : analysis.SecondaryHardBodyRadiusMeters ?? DefaultSecondaryHardBodyRadiusMeters;
-            var encounter = Analyze(
-                protectedSpacecraft,
-                candidate,
-                screeningWindow,
-                analysis with { SecondaryHardBodyRadiusMeters = radius });
-
-            if (encounter.EncounterState.MissDistanceMeters <= options.MaxMissDistanceMeters)
+            if (Analyze(protectedSpacecraft, candidate, screeningWindow, analysis with { SecondaryHardBodyRadiusMeters = radius },
+                    options.MaxMissDistanceMeters) is { } encounter)
             {
                 rankedCases.Add(encounter);
             }
@@ -218,7 +222,16 @@ public static class ConjunctionAssessment
         Spacecraft protectedSpacecraft,
         ILocalizable secondaryObject,
         Window screeningWindow,
-        ConjunctionAnalysisOptions options = null)
+        ConjunctionAnalysisOptions options = null) =>
+        Analyze(protectedSpacecraft, secondaryObject, screeningWindow, options, double.PositiveInfinity);
+
+    // The same, null for an encounter farther than a distance, whose probability is then not computed
+    private static EncounterCase Analyze(
+        Spacecraft protectedSpacecraft,
+        ILocalizable secondaryObject,
+        Window screeningWindow,
+        ConjunctionAnalysisOptions options,
+        double largestMiss)
     {
         ArgumentNullException.ThrowIfNull(protectedSpacecraft);
         ArgumentNullException.ThrowIfNull(secondaryObject);
@@ -231,7 +244,7 @@ public static class ConjunctionAssessment
         var observer = protectedSpacecraft.InitialOrbitalParameters.Observer;
         var protectedSource = CreateLocalizableStateSource(protectedSpacecraft, observer);
         var secondarySource = CreateLocalizableStateSource(secondaryObject, observer);
-        return AnalyzeInternal(protectedSpacecraft, secondaryObject, screeningWindow, options, protectedSource, secondarySource);
+        return AnalyzeInternal(protectedSpacecraft, secondaryObject, screeningWindow, options, protectedSource, secondarySource, largestMiss);
     }
 
     /// <summary>
@@ -634,7 +647,7 @@ public static class ConjunctionAssessment
                 // below the mass without fuel, so its CDM writes the mass after the burn (#838: the dry mass before)
                 trial = CloneSpacecraft(_spacecraft, postBurn, System.Math.Max(MassAt(burnEpoch) - fuelCost, _spacecraft.GetNonFuelMass()),
                     _spacecraft.DragCoefficient, _spacecraft.SolarRadiationCoefficient);
-                protectedSource = CreateLocalizableStateSource(trial, _observer);
+                protectedSource = CreateLocalizableStateSource(trial, _observer, burnEpoch);
             }
             else
             {
@@ -645,7 +658,7 @@ public static class ConjunctionAssessment
                 var trajectory = PropagateOption(trial, _forceModel.NewIntegrator(ForceEvaluationContext.FromSpacecraft(trial)),
                     window, null, _forceModel.OrientationCache, _forceModel.SyncRoot);
                 // In ICRF, the frame of the states of the secondary object (#1132)
-                protectedSource = CreateTrajectoryStateSource(trial, trajectory, _observer, window, Frame.ICRF);
+                protectedSource = CreateTrajectoryStateSource(trial, trajectory, _observer, window, Frame.ICRF, window.StartDate);
             }
 
             var protectedResolver = new EncounterCovarianceResolver(trial, protectedSource.Solution, null, window.EndDate,
@@ -803,7 +816,7 @@ public static class ConjunctionAssessment
         private RemainingApproaches AnalyzeOption(Spacecraft trial, PropagationSolution trajectory, in Window window)
         {
             // In ICRF, the frame of the states of the secondary object (#1132)
-            var protectedSource = CreateTrajectoryStateSource(trial, trajectory, _observer, window, Frame.ICRF);
+            var protectedSource = CreateTrajectoryStateSource(trial, trajectory, _observer, window, Frame.ICRF, window.StartDate);
             return AnalyzeRemaining(trial, _encounterCase, ApproachesAfter(window.StartDate, _options.ApproachWindow, _end),
                 window.StartDate, _analysisOptions, protectedSource, _secondarySource, null, _secondaryResolver);
         }
@@ -831,7 +844,8 @@ public static class ConjunctionAssessment
         Window screeningWindow,
         ConjunctionAnalysisOptions options,
         StateSamplingSource protectedSource,
-        StateSamplingSource secondarySource)
+        StateSamplingSource secondarySource,
+        double largestMiss = double.PositiveInfinity)
     {
         var tcaEpochs = FindCloseApproaches(
             protectedSource,
@@ -843,6 +857,12 @@ public static class ConjunctionAssessment
             readRangeRateOverWindow: options.ReadRangeRateOverWindow);
 
         Time tca = SelectBestTcaEpoch(tcaEpochs, screeningWindow, protectedSource, secondarySource);
+        if (!double.IsPositiveInfinity(largestMiss) &&
+            BuildRelativeState(protectedSource.GetState(tca), secondarySource.GetState(tca)).RelativePositionInertial.Magnitude() > largestMiss)
+        {
+            return null;
+        }
+
         return BuildEncounterCase(protectedSpacecraft, secondaryObject, screeningWindow, tca, tcaEpochs.Count == 0, options,
             protectedSource, secondarySource,
             CreateResolver(protectedSpacecraft, protectedSource, options, tca),
@@ -1114,7 +1134,7 @@ public static class ConjunctionAssessment
     /// The label of an instant in <paramref name="scale"/>, but TDB inside a UTC leap second, which no UTC label holds
     /// (LS1 of #616 and #830, IC-8 of R15 of #668).
     /// </summary>
-    private static Time LeapSecondLabel(in Time epoch, TimeScale scale)
+    internal static Time LeapSecondLabel(in Time epoch, TimeScale scale)
     {
         if (TimeScaleConversions.IsInLeapSecond(epoch) && scale == TimeScale.UTC)
         {
@@ -2759,11 +2779,14 @@ public static class ConjunctionAssessment
             qualityFlags |= EncounterQualityFlags.LowRelativeVelocityEncounter;
         }
 
+        var encounterProbability = new EncounterProbability(protectedState, protectedCovariance.CovarianceInertial, secondaryState,
+            secondaryCovariance.CovarianceInertial, combinedHardBodyRadius, protectedSource.Burns.Concat(secondarySource.Burns));
         var collisionRisk = BuildCollisionRisk(
             relativeState,
             combinedCovarianceIcrf,
             combinedCovarianceRtn,
             combinedHardBodyRadius,
+            encounterProbability,
             ref qualityFlags);
 
         var encounterState = new EncounterState(
@@ -2791,6 +2814,7 @@ public static class ConjunctionAssessment
             ProtectedCovariance = protectedCovariance,
             SecondaryCovariance = secondaryCovariance,
             ProtectedSolution = protectedSource.Solution,
+            Probability = encounterProbability,
             AnalysisOptions = options,
             Search = search ?? (CanUseDensePolynomialSearch(protectedSource, secondarySource)
                 ? CloseApproachSearch.Polynomial
@@ -2806,7 +2830,7 @@ public static class ConjunctionAssessment
     /// <see cref="BuildEncounterCase"/> on constant state sources, no search. Each object is a <see cref="Spacecraft"/> of
     /// 100 kg on its state (a transient NAIF id), object 1 with the combined hard-body radius and object 2 with none, the
     /// options <see cref="ConjunctionAnalysisOptions.Default"/> with a secondary radius of 0; each covariance is the one its
-    /// state carries, given at the encounter, so the probability is <see cref="CollisionProbability.Foster2D"/> (or
+    /// state carries, given at the encounter, so the probability is <see cref="CollisionProbability.Of"/> (or
     /// <see cref="CollisionProbability.FrisbeeMax"/>) of the two states bit for bit.
     /// </summary>
     /// <param name="protectedState">The state of object 1 in ICRF at TCA.</param>
@@ -2829,29 +2853,6 @@ public static class ConjunctionAssessment
             ConjunctionAnalysisOptions.Default with { SecondaryHardBodyRadiusMeters = 0.0 }, protectedSource, secondarySource,
             new EncounterCovarianceResolver(protectedSpacecraft, null, null, tca),
             new EncounterCovarianceResolver(secondarySpacecraft, null, null, tca), CloseApproachSearch.None);
-    }
-
-    /// <summary>
-    /// The collision risk of two states at TCA in ICRF about one observer, each covariance the one its state carries,
-    /// given at the encounter: the cores of <see cref="BuildEncounterCase"/> (the combined covariance, its RTN rotation and
-    /// <see cref="BuildCollisionRisk"/>), so that <see cref="CollisionProbability"/> and <see cref="EncounterAt"/> agree
-    /// bit for bit (R19 of #668).
-    /// </summary>
-    internal static CollisionRisk CollisionRiskAt(StateVector protectedState, StateVector secondaryState,
-        double combinedHardBodyRadiusMeters)
-    {
-        var qualityFlags = EncounterQualityFlags.None;
-        var combinedCovarianceIcrf = BuildCombinedCovarianceIcrf(GivenCovariance(protectedState), GivenCovariance(secondaryState),
-            ref qualityFlags);
-        var combinedCovarianceRtn = RotateCovarianceToRtn(combinedCovarianceIcrf, protectedState);
-        if (qualityFlags.HasFlag(EncounterQualityFlags.MissingProtectedCovariance) &&
-            qualityFlags.HasFlag(EncounterQualityFlags.MissingSecondaryCovariance))
-        {
-            qualityFlags |= EncounterQualityFlags.CovarianceUnavailable;
-        }
-
-        return BuildCollisionRisk(BuildRelativeState(protectedState, secondaryState), combinedCovarianceIcrf,
-            combinedCovarianceRtn, combinedHardBodyRadiusMeters, ref qualityFlags);
     }
 
     // The covariance a state carries, given at the encounter, as EncounterCovariance.Resolve takes it
@@ -2973,6 +2974,7 @@ public static class ConjunctionAssessment
         Matrix combinedCovarianceIcrf,
         Matrix combinedCovarianceRtn,
         double combinedHardBodyRadiusMeters,
+        EncounterProbability encounterProbability,
         ref EncounterQualityFlags qualityFlags)
     {
         double sigmaR = combinedCovarianceRtn.Rows == 6 ? SafeSqrt(combinedCovarianceRtn.Get(0, 0)) : 0.0;
@@ -2980,68 +2982,37 @@ public static class ConjunctionAssessment
         double sigmaN = combinedCovarianceRtn.Rows == 6 ? SafeSqrt(combinedCovarianceRtn.Get(2, 2)) : 0.0;
         bool hasCov = !qualityFlags.HasFlag(EncounterQualityFlags.CovarianceUnavailable) &&
                       combinedCovarianceIcrf.Rows == 6;
-        bool singleCovarianceOnly =
-            qualityFlags.HasFlag(EncounterQualityFlags.MissingProtectedCovariance) ^
-            qualityFlags.HasFlag(EncounterQualityFlags.MissingSecondaryCovariance);
-
-        Matrix projectedCovariance;
-        double? probability = null;
-
+        var projectedCovariance = new Matrix(2, 2);
         if (hasCov)
         {
-            var posCov = ExtractPositionCovariance(combinedCovarianceIcrf);
-
             var (miss2D, cov2D) = ProjectOntoEncounterPlane(
                 relativeState.RelativePositionInertial,
                 relativeState.RelativeVelocityInertial,
-                posCov);
+                ExtractPositionCovariance(combinedCovarianceIcrf));
 
-            if (singleCovarianceOnly)
+            bool remediatedMaximum = false;
+            var prepared = encounterProbability.IsSingle
+                ? PrepareMaximumProbabilityEncounterPlaneCovariance(miss2D, cov2D, combinedHardBodyRadiusMeters, out bool remediated, out remediatedMaximum)
+                : PrepareEncounterPlaneCovariance(cov2D, combinedHardBodyRadiusMeters, out remediated);
+            if (prepared is { } covariance)
             {
-                var maximumPcCovariance = PrepareMaximumProbabilityEncounterPlaneCovariance(
-                    miss2D,
-                    cov2D,
-                    combinedHardBodyRadiusMeters,
-                    out bool remediatedKnownCovariance,
-                    out bool remediatedMaximumCovariance);
-                if (maximumPcCovariance is { } maximumCovariance)
+                projectedCovariance = covariance.ToMatrix();
+                if (remediated || remediatedMaximum)
                 {
-                    if (remediatedKnownCovariance || remediatedMaximumCovariance)
-                    {
-                        qualityFlags |= EncounterQualityFlags.CovarianceRemediated;
-                    }
-
-                    qualityFlags |= EncounterQualityFlags.SingleCovarianceMaximumPcUsed;
-                    projectedCovariance = maximumCovariance.ToMatrix();
-                    probability = ComputeFosterCollisionProbabilityCore(miss2D, maximumCovariance, combinedHardBodyRadiusMeters);
-                }
-                else
-                {
-                    projectedCovariance = new Matrix(2, 2);
-                }
-            }
-            else
-            {
-                var preparedCovariance = PrepareEncounterPlaneCovariance(cov2D, combinedHardBodyRadiusMeters, out bool remediated);
-                if (preparedCovariance is { } prepared)
-                {
-                    if (remediated)
-                    {
-                        qualityFlags |= EncounterQualityFlags.CovarianceRemediated;
-                    }
-
-                    projectedCovariance = prepared.ToMatrix();
-                    probability = ComputeFosterCollisionProbabilityCore(miss2D, prepared, combinedHardBodyRadiusMeters);
-                }
-                else
-                {
-                    projectedCovariance = new Matrix(2, 2);
+                    qualityFlags |= EncounterQualityFlags.CovarianceRemediated;
                 }
             }
         }
-        else
+
+        var (probability, meeting) = encounterProbability.Compute();
+        if (encounterProbability.Remediated)
         {
-            projectedCovariance = new Matrix(2, 2);
+            qualityFlags |= EncounterQualityFlags.CovarianceRemediated;
+        }
+
+        if (encounterProbability.IsSingle && probability.HasValue)
+        {
+            qualityFlags |= EncounterQualityFlags.SingleCovarianceMaximumPcUsed;
         }
 
         return new CollisionRisk(
@@ -3050,7 +3021,10 @@ public static class ConjunctionAssessment
             projectedCovariance,
             sigmaR,
             sigmaT,
-            sigmaN);
+            sigmaN)
+        {
+            MostProbableMeeting = meeting
+        };
     }
 
     private static Matrix ExtractPositionCovariance(Matrix covariance)
@@ -3114,6 +3088,17 @@ public static class ConjunctionAssessment
 
     // --- Foster collision probability (CARA's Pc2D) ---
 
+    /// <summary>
+    /// The 2D probability of two states at TCA in ICRF about one observer, with their covariances.
+    /// </summary>
+    internal static double? Foster2DAt(StateVector state1, in Matrix covariance1, StateVector state2, in Matrix covariance2, double combinedRadius)
+    {
+        var relative = BuildRelativeState(state1, state2);
+        var (miss2D, cov2D) = ProjectOntoEncounterPlane(relative.RelativePositionInertial, relative.RelativeVelocityInertial,
+            ExtractPositionCovariance(covariance1 + covariance2));
+        return ComputeFosterCollisionProbability(miss2D, cov2D, combinedRadius);
+    }
+
     internal static double? ComputeFosterCollisionProbability(
         double[] miss2D,
         Matrix cov2D,
@@ -3145,30 +3130,6 @@ public static class ConjunctionAssessment
         }
 
         return ComputeFosterCollisionProbabilityCore(miss2D, maximumPcCovariance.Value, combinedRadius);
-    }
-
-    /// <summary>
-    /// The greatest probability when the covariance of each object is reduced by itself (#1094): C = s1² C1 + s2² C2, s1 and
-    /// s2 in [1/<paramref name="maximumReduction"/>, 1], never below the probability of the covariances as given.
-    /// </summary>
-    /// <remarks>The search is that of <see cref="ScaledMaximumSearch"/>.</remarks>
-    internal static double? ScaledMaximum(RelativeState relativeState, Matrix covariance1, Matrix covariance2,
-        double combinedRadius, double maximumReduction)
-    {
-        var position1 = ExtractPositionCovariance(covariance1);
-        var position2 = ExtractPositionCovariance(covariance2);
-        var relativePosition = relativeState.RelativePositionInertial;
-        var relativeVelocity = relativeState.RelativeVelocityInertial;
-        var (miss, asGiven) = ProjectOntoEncounterPlane(relativePosition, relativeVelocity, position1 + position2);
-        if (ComputeFosterCollisionProbability(miss, asGiven, combinedRadius) is not { } best)
-        {
-            return null;
-        }
-
-        var (_, plane1) = ProjectOntoEncounterPlane(relativePosition, relativeVelocity, position1);
-        var (_, plane2) = ProjectOntoEncounterPlane(relativePosition, relativeVelocity, position2);
-
-        return best;
     }
 
     private static EncounterPlaneGaussian? PrepareMaximumProbabilityEncounterPlaneCovariance(
@@ -3532,14 +3493,15 @@ public static class ConjunctionAssessment
         }
     }
 
-    private static StateSamplingSource CreateLocalizableStateSource(ILocalizable localizable, ILocalizable observer)
+    private static StateSamplingSource CreateLocalizableStateSource(ILocalizable localizable, ILocalizable observer, Time? start = null)
     {
         // A spacecraft keeps its last propagation, which its ephemeris reads (#955)
         return new StateSamplingSource(
             epoch => GetState(localizable, epoch, observer),
             Array.Empty<Time>(),
             TrajectoryOf(localizable),
-            solution: (localizable as Spacecraft)?.LastPropagation);
+            solution: (localizable as Spacecraft)?.LastPropagation,
+            start: start);
     }
 
     // How the ephemeris of an object is computed (R17 of #668): a spacecraft from its kernels, its trajectory, SGP4 or
@@ -3564,7 +3526,8 @@ public static class ConjunctionAssessment
         PropagationSolution trajectory,
         ILocalizable observer,
         Window screeningWindow,
-        Frame frame)
+        Frame frame,
+        Time? start = null)
     {
         var trajectoryObserver = ResolveTrajectoryObserver(localizable, trajectory);
         var trajectoryFrame = ResolveTrajectoryFrame(localizable, trajectory);
@@ -3597,7 +3560,8 @@ public static class ConjunctionAssessment
             searchKnots,
             TrajectorySource.Propagated,
             denseTrajectory,
-            trajectory);
+            trajectory,
+            start);
     }
 
     // The frame two propagations are compared in: null, the one they share, or ICRF (#1132)

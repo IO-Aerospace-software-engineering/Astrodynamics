@@ -39,32 +39,36 @@ internal abstract class OrbitUncertainty
     /// <summary>The square root S of the covariance of the elements, 6 × 6 row-major.</summary>
     internal double[] Root { get; }
 
-    /// <summary>The period of the orbit, or for an open one that of a circular orbit at its distance, in s.</summary>
+    /// <summary>The period of the orbit, or for an open one that of a circular orbit at its distance,
+    /// in s: the time that the encounter is read over.</summary>
     internal abstract double Period { get; }
 
     /// <summary>
-    /// The orbit and the uncertainty of a state in an inertial frame; null when its center has no gravity, or when its
-    /// covariance is not one, beyond what the rounding of its terms explains (<see cref="StateVector.WithRemediatedCovariance"/>).
+    /// The orbit and the uncertainty of a state in an inertial frame; null when its covariance is not one, beyond what the
+    /// rounding of its terms explains (<see cref="StateVector.WithRemediatedCovariance"/>).
     /// </summary>
+    /// <remarks>
+    /// About a center whose gravity is not known, a Lagrange point for instance, the object goes straight on.
+    /// </remarks>
     /// <param name="state">The state.</param>
     /// <param name="covariance">Its covariance, 6 × 6, in the frame of the state.</param>
     /// <param name="remediated">Whether the rounding of its terms had made it negative.</param>
-    internal static OrbitUncertainty FromState(StateVector state, Math.Matrix covariance, out bool remediated)
+    internal static OrbitUncertainty FromState(StateVector state, in Math.Matrix covariance, out bool remediated)
     {
         remediated = false;
-        if (state.Observer is not CelestialItem { GM: > 0.0 and < double.PositiveInfinity } center ||
-            PropagatorBase.RemediateInitialCovariance(covariance, state, out var clipped, out _) != null)
+        if (PropagatorBase.RemediateInitialCovariance(covariance, state, out var clipped, out _) != null)
         {
             return null;
         }
 
         remediated = clipped is not null;
+        double gm = state.Observer is CelestialItem { GM: > 0.0 and < double.PositiveInfinity } center ? center.GM : 0.0;
         return FromCartesian([state.Position.X, state.Position.Y, state.Position.Z], [state.Velocity.X, state.Velocity.Y, state.Velocity.Z],
-            clipped ?? covariance, center.GM);
+            clipped ?? covariance, gm);
     }
 
     /// <summary>
-    /// The orbit of a state whose uncertainty is not known, as one without any; null when its center has no gravity.
+    /// The orbit of a state whose uncertainty is not known, as one without any.
     /// </summary>
     internal static OrbitUncertainty FromState(StateVector state) => FromState(state, new Math.Matrix(Dimension, Dimension), out _);
 

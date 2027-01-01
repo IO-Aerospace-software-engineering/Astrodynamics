@@ -32,6 +32,11 @@ internal sealed class EquinoctialUncertainty : OrbitUncertainty
     /// </summary>
     internal static EquinoctialUncertainty Of(double[] position, double[] velocity, double[] stateRoot, double gm)
     {
+        if (!(gm > 0.0))
+        {
+            return null;
+        }
+
         int sense = position[0] * velocity[1] - position[1] * velocity[0] >= 0.0 ? 1 : -1;
         var elements = ToElements(position, velocity, gm, sense);
         if (!IsClosed(elements))
