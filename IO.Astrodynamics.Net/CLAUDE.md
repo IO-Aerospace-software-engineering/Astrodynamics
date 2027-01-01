@@ -542,9 +542,10 @@ var drag = new AtmosphericDrag(spacecraft, earth);
 
 In a propagation the central body takes part whether or not it is listed, with the observer's models; listed bodies of
 one NAIF identifier must have the same models (`ArgumentException` otherwise); drag about a central body other than the
-Earth, Mars and the Sun without a model throws `InvalidOperationException`, and about the Sun (SSB mode) comes from the listed
-bodies with an atmosphere; an Earth always has one (NRLMSISE-00 nominal without a model), listed or central. A force-building path rejects an integrator that holds forces or was already used, and every entry
-rejects a step of zero or less.
+Earth, Mars and the Sun without a model throws `InvalidOperationException`, and about the Sun (SSB mode) comes from the
+listed bodies with an atmosphere; the Earth (NRLMSISE-00 nominal) and Mars (`MarsStandardAtmosphere`) always have one
+without a model, listed or central, within their sphere of influence. A force-building path rejects an integrator that
+holds forces or was already used, and every entry rejects a step of zero or less.
 
 **Third-Body Perturbation (`ThirdBodyPerturbation`)**
 - Battin's form far from the perturbing body; the direct difference −μ ((r − d)/|r − d|³ + d/|d|³) where |r − d| < |d|/2 (SSB mode near a planet, a spacecraft near the Moon about the Earth), where Battin's 1 + q lost eight digits (#576, #544); Battin's formula elsewhere, (1 + q)^(3/2) as (1 + q)·√(1 + q) since lot 2 of #956 (`Math.Pow` before), the arithmetic of the public `BattinF` too
