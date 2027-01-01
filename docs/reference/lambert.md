@@ -73,7 +73,7 @@ var result = solver.Solve(
 var solution = result.GetZeroRevolutionSolution();
 var transferOrbit = new StateVector(
     departureState.ToStateVector().Position, solution.V1,
-    earth, departureState.Epoch, Frame.ICRF);
+    earth, departureState.Epoch);
 
 Console.WriteLine($"Total Delta-V: {solution.DeltaV:F1} m/s");
 ```

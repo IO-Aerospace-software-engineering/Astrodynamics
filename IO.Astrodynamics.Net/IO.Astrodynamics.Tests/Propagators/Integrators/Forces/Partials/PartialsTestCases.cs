@@ -47,7 +47,7 @@ public sealed class PartialsTestCases
             new Nrlmsise00Model(SpaceWeather.Nominal), albedo: 0.3, thermalEffectiveTemperature: 254.0,
             thermalEmissivity: 0.95);
         EarthWithGeopotential = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch,
-            GeopotentialModelParameters.Egm2008(10));
+            GeopotentialModelParameters.Egm2008(10).WithoutTides());
         Moon = new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch);
         Sun = new CelestialBody(Stars.Sun);
     }

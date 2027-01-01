@@ -15,16 +15,23 @@ namespace IO.Astrodynamics.Body
     /// <summary>
     /// A gravity model of one body: its coefficients (a model file, a stream, or EGM2008 embedded in the library), the degree
     /// of the field, and what the coefficients mean: the body they describe, the body-fixed axes they were determined in, and
-    /// the gravitational parameter and the reference radius they are normalized to. A value: immutable, equal to another of
-    /// the same source, degree, body, axes and constants.
+    /// the gravitational parameter and the reference radius they are normalized to, and the tide of the body. A value: immutable,
+    /// equal to another of the same source, degree, body, axes, constants and tide.
     /// </summary>
     /// <remarks>
     /// The coefficient file carries none of this, so a model is not complete without it: the publication of the model gives the
-    /// four. <see cref="Egm2008"/> has those of EGM2008 and is the model of the Earth. A model is refused on another body than
+    /// five, and every body is described in the same way. <see cref="Egm2008"/> has those of EGM2008, the model of the Earth. A model is refused on another body than
     /// its own, and its field is computed in its own axes whatever the body-fixed frame the kernels give the body: a model of
     /// the Moon determined in the principal axes (<c>MOON_PA</c>) is evaluated there, also where <see cref="CelestialBody.Frame"/>
     /// is <c>MOON_ME</c> or <c>IAU_MOON</c>, about 0.03° (900 m on the surface) away. The central term takes the one GM of the
     /// body (<see cref="CelestialItem.GM"/>), that of its orbits and maneuvers, and the harmonics the constants of the model.
+    /// <para>
+    /// The gravity of a body changes with the tide that other bodies raise in it (<see cref="SolidTide"/>). The tide of the Earth
+    /// moves a satellite in low orbit by about 20 m after a day and up to 140 m after seven, one of GPS or in GEO by less than a
+    /// metre; that of the Moon a satellite in low orbit by some tens of metres a day. It needs the ephemeris of the bodies that raise
+    /// it, whatever the third bodies of the propagation, and no other file. <see cref="WithoutTides"/> gives the static field, for a
+    /// comparison with a computation that has none. The ocean tides are not computed.
+    /// </para>
     /// <para>
     /// One instance builds any number of bodies, on any thread, and is given to any number of propagations
     /// (<see cref="Propagator.PropagationOptions.Geopotential"/>): the coefficients are read once and shared, and each body
@@ -33,7 +40,7 @@ namespace IO.Astrodynamics.Body
     /// </para>
     /// <para>
     /// Two parameters are equal when they read the same source (the same full path of a model file, EGM2008 embedded, or
-    /// streams of the same bytes) with the same degree, body, axes and constants (R06 of #668: before 11.0.0 a class
+    /// streams of the same bytes) with the same degree, body, axes, constants and tide (R06 of #668: before 11.0.0 a class
     /// compared by reference, which held the <see cref="StreamReader"/> of its file). Two equal parameters give equal
     /// fields; a propagation also takes as one model two parameters of different sources whose fields hold the same
     /// coefficients (<see cref="Propagator.PropagationOptions.Geopotential"/>).
@@ -63,6 +70,8 @@ namespace IO.Astrodynamics.Body
         // The logical name of the embedded EGM2008 coefficients (IO.Astrodynamics.csproj)
         private const string Egm2008Resource = "IO.Astrodynamics.Physics.Models.EGM2008_to70_TideFree";
 
+        private static readonly SolidTide Egm2008Tide = SolidTide.Iers2010(TideSystem.TideFree);
+
         // The key of the source: the full path of a model file, the embedded EGM2008, or the bytes of a stream
         private readonly string _path;
         private readonly bool _embedded;
@@ -78,56 +87,69 @@ namespace IO.Astrodynamics.Body
         private readonly NaifObject _body;
 
         /// <summary>
-        /// The gravity model of the file at <paramref name="geopotentialModelPath"/>, with the body, the axes and the constants
-        /// its publication gives.
+        /// The gravity model of a body, of the file at <paramref name="geopotentialModelPath"/>, with the body, the axes, the
+        /// constants and the tide its publication gives.
         /// </summary>
         /// <param name="geopotentialModelPath">The path of the model file, compared by its full path.</param>
         /// <param name="geopotentialDegree">The degree of the field.</param>
         /// <param name="body">The body the model describes, <c>PlanetsAndMoons.Moon</c> for instance.</param>
-        /// <param name="frame">The body-fixed axes in which the coefficients were determined, <c>new Frame("MOON_PA")</c> for
-        /// instance. Axes the data provider does not know are refused when a propagation is built.</param>
+        /// <param name="frame">The body-fixed axes in which the coefficients were determined: <c>new Frame("MOON_PA")</c> for the
+        /// Moon, <c>Frame.ITRF93</c> for the Earth, for instance. Where they are the axes that the kernels give the body, the field
+        /// follows <see cref="CelestialBody.Frame"/>, the ITRS for the Earth once the application has set its Earth orientation
+        /// parameters. Axes the data provider does not know are refused when a propagation is built.</param>
         /// <param name="gravitationalParameter">The gravitational parameter to which the coefficients are normalized, with the
         /// time scale its publication gives.</param>
         /// <param name="referenceRadius">The reference radius to which the coefficients are normalized, in m.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="geopotentialModelPath"/>, <paramref name="body"/> or
-        /// <paramref name="frame"/> is null.</exception>
-        /// <exception cref="ArgumentException"><paramref name="gravitationalParameter"/> has no value (<c>default</c>).</exception>
+        /// <param name="tide">The tide of the body: <see cref="SolidTide.FromLoveNumber"/> with the Love number of the publication,
+        /// <see cref="SolidTide.Iers2010"/> for the Earth, or <see cref="SolidTide.None"/>.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="geopotentialModelPath"/>, <paramref name="body"/>,
+        /// <paramref name="frame"/> or <paramref name="tide"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="gravitationalParameter"/> has no value (<c>default</c>), or
+        /// <paramref name="tide"/> is not one of <paramref name="body"/>: that of the IERS Conventions on another body than the Earth,
+        /// or a tide that the body raises itself.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="geopotentialDegree"/> is negative, or
         /// <paramref name="referenceRadius"/> is not finite and above 0.</exception>
         /// <exception cref="FileNotFoundException">No file is at <paramref name="geopotentialModelPath"/>.</exception>
         public GeopotentialModelParameters(string geopotentialModelPath, int geopotentialDegree, INaifObject body, Frame frame,
-            GravitationalParameter gravitationalParameter, double referenceRadius)
+            GravitationalParameter gravitationalParameter, double referenceRadius, SolidTide tide)
             : this(FullPathOf(geopotentialModelPath), false, null, geopotentialDegree, KnownObject(body),
-                frame ?? throw new ArgumentNullException(nameof(frame)), gravitationalParameter, referenceRadius)
+                frame ?? throw new ArgumentNullException(nameof(frame)), gravitationalParameter, referenceRadius, tide)
         {
         }
 
         /// <summary>
-        /// The gravity model read from <paramref name="geopotentialModelStream"/>, with the body, the axes and the constants its
-        /// publication gives. The stream is read to its end here and left open; the parameters keep its bytes, compared by value.
+        /// The gravity model of a body, read from <paramref name="geopotentialModelStream"/>, with the body, the axes, the constants
+        /// and the tide its publication gives. The stream is read to its end here and left open; the parameters keep its bytes,
+        /// compared by value.
         /// </summary>
         /// <param name="geopotentialModelStream">The stream of the model.</param>
         /// <param name="geopotentialDegree">The degree of the field.</param>
         /// <param name="body">The body the model describes, <c>PlanetsAndMoons.Moon</c> for instance.</param>
-        /// <param name="frame">The body-fixed axes in which the coefficients were determined, <c>new Frame("MOON_PA")</c> for
-        /// instance. Axes the data provider does not know are refused when a propagation is built.</param>
+        /// <param name="frame">The body-fixed axes in which the coefficients were determined: <c>new Frame("MOON_PA")</c> for the
+        /// Moon, <c>Frame.ITRF93</c> for the Earth, for instance. Where they are the axes that the kernels give the body, the field
+        /// follows <see cref="CelestialBody.Frame"/>, the ITRS for the Earth once the application has set its Earth orientation
+        /// parameters. Axes the data provider does not know are refused when a propagation is built.</param>
         /// <param name="gravitationalParameter">The gravitational parameter to which the coefficients are normalized, with the
         /// time scale its publication gives.</param>
         /// <param name="referenceRadius">The reference radius to which the coefficients are normalized, in m.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="geopotentialModelStream"/>, <paramref name="body"/> or
-        /// <paramref name="frame"/> is null.</exception>
-        /// <exception cref="ArgumentException"><paramref name="gravitationalParameter"/> has no value (<c>default</c>).</exception>
+        /// <param name="tide">The tide of the body: <see cref="SolidTide.FromLoveNumber"/> with the Love number of the publication,
+        /// <see cref="SolidTide.Iers2010"/> for the Earth, or <see cref="SolidTide.None"/>.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="geopotentialModelStream"/>, <paramref name="body"/>,
+        /// <paramref name="frame"/> or <paramref name="tide"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="gravitationalParameter"/> has no value (<c>default</c>), or
+        /// <paramref name="tide"/> is not one of <paramref name="body"/>: that of the IERS Conventions on another body than the Earth,
+        /// or a tide that the body raises itself.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="geopotentialDegree"/> is negative, or
         /// <paramref name="referenceRadius"/> is not finite and above 0.</exception>
         public GeopotentialModelParameters(Stream geopotentialModelStream, int geopotentialDegree, INaifObject body, Frame frame,
-            GravitationalParameter gravitationalParameter, double referenceRadius)
+            GravitationalParameter gravitationalParameter, double referenceRadius, SolidTide tide)
             : this(null, false, ContentOf(geopotentialModelStream), geopotentialDegree, KnownObject(body),
-                frame ?? throw new ArgumentNullException(nameof(frame)), gravitationalParameter, referenceRadius)
+                frame ?? throw new ArgumentNullException(nameof(frame)), gravitationalParameter, referenceRadius, tide)
         {
         }
 
         private GeopotentialModelParameters(string path, bool embedded, byte[] content, int degree, NaifObject body, Frame frame,
-            GravitationalParameter gravitationalParameter, double referenceRadius)
+            GravitationalParameter gravitationalParameter, double referenceRadius, SolidTide tide)
         {
             if (degree < 0)
             {
@@ -143,15 +165,40 @@ namespace IO.Astrodynamics.Body
             Frame = frame;
             GravitationalParameter = gravitationalParameter.Required(nameof(gravitationalParameter));
             ReferenceRadius = Positive(referenceRadius, nameof(referenceRadius));
+            Tide = tide ?? throw new ArgumentNullException(nameof(tide));
+            tide.RequireFor(body, nameof(tide));
             _modelReader = new Lazy<GeopotentialModelReader>(() => new GeopotentialModelReader(OpenSource()),
                 LazyThreadSafetyMode.ExecutionAndPublication);
         }
+
+        // The model without its tide, which shares the coefficients read
+        private GeopotentialModelParameters(GeopotentialModelParameters model)
+        {
+            _path = model._path;
+            _embedded = model._embedded;
+            _content = model._content;
+            _degree = model._degree;
+            _body = model._body;
+            Frame = model.Frame;
+            GravitationalParameter = model.GravitationalParameter;
+            ReferenceRadius = model.ReferenceRadius;
+            _modelReader = model._modelReader;
+            Tide = SolidTide.None;
+        }
+
+        /// <summary>
+        /// This model without its tide (<see cref="SolidTide.None"/>): the static field of its coefficients, for a comparison with a
+        /// computation that has no tide.
+        /// </summary>
+        /// <returns>The parameters, this instance for a model without tide.</returns>
+        public GeopotentialModelParameters WithoutTides() => Tide.Equals(SolidTide.None) ? this : new GeopotentialModelParameters(this);
 
         /// <summary>
         /// EGM2008, tide free, embedded in the library to degree <see cref="Egm2008MaximumDegree"/> (70), to degree
         /// <paramref name="degree"/>: the model of the Earth, the coefficients of <c>EGM2008_to70_TideFree</c> with EGM2008's
         /// constants (3.986004415e14 m³/s² in TT, 6378136.3 m), in the body-fixed frame of the Earth (<see cref="CelestialBody.Frame"/>,
-        /// the ITRS once the application has set its Earth orientation parameters), without a file to ship (R06 of #668).
+        /// the ITRS once the application has set its Earth orientation parameters), without a file to ship (R06 of #668), with the tide
+        /// of the IERS Conventions (<see cref="SolidTide.Iers2010"/>; <see cref="WithoutTides"/> for the static field).
         /// </summary>
         /// <param name="degree">The degree of the field, from 0 to 70.</param>
         /// <returns>The parameters.</returns>
@@ -166,7 +213,8 @@ namespace IO.Astrodynamics.Body
             }
 
             return new GeopotentialModelParameters(null, true, null, degree, PlanetsAndMoons.Earth, null,
-                new GravitationalParameter(Egm2008GravitationalParameter, TimeScale.TT), Egm2008ReferenceRadius);
+                new GravitationalParameter(Egm2008GravitationalParameter, TimeScale.TT), Egm2008ReferenceRadius,
+                Egm2008Tide);
         }
 
         /// <summary>
@@ -208,9 +256,16 @@ namespace IO.Astrodynamics.Body
         /// <summary>Gets the reference radius to which the coefficients are normalized, in m.</summary>
         public double ReferenceRadius { get; }
 
+        /// <summary>Gets the tide of the body, <see cref="SolidTide.None"/> for a static field.</summary>
+        public SolidTide Tide { get; }
+
+        /// <summary>Gets whether the field holds a tide: one is given (<see cref="Tide"/>), and the degree is 2 or more (a field of
+        /// degree 0 or 1 is the point mass).</summary>
+        public bool HasTides => !Tide.Equals(SolidTide.None) && _degree >= 2;
+
         /// <summary>
         /// Whether <paramref name="other"/> reads the same source (the same full path, EGM2008 embedded, or streams of the
-        /// same bytes) with the same degree, body, axes and constants.
+        /// same bytes) with the same degree, body, axes, constants and tide.
         /// </summary>
         /// <param name="other">The other parameters.</param>
         /// <returns>Whether both are the same model.</returns>
@@ -227,7 +282,7 @@ namespace IO.Astrodynamics.Body
                     (_content != null && other._content != null && _content.AsSpan().SequenceEqual(other._content))) &&
                    BodyNaifId == other.BodyNaifId && Frame == other.Frame &&
                    GravitationalParameter.Equals(other.GravitationalParameter) &&
-                   ReferenceRadius.Equals(other.ReferenceRadius);
+                   ReferenceRadius.Equals(other.ReferenceRadius) && Tide.Equals(other.Tide);
         }
 
         /// <summary>
@@ -236,11 +291,12 @@ namespace IO.Astrodynamics.Body
         internal string Description =>
             (_embedded ? "EGM2008 (embedded)" : _path != null ? $"'{_path}'" : $"a stream of {_content.Length} bytes") +
             $" to degree {_degree}" +
-            (_embedded ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" in {Frame}, GM {GravitationalParameter}, radius {ReferenceRadius:R} m"));
+            (_embedded ? string.Empty : string.Create(CultureInfo.InvariantCulture, $" in {(Frame is null ? "the frame of the body" : Frame)}, GM {GravitationalParameter}, radius {ReferenceRadius:R} m")) +
+            $" {Tide}";
 
         /// <inheritdoc />
         public override int GetHashCode() =>
-            HashCode.Combine(_degree, _path, _content?.Length ?? -1, BodyNaifId, Frame, GravitationalParameter, ReferenceRadius);
+            HashCode.Combine(_degree, _path, _content?.Length ?? -1, BodyNaifId, Frame, GravitationalParameter, HashCode.Combine(ReferenceRadius, Tide));
 
         private static NaifObject KnownObject(INaifObject body)
         {

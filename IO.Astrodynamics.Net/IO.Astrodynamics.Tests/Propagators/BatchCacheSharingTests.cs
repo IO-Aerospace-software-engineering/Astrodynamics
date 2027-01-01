@@ -38,7 +38,7 @@ public class BatchCacheSharingTests
     {
         _output = output;
         TestKernels.EnsureSolarSystem();
-        _earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start, GeopotentialModelParameters.Egm2008(10));
+        _earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start, GeopotentialModelParameters.Egm2008(10).WithoutTides());
         _bodies = new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody };
     }
 

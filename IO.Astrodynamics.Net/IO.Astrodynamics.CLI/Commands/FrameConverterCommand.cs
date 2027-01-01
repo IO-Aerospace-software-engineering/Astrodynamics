@@ -9,7 +9,7 @@ public class FrameConverterCommand
 {
     [Command("frame-converter", Description = "The orientation of a frame relative to another at an epoch: the rotation from the first and the angular velocity")]
     public int Convert(
-        [Argument("from", Description = "Frame converted from: ICRF (written J2000) or a frame of the library or of the loaded kernels")]
+        [Argument("from", Description = "Frame converted from: ICRF (or GCRF, the same axes) or a frame of the library or of the loaded kernels")]
         string from,
         [Argument("to", Description = "Frame converted to, as the first")]
         string to,

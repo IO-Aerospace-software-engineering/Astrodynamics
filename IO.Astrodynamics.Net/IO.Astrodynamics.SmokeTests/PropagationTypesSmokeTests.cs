@@ -46,12 +46,11 @@ public class PropagationTypesSmokeTests
     [Fact]
     public void CioBasedFrames_AreExposedOnFrame()
     {
-        Assert.IsType<GcrfFrame>(Frame.GCRF);
+        Assert.Same(Frame.ICRF, Frame.GCRF);
         Assert.IsType<CirsFrame>(Frame.CIRS);
         Assert.IsType<TirsFrame>(Frame.TIRS);
 
         // Singletons, so a cached orientation is shared across call sites.
-        Assert.Same(Frame.GCRF, Frame.GCRF);
         Assert.Same(Frame.TIRS, Frame.TIRS);
     }
 

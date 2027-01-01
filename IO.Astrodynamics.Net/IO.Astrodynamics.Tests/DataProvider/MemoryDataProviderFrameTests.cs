@@ -279,7 +279,7 @@ public class MemoryDataProviderFrameTests
 
         var ex = Assert.Throws<ArgumentException>(() => provider.AddStateOrientationToIcrf(frame, Start, new StateOrientation(rotation, Vector3.Zero, Start, frame)));
         Assert.Equal("frame", ex.ParamName);
-        Assert.Contains(name, ex.Message);
+        Assert.Contains(frame.Name, ex.Message); // ICRF for J2000 and GCRF, its other names (#1105)
 
         // Nothing stored: the read is the definition
         var read = provider.FrameTransformationToIcrf(Start, frame);

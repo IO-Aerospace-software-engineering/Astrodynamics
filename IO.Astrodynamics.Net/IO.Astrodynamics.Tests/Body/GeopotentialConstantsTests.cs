@@ -9,6 +9,7 @@ using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.SolarSystemObjects;
 using Xunit;
 using Xunit.Abstractions;
+using IO.Astrodynamics.Physics;
 
 namespace IO.Astrodynamics.Tests.Body;
 
@@ -59,7 +60,7 @@ public class GeopotentialConstantsTests
         Assert.Equal(Egm2008Radius, egm2008.ReferenceRadius);
         Assert.Equal(399, egm2008.BodyNaifId);
         Assert.Null(egm2008.Frame);
-        Assert.Equal("ITRF93", byPath.Frame.Name);
+        Assert.Equal(Frames.Frame.ITRF93, byPath.Frame);
         foreach (var earth in earths)
         {
             var field = FieldOf(earth);
@@ -81,7 +82,7 @@ public class GeopotentialConstantsTests
         // Arrange
         var byPath = GeopotentialTestModels.OfEarth(Model, 10, 3.9e14, 6.4e6);
         var byStream = new GeopotentialModelParameters(ModelStream(), 10, PlanetsAndMoons.Moon, new Frames.Frame("MOON_ME"),
-            new GravitationalParameter(4.9e12, TimeScale.TDB), 1.738e6);
+            new GravitationalParameter(4.9e12, TimeScale.TDB), 1.738e6, SolidTide.None);
 
         // Act
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, byPath);

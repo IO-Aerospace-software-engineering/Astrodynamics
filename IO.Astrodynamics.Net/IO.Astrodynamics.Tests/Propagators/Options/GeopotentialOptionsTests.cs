@@ -76,7 +76,7 @@ public class GeopotentialOptionsTests
     [InlineData(70)]
     public void Egm2008_IsTheFileOfTheTests_BitForBit(int degree)
     {
-        var embedded = Earth(GeopotentialModelParameters.Egm2008(degree));
+        var embedded = Earth(GeopotentialModelParameters.Egm2008(degree).WithoutTides());
         var file = Earth(Body.GeopotentialTestModels.OfEarth(ModelPath, degree));
         foreach (var position in new[] { new Vector3(6778137.0, 0.0, 0.0), new Vector3(1.0e6, -4.0e6, 5.5e6),
                      new Vector3(0.0, 0.0, 6.9e6) })
@@ -124,7 +124,7 @@ public class GeopotentialOptionsTests
         var earth = Earth(Body.GeopotentialTestModels.OfEarth(ModelPath, 10));
         var reference = NewSpacecraft(earth);
         reference.Propagate(OneHour);
-        foreach (var option in new[] { Body.GeopotentialTestModels.OfEarth(ModelPath, 10), GeopotentialModelParameters.Egm2008(10) })
+        foreach (var option in new[] { Body.GeopotentialTestModels.OfEarth(ModelPath, 10), GeopotentialModelParameters.Egm2008(10).WithoutTides() })
         {
             var spacecraft = NewSpacecraft(earth);
             spacecraft.Propagate(OneHour, PropagationOptions.Default with { Geopotential = option });

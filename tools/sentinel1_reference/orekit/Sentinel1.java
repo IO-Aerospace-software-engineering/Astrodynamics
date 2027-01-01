@@ -3,8 +3,9 @@
 //   java -cp <class path> Sentinel1.java <dir> <finals2000A directory> <EGM2008_to70_TideFree> <space weather> <every nth week> [part parts [cases]]
 //
 // Reads <dir>/measured and <dir>/bodies, which the probe writes, and writes <dir>/errors/<week>_<case>.txt: "orekit", the same forces, "tides", with
-// the solid Earth tides, and "orekit48", with the space weather known two days after the start, then the rule of the library's table ("table48").
-// "tides-rel" adds the relativity to the tides; a case that ends with "-kernel" takes the GM of the Earth that the library had before 14.0.0.
+// the solid Earth tides, "tides-rel", with the tides and relativity: the forces of the library since 14.0.0. A case that ends with "48" has the space
+// weather known two days after the start, then the rule of the library's table ("table48"), and one that ends with "-kernel" the GM of the Earth that
+// the library had before 14.0.0.
 
 import java.io.File;
 import java.io.PrintWriter;
@@ -73,7 +74,7 @@ public class Sentinel1 {
         int every = Integer.parseInt(args[4]);
         int part = args.length > 5 ? Integer.parseInt(args[5]) : 0;
         int parts = args.length > 6 ? Integer.parseInt(args[6]) : 1;
-        var cases = (args.length > 7 ? args[7] : "orekit,tides,orekit48").split(",");
+        var cases = (args.length > 7 ? args[7] : "orekit,tides-rel,tides-rel48").split(",");
 
         DataContext.getDefault().getDataProvidersManager().addProvider(new DirectoryCrawler(new File(args[1])));
         TimeScalesFactory.addUTCTAIOffsetsLoader(() -> List.of(
@@ -110,7 +111,7 @@ public class Sentinel1 {
                 propagator.addForceModel(new ThirdBodyAttraction(sun, "sun", sun.getGM()));
                 propagator.addForceModel(new ThirdBodyAttraction(moon, "moon", moon.getGM()));
                 // The library gives NRLMSISE-00 the mean local solar time; Orekit's default is the apparent one
-                var density = new NRLMSISE00(chosen.equals("orekit48") ? weather.knownUntil(q[1].substring(0, 10), 1) : weather, sun, earth).withLocalSolarTimeMode(NRLMSISE00.LocalSolarTimeMode.MEAN);
+                var density = new NRLMSISE00(chosen.endsWith("48") ? weather.knownUntil(q[1].substring(0, 10), 1) : weather, sun, earth).withLocalSolarTimeMode(NRLMSISE00.LocalSolarTimeMode.MEAN);
                 propagator.addForceModel(new DragForce(density, new IsotropicDrag(AREA, CD)));
                 propagator.addForceModel(new SolarRadiationPressure(1.0, SUN_LUMINOSITY / (4 * Math.PI * 299792458.0), sun, earth,
                     new IsotropicRadiationSingleCoefficient(AREA, CR)));

@@ -181,19 +181,20 @@ public class KeplerianFactoriesTests
 
     /// <summary>
     /// The public constructors take the six elements named as the methods every set shares, and no cached value: no
-    /// <c>trueAnomaly</c>, <c>period</c> or <c>perigeeRadius</c>, and <c>ascendingNode</c> for <c>rigthAscendingNode</c>.
+    /// <c>trueAnomaly</c>, <c>period</c> or <c>perigeeRadius</c>, and <c>ascendingNode</c> for <c>rigthAscendingNode</c>. The
+    /// one without a frame (#1105) builds osculating elements in the axes of the ICRF, so it takes no type either.
     /// </summary>
     [Fact]
     public void Constructor_TakesTheSixElementsOnly()
     {
-        var constructors = typeof(KeplerianElements).GetConstructors();
-        var constructor = Assert.Single(constructors);
-        Assert.Equal(new[]
-            {
-                "semiMajorAxis", "eccentricity", "inclination", "ascendingNode", "argumentOfPeriapsis", "meanAnomaly", "observer",
-                "epoch", "frame", "elementsType"
-            },
-            constructor.GetParameters().Select(p => p.Name));
+        string[] elements =
+        [
+            "semiMajorAxis", "eccentricity", "inclination", "ascendingNode", "argumentOfPeriapsis", "meanAnomaly", "observer", "epoch"
+        ];
+        var constructors = typeof(KeplerianElements).GetConstructors().OrderBy(c => c.GetParameters().Length).ToArray();
+        Assert.Equal(2, constructors.Length);
+        Assert.Equal(elements, constructors[0].GetParameters().Select(p => p.Name));
+        Assert.Equal([.. elements, "frame", "elementsType"], constructors[1].GetParameters().Select(p => p.Name));
     }
 
     /// <summary>

@@ -12,6 +12,7 @@ using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Physics;
 using IO.Astrodynamics.Atmosphere;
 using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.Surface;
@@ -423,9 +424,9 @@ public class Helpers
     }
 
     /// <summary>
-    /// The frame a command argument names, the one rule of every command (#657): ICRF or J2000, in any case, is
-    /// <see cref="Frame.ICRF"/>, whose name is J2000, so that every path labels it J2000; any other name is
-    /// <c>new Frame(name)</c>, which the library routes by its name (TEME, GCRF, CIRS, TIRS: the managed frames, #656).
+    /// The frame a command argument names, the one rule of every command (#657): <c>new Frame(name)</c>, which the library
+    /// routes by its name: ICRF, GCRF or J2000, in any case, is <see cref="Frame.ICRF"/>, TEME, CIRS and TIRS the managed frames (#656).
+    /// An orbit in these axes is written GCRF about the Earth and ICRF about any other body (J2000 before 14.0.0, #1105).
     /// Before 11.0.0 <c>ephemeris</c>, <c>orientation</c> and <c>geometry-finder</c> rewrote ICRF as <c>j2000</c>, which
     /// the SPICE path printed as given and a site observer as J2000.
     /// </summary>
@@ -437,15 +438,13 @@ public class Helpers
             throw new ArgumentException("A frame name is required.", nameof(name));
         }
 
-        return name.Equals("ICRF", StringComparison.OrdinalIgnoreCase) || name.Equals(Frame.ICRF.Name, StringComparison.OrdinalIgnoreCase)
-            ? Frame.ICRF
-            : new Frame(name);
+        return new Frame(name);
     }
 
     /// <summary>The embedded EGM2008 model of the Earth to <paramref name="degree"/>, read from a fresh stream: its own constants, in the
-    /// body-fixed frame of the Earth of the command (the ITRS with <c>--eop</c>).</summary>
+    /// body-fixed frame of the Earth of the command (the ITRS with <c>--eop</c>), the tides computed.</summary>
     internal static GeopotentialModelParameters EarthGeopotential(ushort degree) =>
         new(typeof(PropagateCommand).Assembly.GetManifestResourceStream("IO.Astrodynamics.CLI.Data.EGM2008_to100_TideFree.txt"), degree,
-            PlanetsAndMoons.Earth, PlanetsAndMoons.EarthBody.Frame, GeopotentialModelParameters.Egm2008(0).GravitationalParameter,
-            GeopotentialModelParameters.Egm2008(0).ReferenceRadius);
+            PlanetsAndMoons.Earth, Frame.ITRF93, GeopotentialModelParameters.Egm2008(0).GravitationalParameter,
+            GeopotentialModelParameters.Egm2008(0).ReferenceRadius, SolidTide.Iers2010(TideSystem.TideFree));
 }

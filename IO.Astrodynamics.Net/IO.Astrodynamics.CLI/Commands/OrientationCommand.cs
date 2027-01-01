@@ -22,7 +22,7 @@ public class OrientationCommand
         VerboseOptions verbose,
         [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Orientations)]
         string format = null,
-        [Option("frame", ValueName = "frame", Description = "Reference frame: ICRF (written J2000) or a frame of the library or of the loaded kernels")]
+        [Option("frame", ValueName = "frame", Description = "Reference frame: ICRF (or GCRF, the same axes) or a frame of the library or of the loaded kernels")]
         string frame = "ICRF",
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)

@@ -109,7 +109,23 @@ namespace IO.Astrodynamics.OrbitalParameters
         private readonly Matrix? _covariance;
 
         /// <summary>
-        /// Constructor
+        /// A state in the inertial axes of its centre: those of the ICRF, named GCRF about the Earth and ICRF about any other
+        /// body (<see cref="ReferenceSystem.InertialFrameName"/>).
+        /// </summary>
+        /// <param name="position">The position vector in meters.</param>
+        /// <param name="velocity">The velocity vector in meters per second.</param>
+        /// <param name="observer">The observer (central body).</param>
+        /// <param name="epoch">The epoch time.</param>
+        /// <param name="covariance">Optional 6x6 covariance matrix representing state uncertainty (m², m²/s, m²/s²).</param>
+        /// <remarks>The state that the constructor with a frame gives for <see cref="Frame.ICRF"/>, bit for bit; before 14.0.0 the
+        /// frame was required (#1105).</remarks>
+        public StateVector(in Vector3 position, in Vector3 velocity, ILocalizable observer, in Time epoch, Matrix? covariance = null)
+            : this(position, velocity, observer, epoch, Frame.ICRF, covariance)
+        {
+        }
+
+        /// <summary>
+        /// A state in the frame given: <see cref="Frame.TEME"/>, the frame of a body, or any other.
         /// </summary>
         /// <param name="position">The position vector in meters.</param>
         /// <param name="velocity">The velocity vector in meters per second.</param>
@@ -855,7 +871,7 @@ namespace IO.Astrodynamics.OrbitalParameters
 
         public override string ToString()
         {
-            return $"Epoch : {Epoch.ToString()} Position : {Position} Velocity : {Velocity} Frame : {Frame.Name}";
+            return $"Epoch : {Epoch.ToString()} Position : {Position} Velocity : {Velocity} Frame : {ReferenceSystem.FrameNameOf(Observer, Frame)}";
         }
 
         #endregion

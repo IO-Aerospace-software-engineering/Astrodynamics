@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Frames;
+using IO.Astrodynamics.Physics;
 using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.TimeSystem;
 
@@ -48,7 +49,8 @@ public sealed record GeopotentialField(
 
         var path = Path.Combine(dataPath, Model);
         SuiteDataFile.EnsureContent(path);
-        return new GeopotentialModelParameters(path, degree, Body, new Frame(FrameName), GravitationalParameter, ReferenceRadius);
+        // The references of the suite have no tides: the static field of the file
+        return new GeopotentialModelParameters(path, degree, Body, new Frame(FrameName), GravitationalParameter, ReferenceRadius, SolidTide.None);
     }
 }
 

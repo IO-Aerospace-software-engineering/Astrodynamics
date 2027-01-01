@@ -233,9 +233,8 @@ reference frame.", its inner exception (R25 of
 `TransformFrameProxy` gets a NaN rotation and angular velocity with SPICE's message in `GetLastErrorProxy()` (the zero
 quaternion with no message before).
 
-SPICE has no GCRF frame. `ReadEphemeris`, `ReadOrientation`, `TransformFrame` and `FindWindowsOnCoordinateConstraint`
-hand a frame named GCRF (`Frame.GCRF` or `new Frame("GCRF")`, in any case) to SPICE as `J2000`, the axes of GCRF, and
-label what SPICE returns with the frame given (#543).
+SPICE names the axes of the ICRF `J2000`, and knows neither ICRF nor GCRF. Every member that takes a `Frame` hands it `Frame.ICRF` under
+that name ([ICRF, GCRF and EME2000](frames.md#icrf-gcrf-and-eme2000)), and labels what SPICE returns with the frame given.
 
 ### A binary kernel shorter than its file record
 
@@ -516,7 +515,7 @@ read it by three rules (structuring choice 1 of #668, decided by S. Guillet, 202
 |--------|-------------|
 | `AddCelestialBodyInfo(params CelestialBodyInfo[] celestialBodyInfos)` | Add the information of bodies, each under its `NaifId` (`ArgumentNullException` for a null array or record, `ArgumentException` (`celestialBodyInfos`) for a record of an identifier of 1000000000 and above, a star's, nothing of the call stored, #931); a `CelestialBodyInfo` since 11.0.0, the interop struct IO.Astrodynamics.DTO.CelestialBody, now internal, before |
 | `AddStateVector(int naifId, Time epoch, StateVector stateVector)` | Add state vector |
-| `AddStateOrientationToIcrf(Frame frame, Time epoch, StateOrientation stateOrientation)` | Add orientation; `ArgumentException` (`frame`) for ICRF, GCRF, TEME, CIRS and TIRS, which the provider defines (#744), and ITRS, the name of `ItrsFrame` (11.2.0, #340) |
+| `AddStateOrientationToIcrf(Frame frame, Time epoch, StateOrientation stateOrientation)` | Add orientation; `ArgumentException` (`frame`) for ICRF (GCRF and J2000 are its other names), TEME, CIRS and TIRS, which the provider defines (#744), and ITRS, the name of `ItrsFrame` (11.2.0, #340) |
 
 A read at an added epoch returns that entry. A read between entries is interpolated and never stored, so it depends on
 the entries only, not on the reads before it (#548): an orientation is the exact spherical linear interpolation of the two

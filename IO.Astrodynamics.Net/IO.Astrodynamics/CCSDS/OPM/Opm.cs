@@ -124,9 +124,8 @@ public class Opm
     /// <returns>A new OPM instance.</returns>
     /// <remarks>
     /// REF_FRAME is written as the CCSDS name of the state vector frame (#339). A state on the axes of the ICRF
-    /// (<see cref="Frame.ICRF"/> or <see cref="Frame.GCRF"/>) is named by its centre: <c>GCRF</c> about the Earth, <c>ICRF</c> about
-    /// any other body, whichever of the two frames it carries (before 13.5.0 <c>ICRF</c> for <see cref="Frame.ICRF"/> and
-    /// <c>GCRF</c> for <see cref="Frame.GCRF"/>, whatever the centre). Another frame keeps its own name
+    /// (<see cref="Frame.ICRF"/>) is named by its centre: <c>GCRF</c> about the Earth, <c>ICRF</c> about
+    /// any other body (before 13.5.0 <c>ICRF</c> whatever the centre). Another frame keeps its own name
     /// (<c>ECLIPJ2000</c>, ...). A state in TEME is turned to these axes at its epoch with its covariance: CCSDS
     /// 502.0-B-3 keeps TEME for the OMM (3.2.3.3 and 4.2.4.9; #1057, decided by S. Guillet, 2026-12-23; <c>TEME</c> before
     /// 13.1.0). <c>ICRF</c> and <c>GCRF</c> are both read back as
@@ -177,7 +176,7 @@ public class Opm
     /// <param name="objectId">The object ID.</param>
     /// <param name="centerName">The orbit center name.</param>
     /// <param name="referenceFrame">The reference frame, by its CCSDS name: <c>GCRF</c> or <c>ICRF</c> for values in
-    /// <see cref="Frames.Frame.ICRF"/>, whose <see cref="Frames.Frame.Name"/>, <c>J2000</c>, is <c>EME2000</c> in a message (#1104).</param>
+    /// <see cref="Frames.Frame.ICRF"/>; <c>J2000</c> is <c>EME2000</c> in a message (#1104).</param>
     /// <param name="timeSystem">The time system.</param>
     /// <param name="stateVector">The state vector.</param>
     /// <param name="originator">The message originator.</param>

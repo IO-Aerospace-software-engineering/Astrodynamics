@@ -38,7 +38,7 @@ public sealed class ConjunctionAllocationPair
     {
         TestKernels.EnsureSolarSystem();
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch,
-            GeopotentialModelParameters.Egm2008(10),
+            GeopotentialModelParameters.Egm2008(10).WithoutTides(),
             new Nrlmsise00Model(SpaceWeather.Nominal), gravitationalParameter: TestHelpers.EarthKernelGm);
         var bodies = new CelestialItem[]
             { earth, new CelestialBody(Stars.Sun), new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, Epoch) };

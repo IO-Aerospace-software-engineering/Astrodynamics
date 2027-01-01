@@ -14,7 +14,7 @@ namespace IO.Astrodynamics.Tests.ColdStart;
 /// provider a frame reads, which the global provider decides, so in a fresh process. A static SPICE frame of
 /// <see cref="Frame"/> reads the provider of the process at each transform, a frame built by name the provider set at its
 /// construction; a frame name a <see cref="MemoryDataProvider"/> neither holds nor defines throws
-/// <see cref="ArgumentException"/>, its message pointing to <see cref="Frame.ICRF"/> for ICRF and EME2000.
+/// <see cref="ArgumentException"/>, its message pointing to <see cref="Frame.ICRF"/> for EME2000.
 /// </summary>
 /// <remarks>
 /// No kernel is loaded. The type <see cref="Frame"/> is first used under the default <see cref="SpiceDataProvider"/>; then
@@ -32,7 +32,7 @@ internal static class FrameProviderChild
         try
         {
             // The type Frame first used under the default SPICE provider
-            Check("Frame.ICRF before any provider is set", Frame.ICRF.Name == "J2000");
+            Check("Frame.ICRF before any provider is set", Frame.ICRF.Name == "ICRF");
 
             var first = Provider(90.0);
             Configuration.Instance.SetDataProvider(first);
@@ -50,11 +50,11 @@ internal static class FrameProviderChild
             Check("Frame.ITRF93 equals new Frame(\"ITRF93\")", Frame.ITRF93 == new Frame("ITRF93"));
 
             // Names the memory provider neither holds nor defines
-            foreach (var name in new[] { "ICRF", "EME2000", "NOT_A_FRAME" })
+            foreach (var name in new[] { "EME2000", "NOT_A_FRAME" })
             {
                 var e = Expect<ArgumentException>($"the memory provider's {name}", () => new Frame(name).GetStateOrientationToIcrf(Epoch));
                 Check($"its message names the frame ({e.Message})", e.Message.Contains(name));
-                Check($"its message points to Frame.ICRF for ICRF and EME2000 only ({e.Message})",
+                Check($"its message points to Frame.ICRF for EME2000 only ({e.Message})",
                     e.Message.Contains("Use Frame.ICRF") == (name != "NOT_A_FRAME"));
             }
 

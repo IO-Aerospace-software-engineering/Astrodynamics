@@ -104,7 +104,7 @@ public class TleCreateRulesTests
             Tle.Create(MeanElements(EarthAtEpoch, Frames.Frame.ICRF), "ISS", 25544, "98067A", 2570));
         Assert.Equal("meanElements", ex.ParamName);
         Assert.Contains("TEME", ex.Message);
-        Assert.Contains(Frames.Frame.ICRF.Name, ex.Message);
+        Assert.Contains("GCRF", ex.Message); // the name of these axes about the Earth (#1105)
     }
 
     [Fact]

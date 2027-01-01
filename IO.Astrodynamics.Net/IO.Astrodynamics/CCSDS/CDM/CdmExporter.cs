@@ -414,6 +414,8 @@ internal static class CdmExporter
             // force-model keywords: YES or NO from the forces of the propagation of a covariance this library propagated,
             // omitted otherwise (YES from a reflectivity coefficient above 0, a capability, before)
             SolarRadPressure = forceModel?.SolarRadiationPressure,
+            // Whether solid Earth and ocean tides were used for the OD: YES with the tides of the gravity model of the Earth
+            EarthTides = forceModel?.EarthTides,
             // Whether in-track thrust modeling was used for the OD (CCSDS 508.0-B-1 Cor. 2, Table 3-3), not the capability
             // MANEUVERABLE states: NO for a covariance this library propagated, whose force model holds no thrust; omitted
             // otherwise, the library running no OD (#684, decided by S. Guillet, 2026-11-13: YES for a spacecraft with an
@@ -512,8 +514,8 @@ internal static class CdmExporter
     }
 
     /// <summary>
-    /// Maps the frame of a participant state onto a CDM REF_FRAME. SPICE J2000 (Frame.ICRF) and GCRF share the ICRF
-    /// axes, so both are labelled GCRF exactly; no frame bias is involved. A frame named EME2000 keeps its label. The ITRS
+    /// Maps the frame of a participant state onto a CDM REF_FRAME. The axes of the ICRF are labelled GCRF, the
+    /// CDM's name for them; no frame bias is involved. A frame named EME2000 keeps its label. The ITRS
     /// (an <see cref="ItrsFrame"/>, #994) is labelled ITRF, the CDM's only terrestrial value, which
     /// <see cref="Cdm.ToStateVector"/> reads back as the Earth's body-fixed frame of the process.
     /// </summary>
@@ -527,14 +529,12 @@ internal static class CdmExporter
         var frameName = frame.Name;
         return frameName.ToUpperInvariant() switch
         {
-            "J2000" => CdmReferenceFrame.Gcrf,
             "ICRF" => CdmReferenceFrame.Gcrf,
-            "GCRF" => CdmReferenceFrame.Gcrf,
             "EME2000" => CdmReferenceFrame.Eme2000,
             "ITRF" => CdmReferenceFrame.Itrf,
             "ITRF93" => CdmReferenceFrame.Itrf,
             _ => throw new InvalidOperationException(
-                $"CDM export only supports J2000/ICRF/GCRF/EME2000/ITRF participant states. Encounter state frame '{frameName}' is not supported.")
+                $"CDM export only supports ICRF/GCRF/EME2000/ITRF participant states. Encounter state frame '{frameName}' is not supported.")
         };
     }
 

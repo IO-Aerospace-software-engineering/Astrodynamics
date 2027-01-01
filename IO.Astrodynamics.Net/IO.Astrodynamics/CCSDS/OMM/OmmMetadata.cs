@@ -207,7 +207,7 @@ public class OmmMetadata
     /// <param name="objectId">The object ID (international designator).</param>
     /// <param name="centerName">The orbit center name.</param>
     /// <param name="referenceFrame">The reference frame, by its CCSDS name: <c>GCRF</c> or <c>ICRF</c> for values in
-    /// <see cref="Frames.Frame.ICRF"/>, whose <see cref="Frames.Frame.Name"/>, <c>J2000</c>, is <c>EME2000</c> in a message (#1104).</param>
+    /// <see cref="Frames.Frame.ICRF"/>; <c>J2000</c> is <c>EME2000</c> in a message (#1104).</param>
     /// <param name="timeSystem">The time system.</param>
     /// <param name="meanElementTheory">The mean element theory.</param>
     /// <param name="referenceFrameEpoch">Optional reference frame epoch.</param>

@@ -1407,7 +1407,7 @@ public class CdmTests
     [Fact]
     public void ToCdm_SameStateInIcrfAndGcrf_ExportsTheSameContent()
     {
-        // Frame.ICRF (SPICE J2000) and Frame.GCRF share the ICRF axes, so the GCRF label of the CDM is exact for both.
+        // Frame.ICRF and Frame.GCRF are one object (#1105), and the GCRF label of the CDM comes from the centre, the Earth.
         var icrfEncounter = CreateManualEncounterCase();
         var gcrfEncounter = new EncounterCase(
             icrfEncounter.ProtectedSpacecraft,
@@ -1417,7 +1417,7 @@ public class CdmTests
             icrfEncounter.CollisionRisk,
             (StateVector)icrfEncounter.ProtectedState!.ToFrame(Frames.Frame.GCRF),
             (StateVector)icrfEncounter.SecondaryState!.ToFrame(Frames.Frame.GCRF));
-        Assert.Equal("GCRF", gcrfEncounter.ProtectedState!.Frame.Name);
+        Assert.Same(Frames.Frame.ICRF, gcrfEncounter.ProtectedState!.Frame);
 
         var options = new CdmExportOptions
         {

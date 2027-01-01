@@ -53,7 +53,7 @@ is reserved for changes between inertial frames.
 
 | Static Properties | Description |
 |-------------------|-------------|
-| `Frame.ICRF` | International Celestial Reference Frame (SPICE `J2000`), the pivot of every transform; in a CCSDS message `J2000` is another frame ([The two meanings of J2000](#the-two-meanings-of-j2000)) |
+| `Frame.ICRF`, `Frame.GCRF` | The axes of the International Celestial Reference Frame (SPICE `J2000`), one object, the pivot of every transform and the default of an orbit ([below](#icrf-gcrf-and-eme2000)); in a CCSDS message `J2000` is another frame ([The two meanings of J2000](#the-two-meanings-of-j2000)) |
 | `Frame.ECLIPJ2000` | Ecliptic plane at J2000 |
 | `Frame.TEME` | True Equator, Mean Equinox, the frame of SGP4 states: the managed `TemeFrame`, see [TEME](#teme) |
 | `Frame.ECLIPB1950` | Ecliptic plane at B1950 |
@@ -122,8 +122,8 @@ A frame is its name, compared ignoring case as SPICE compares frame names (`namf
 type: `==`, `!=`, `Equals(Frame)`, `Equals(object)` and `GetHashCode` are one relation, so the operators, `HashSet`,
 `Dictionary` and `Assert.Equal` agree
 ([#562](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/562)). `new Frame("TEME")` equals
-`Frame.TEME`, `new Frame("GCRF")` or `new Frame("gcrf")` equals `Frame.GCRF`, `new Frame("CIRS")` and
-`new Frame("TIRS")` equal `Frame.CIRS` and `Frame.TIRS`, and `new Frame("J2000")` equals `Frame.ICRF`; a frame built
+`Frame.TEME`, `new Frame("CIRS")` and
+`new Frame("TIRS")` equal `Frame.CIRS` and `Frame.TIRS`, and `new Frame("ICRF")`, `new Frame("GCRF")` and `new Frame("J2000")`, in any case, equal `Frame.ICRF`; a frame built
 by name (a CCSDS file, the CLI) takes the identity shortcut of `ToFrame` and passes the inertial-frame check of a
 propagation as the static frame does. The name does not carry the Earth orientation parameters of a `TirsFrame` or a
 `TemeFrame` built with a provider: it equals `Frame.TIRS` or `Frame.TEME`, so `ToFrame` between them is the identity.
@@ -135,10 +135,9 @@ site from coordinates or a spacecraft a name no loaded kernel uses for another f
 kernel frame of its id (1000000 + NaifId) when a loaded kernel defines it, whatever its name, so the identity is then
 exact ([Sites](sites.md#reads-in-the-sites-frame), #690); when none does, the frame of its J2000 coordinates, in which an
 ephemeris is read in J2000 and rotated, as in the frame of a site from coordinates.
-`Frame.ICRF` is named `J2000`: `new Frame("ICRF")` is another name, not this frame. `Id` takes no part.
-The routing follows the name too: a frame named TEME, GCRF, CIRS or TIRS, in any case, is routed to the managed
-rotation of `Frame.TEME`, `Frame.GCRF`, `Frame.CIRS` or `Frame.TIRS` (see [TEME](#teme) and
-[ICRF, GCRF And EME2000](#icrf-gcrf-and-eme2000)) by both data providers, the ephemeris reads and
+`Id` takes no part.
+The routing follows the name too: a frame named TEME, CIRS or TIRS, in any case, is routed to the managed
+rotation of `Frame.TEME`, `Frame.CIRS` or `Frame.TIRS` (see [TEME](#teme)) by both data providers, the ephemeris reads and
 `SpiceApi.TransformFrame`, so `new Frame("CIRS").ToFrame(Frame.ICRF, t)` is `Frame.CIRS.ToFrame(Frame.ICRF, t)` bit for
 bit ([#656](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/656), decided by S. Guillet,
 2026-11-17; before, a frame built by the names CIRS and TIRS was handed to SPICE, which does not know them, and threw).
@@ -167,7 +166,7 @@ under those names.
 
 | Frame | Description |
 |-------|-------------|
-| `Frame.GCRF` | ICRS axes centred on the Earth: same axes as `Frame.ICRF` |
+| `Frame.GCRF` | `Frame.ICRF`, by the name of its axes about the Earth: the celestial end of the chain |
 | `Frame.CIRS` | Celestial intermediate reference system using CIO-based precession-nutation (IAU 2006/2000B); `new CirsFrame(eop)` takes IAU 2006/2000A with the celestial pole offsets of its parameters |
 | `Frame.TIRS` | Terrestrial intermediate reference system adding Earth rotation angle (IAU 2006/2000B, UT1 = UTC); `new TirsFrame(eop)` takes UT1, IAU 2006/2000A and the offsets of its parameters |
 | `ItrsFrame` | International terrestrial reference system: TIRS turned by the polar motion of its Earth orientation parameters (see [The ITRS](#the-itrs)) |
@@ -346,10 +345,18 @@ committed file); past them its predictions drift, 0.68 m on 2026-03-01 and 3.9 m
 
 ### ICRF, GCRF And EME2000
 
-`Frame.ICRF` is the SPICE frame `J2000`. SPICE treats it as aligned with the ICRF, and the DE
-planetary ephemerides it carries are ICRF-aligned; the library follows the same convention.
-`Frame.GCRF` has the same axes. GCRF: origin at the centre of the Earth, axes of the ICRF, no rotation
-between the two. The IAU 2006 frame bias belongs to the precession-nutation matrix that leads from GCRF to
+ICRF and GCRF are two names of the same axes: GCRF about the centre of the Earth, ICRF about any other origin, with no
+rotation between the two. So the library has one object for them (14.0.0, [#1105](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1105)): `Frame.GCRF` is `Frame.ICRF`, and
+`new Frame("ICRF")`, `new Frame("GCRF")` and `new Frame("J2000")`, in any case, are equal to it. Its `Name` is `ICRF`. A frame has no
+centre, an orbit has one: the text of an orbit, the messages of the exceptions, the command line and the CCSDS messages give the
+name that goes with the centre of the positions, `GCRF` about the Earth and `ICRF` about another centre.
+
+These axes are the default of an orbit: `new StateVector(position, velocity, observer, epoch)`, `new KeplerianElements(…, observer,
+epoch)`, `KeplerianElements.FromTrueAnomaly`, `KeplerianElements.Parabolic` and `new EquinoctialElements(…, observer, epoch)` take a frame only for
+other axes. A frame given as null is still refused, and mean elements always say their frame.
+
+SPICE names these axes `J2000`, treats them as aligned with the ICRF, and the DE planetary ephemerides it carries are ICRF-aligned;
+the library follows the same convention, and uses that name only for what it hands to SPICE and for the kernels it writes. The IAU 2006 frame bias belongs to the precession-nutation matrix that leads from GCRF to
 CIRS.
 
 The inertial axes of the motion about a body, and their name there, are in its
@@ -358,13 +365,13 @@ The inertial axes of the motion about a body, and their name there, are in its
 
 **The name in the messages.** In an [OPM](opm.md) and an [OEM](oem.md) the name follows the centre of the positions (decided by
 S. Guillet, 2026-12-27): `GCRF` about the Earth, `ICRF` about any other centre, the barycentre of the Earth and the Moon
-included, whichever of `Frame.ICRF` and `Frame.GCRF` the state carries. A message has one name, in `REF_FRAME` and in each
+included. A message has one name, in `REF_FRAME` and in each
 `MAN_REF_FRAME`. The values are the same under both names, and both are read as `Frame.ICRF`. Before 13.5.0 the name was `ICRF`
 for a state in `Frame.ICRF`, whatever its centre. The `ReferenceFrame` of `OpmExportOptions` and of `OemExportOptions` asks for
 `ICRF` about the Earth, for a tool that does not know `GCRF`; `GCRF` about another body is refused. A [CDM](cdm.md) says `GCRF`
 about every centre: its standard has no `ICRF`.
 
-The orientation of ICRF to itself (`Frame.ICRF`, or a base frame named `J2000`) is the identity, (1, 0, 0, 0) with a
+The orientation of ICRF to itself (`Frame.ICRF`) is the identity, (1, 0, 0, 0) with a
 zero angular velocity, given without asking the data provider, exactly what SPICE's `sxform_c` from J2000 to J2000
 gives ([#971](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/971), decided by S. Guillet,
 2026-12-14): before 12.1.0 `GetStateOrientationToIcrf` read it through SPICE at every epoch, 2.4 µs of every `ToFrame`
@@ -385,11 +392,11 @@ other writer chooses the name: a caller that writes it over ICRF components, suc
 
 #### The two meanings of J2000
 
-The name `J2000` does not mean the same frame in the code and in a CCSDS message:
+The name `J2000` does not mean the same frame for SPICE and in a CCSDS message:
 
 | Where | `J2000` is |
 |-------|------------|
-| In the code: SPICE, `Frame.ICRF.Name`, `new Frame("J2000")`, `SpiceApi`, the data providers, the command line | The ICRF |
+| SPICE and the kernels, `new Frame("J2000")`, a frame named to the command line | The ICRF, `Frame.ICRF` |
 | In an OPM, an OMM or an OEM: `REF_FRAME`, `COV_REF_FRAME`, `MAN_REF_FRAME` | EME2000, 23 mas from the ICRF |
 
 CCSDS 502.0-B-3 defines the name in its annex D (informative): "J2000: Earth Mean Equator and Equinox of J2000 (Julian Date
@@ -406,16 +413,11 @@ valid.
   ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339)). It is now read as EME2000, so its state moves by up to
   0.8 m in LEO and 4.7 m in GEO, and the delta-V of its maneuvers turns by 23 mas. Replace `J2000` by `GCRF` about the Earth, or by
   `ICRF` about another centre, in its `REF_FRAME` and in each `MAN_REF_FRAME`.
-- **Never give `Frame.Name` as the frame of a message.** For `Frame.ICRF` it is `J2000`. Give `GCRF` or `ICRF`, or let
+- **Do not give `Frame.Name` as the frame of a message.** About the Earth it is not the usual name of these axes, `GCRF`. Give the name, or let
   `Opm.CreateFromStateVector`, `Spacecraft.ToOpm` and `Spacecraft.ToOem` choose the name.
 
-In the code, use `Frame.ICRF` for everything that comes from SPICE: ephemerides, propagation, geometry. Use
-`Frame.GCRF` when you want to name the celestial end of the `GCRF -> CIRS -> TIRS` chain
-explicitly; coordinates are the same in both. SPICE has no GCRF frame: `SpiceApi` hands a frame
-named GCRF (`Frame.GCRF`, or `new Frame("GCRF")` as the CLI builds it, in any case) to SPICE as
-`J2000` and labels the result with the frame given. An ephemeris, an orientation (CK), a frame
-transformation or a coordinate search in GCRF are then the same numbers as in J2000, and a state in
-GCRF propagates as its ICRF twin (#543). `Frame.CIRS` and `Frame.TIRS` are not SPICE frames either,
+Before 14.0.0 `Frame.GCRF` was an object of its own, `GcrfFrame`, named `GCRF` whatever the centre, and `Frame.ICRF` was named `J2000`; the
+numbers were already the same (#543). `Frame.CIRS` and `Frame.TIRS` are not SPICE frames,
 and they rotate: an ephemeris read in `Frame.CIRS` or `Frame.TIRS` (an instance of `CirsFrame` or `TirsFrame`, or a frame of those names, #656) is read in
 J2000 and rotated by the frame at the epoch of the read, the numbers `ToFrame` gives on the state read in ICRF (#558); a
 light-time corrected read at the epoch of the frame's centre seen from the observer, as `spkezr` rotates a non-inertial

@@ -458,11 +458,11 @@ namespace IO.Astrodynamics.Maneuver
         /// </summary>
         /// <param name="referenceFrame">The <c>MAN_REF_FRAME</c> written. Null (the default) writes the CCSDS name of the
         /// frame of <see cref="DeltaV"/>, the inertial frame of the propagation that executed the impulse: for
-        /// <see cref="Frames.Frame.ICRF"/> and <see cref="Frames.Frame.GCRF"/>, the same axes, <c>GCRF</c> after a propagation
-        /// about the Earth and <c>ICRF</c> about another body (before 13.5.0 <c>ICRF</c> for the first whatever the centre), the
+        /// the axes of the ICRF, <c>GCRF</c> after a propagation
+        /// about the Earth and <c>ICRF</c> about another body (before 13.5.0 <c>ICRF</c> whatever the centre), the
         /// frame's own name otherwise (<c>ECLIPJ2000</c>, ...; #339), so <c>GCRF</c> for a TLE or an osculating TEME start,
         /// propagated in ICRF (#675). A name given is written as given, the components unchanged whatever it names; it is a
-        /// CCSDS name, not a <see cref="Frames.Frame.Name"/>: <c>J2000</c>, that of <see cref="Frames.Frame.ICRF"/>, is <c>EME2000</c> in a message (#1104). Before 11.0.0 the default was
+        /// CCSDS name: <c>J2000</c> is <c>EME2000</c> in a message (#1104). Before 11.0.0 the default was
         /// <c>EME2000</c> whatever the frame of the delta-V (#763), 23.4° off after an ECLIPJ2000 propagation.</param>
         /// <param name="comments">Optional comments to include with the maneuver.</param>
         /// <returns>An OpmManeuverParameters instance representing this maneuver.</returns>

@@ -31,7 +31,7 @@ var protectedCov = Matrix.Diagonal(
 var protectedState = new StateVector(
     new Vector3(6800000.0, 0.0, 0.0),
     new Vector3(0.0, 7656.2204182967143, 0.0),
-    earth, epoch, Frame.ICRF, protectedCov);
+    earth, epoch, protectedCov);
 
 var protectedSpacecraft = new Spacecraft(
     -1001, "Protected", 120.0, protectedState,
@@ -51,7 +51,7 @@ var secondaryCov = Matrix.Diagonal(50.0, 50.0, 50.0, 0.02, 0.02, 0.02);
 var secondaryState = new StateVector(
     new Vector3(6800500.0, 100.0, 50.0),
     new Vector3(-50.0, 7656.0, 10.0),
-    earth, epoch, Frame.ICRF, secondaryCov);
+    earth, epoch, secondaryCov);
 
 var secondarySpacecraft = new Spacecraft(
     -2001, "Secondary", 80.0, secondaryState,

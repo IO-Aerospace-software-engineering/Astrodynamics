@@ -295,8 +295,9 @@ A force model parameter: a column of the sensitivity Ψ, or a consider parameter
 
 ## TideSystem
 
-The treatment of the permanent tide in a geoid, the ISG keyword `tide system` (`GeoidModel.TideSystem`). See
-[Geoid](geoid.md#tide-systems).
+The treatment of the permanent tide in a geoid, the ISG keyword `tide system` (`GeoidModel.TideSystem`; see
+[Geoid](geoid.md#tide-systems)), and in the tide of a gravity model (`SolidTide.TideSystem`; see [The tides of a body](force-models.md#the-tides-of-a-body)):
+`TideFree` or `ZeroTide` for the Earth, `TideFree` with a Love number.
 
 | Value | Description |
 |-------|-------------|
@@ -571,7 +572,7 @@ The `REF_FRAME` values the OMM and the OPM read (`IO.Astrodynamics.Ccsds`), with
 |-------|-------------|
 | `ICRF` | `Frame.ICRF` |
 | `EME2000` | The mean equator and equinox of J2000: its values are turned to `Frame.ICRF` when they are read, by the IAU 2006 bias of 23 mas (0.8 m on a LEO position, 4.7 m on a GEO one; ignored before 13.4.0, [#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098)); the name `J2000` of a message is read as this value ([#1104](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1104)) |
-| `GCRF` | `Frame.ICRF`, whose axes it shares |
+| `GCRF` | `Frame.ICRF` |
 | `TEME` | `Frame.TEME`, the frame of SGP4 |
 | `ITRF93` | the Earth's body-fixed frame of the process: `Frame.ITRF93`, or the ITRS of `Configuration.SetEarthOrientationParameters` (#994) |
 | `ECLIPJ2000` | `Frame.ECLIPJ2000` |

@@ -27,7 +27,7 @@ public class EphemerisCommand
         VerboseOptions verbose,
         [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.States)]
         string format = null,
-        [Option("frame", ValueName = "frame", Description = "Frame of the states: ICRF (written J2000) or a frame of the library or of the loaded kernels")]
+        [Option("frame", ValueName = "frame", Description = "Frame of the states: ICRF (or GCRF, the same axes) or a frame of the library or of the loaded kernels")]
         string frame = "ICRF",
         [Option("as", ValueName = "state|keplerian|equinoctial", Description = "Kind of the states written: state, keplerian or equinoctial")]
         string @as = "state",

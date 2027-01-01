@@ -128,7 +128,7 @@ sentences of [a state the kernels do not cover](#a-state-the-kernels-do-not-cove
   by S. Guillet, 2026-12-05: before, the converter wrote Keplerian elements about Elara as a state of zero velocity
   with exit code 0, and the elements relative to a Lagrange point ended with the library's error, exit code 1).
   Elements asked in a rotating frame (`--target-frame ITRF93 --as keplerian`, `ephemeris --frame ITRF93 --as keplerian`)
-  are those of the orbit in ICRF, and their row says so (`J2000`), since no conic describes the motion on axes that turn
+  are those of the orbit in ICRF, and their row says so (`GCRF`), since no conic describes the motion on axes that turn
   ([#1131](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1131): before 13.10.0, elements of the velocity relative to the Earth).
 - **Values.** A number in invariant culture, a dot as decimal separator and no thousands separator, finite, in SI units and
   radians, or followed by a unit of its dimension: `km` for a length, `km/s` for a speed, `deg` for an angle
@@ -164,8 +164,8 @@ sentences of [a state the kernels do not cover](#a-state-the-kernels-do-not-cove
   ([#616](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/616),
   [the leap-second label rule](time-and-windows.md#a-utc-label-inside-a-leap-second); before, the epoch was refused and
   an instant of a leap second given in another scale was written the second before).
-- **Frames.** ICRF or J2000, in any case, is `Frame.ICRF`, written `J2000`; any other name is a frame of the library
-  (TEME, CIRS, TIRS, GCRF) or of the loaded kernels, checked once they are loaded.
+- **Frames.** ICRF, GCRF and J2000, in any case, are the same axes, those of the ICRF, written `GCRF` about the Earth and `ICRF` about another centre
+  ([#1105](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1105); `J2000`, or the name given, before 14.0.0); any other name is a frame of the library (TEME, CIRS, TIRS) or of the loaded kernels, checked once they are loaded.
 - **Enumerations.** The aberration, the relation, the coordinate system and coordinate, the shapes, the occultation and the
   illumination angle are read by their SPICE name (`LT+S`, `<=`, `RA/DEC`, `RIGHT ASCENSION`) or their member name
   (`LtS`, `LessThanOrEqual`, `RaDec`, `RightAscension`), in any case.
@@ -242,16 +242,16 @@ infinity, which only the semi-major axis of a set at an eccentricity of 1 exactl
 
 ```text
 $ astro ephemeris MOON EARTH -K kernels --begin 2024-01-01T00:00:00Z --end 2024-01-01T12:00:00Z --step 12h
-Epoch : 2024-01-01T00:00:00.0000000Z  Frame : J2000  X (m) : -367980874.24400723  Y (m) : 142721023.2863649  Z (m) : 89314421.81696178  Vx (m/s) : -409.61211572568277  Vy (m/s) : -779.8565504567598  Vz (m/s) : -402.71628632289537
-Epoch : 2024-01-01T12:00:00.0000000Z  Frame : J2000  X (m) : -383545231.476971  Y (m) : 108302982.67161898  Z (m) : 71449968.32531716  Vx (m/s) : -310.29803617182347  Vy (m/s) : -812.0702726792581  Vz (m/s) : -423.559279295021
+Epoch : 2024-01-01T00:00:00.0000000Z  Frame : GCRF  X (m) : -367980874.24400723  Y (m) : 142721023.2863649  Z (m) : 89314421.81696178  Vx (m/s) : -409.61211572568277  Vy (m/s) : -779.8565504567598  Vz (m/s) : -402.71628632289537
+Epoch : 2024-01-01T12:00:00.0000000Z  Frame : GCRF  X (m) : -383545231.476971  Y (m) : 108302982.67161898  Z (m) : 71449968.32531716  Vx (m/s) : -310.29803617182347  Vy (m/s) : -812.0702726792581  Vz (m/s) : -423.559279295021
 $ astro ephemeris MOON EARTH -K kernels --begin 2024-01-01T00:00:00Z --end 2024-01-01T12:00:00Z --step 12h --format csv
 epoch,frame,x_m,y_m,z_m,vx_m_s,vy_m_s,vz_m_s
-2024-01-01T00:00:00.0000000Z,J2000,-367980874.24400723,142721023.2863649,89314421.81696178,-409.61211572568277,-779.8565504567598,-402.71628632289537
-2024-01-01T12:00:00.0000000Z,J2000,-383545231.476971,108302982.67161898,71449968.32531716,-310.29803617182347,-812.0702726792581,-423.559279295021
+2024-01-01T00:00:00.0000000Z,GCRF,-367980874.24400723,142721023.2863649,89314421.81696178,-409.61211572568277,-779.8565504567598,-402.71628632289537
+2024-01-01T12:00:00.0000000Z,GCRF,-383545231.476971,108302982.67161898,71449968.32531716,-310.29803617182347,-812.0702726792581,-423.559279295021
 $ astro ephemeris MOON EARTH -K kernels --begin 2024-01-01T00:00:00Z --end 2024-01-01T12:00:00Z --step 12h --format json
 [
-{"epoch":"2024-01-01T00:00:00.0000000Z","frame":"J2000","x_m":-367980874.24400723,"y_m":142721023.2863649,"z_m":89314421.81696178,"vx_m_s":-409.61211572568277,"vy_m_s":-779.8565504567598,"vz_m_s":-402.71628632289537},
-{"epoch":"2024-01-01T12:00:00.0000000Z","frame":"J2000","x_m":-383545231.476971,"y_m":108302982.67161898,"z_m":71449968.32531716,"vx_m_s":-310.29803617182347,"vy_m_s":-812.0702726792581,"vz_m_s":-423.559279295021}
+{"epoch":"2024-01-01T00:00:00.0000000Z","frame":"GCRF","x_m":-367980874.24400723,"y_m":142721023.2863649,"z_m":89314421.81696178,"vx_m_s":-409.61211572568277,"vy_m_s":-779.8565504567598,"vz_m_s":-402.71628632289537},
+{"epoch":"2024-01-01T12:00:00.0000000Z","frame":"GCRF","x_m":-383545231.476971,"y_m":108302982.67161898,"z_m":71449968.32531716,"vx_m_s":-310.29803617182347,"vy_m_s":-812.0702726792581,"vz_m_s":-423.559279295021}
 ]
 ```
 
@@ -307,7 +307,7 @@ A script under `set -o pipefail` that pipes a command into `head` reads 141, as 
 ```text
 $ set -o pipefail
 $ astro ephemeris MOON EARTH -K kernels --begin 2023-01-01T00:00:00Z --end 2023-04-01T00:00:00Z --step 1s --max-rows none | head -1; echo ${PIPESTATUS[@]}
-Epoch : 2023-01-01T00:00:00.0000000Z  Frame : J2000  X (m) : 325449696.89234143  Y (m) : 198317209.3940485  Z (m) : 80622994.08611174  Vx (m/s) : -504.8831504349658  Vy (m/s) : 759.5508922135637  Vz (m/s) : 424.9487978245566
+Epoch : 2023-01-01T00:00:00.0000000Z  Frame : GCRF  X (m) : 325449696.89234143  Y (m) : 198317209.3940485  Z (m) : 80622994.08611174  Vx (m/s) : -504.8831504349658  Vy (m/s) : 759.5508922135637  Vz (m/s) : 424.9487978245566
 141 0
 ```
 
@@ -379,7 +379,7 @@ sentences are the tool's.
 it writes over the window every `--step`, 60 s by default (the step of their accuracy alone, the grid of the window as
 given, its end appended; the output step of the propagation before 12.0.0, #955 C10), a drag coefficient of 2.2, and with `--drag` NRLMSISE-00 at nominal space weather for the Earth; Mars takes its
 standard atmosphere (its thermosphere at the default solar input, F10.7 130 and Mars at its semi-major axis, #431), and the drag about another centre is refused. The Earth carries EGM2008 to `--degree` (10 by
-default, 100 at most). It writes the kernels of the spacecraft, NAIF identifier `--naif-id` (required, from -2147483 to
+default, 100 at most), with [the tides of the solid Earth](force-models.md#the-tides-of-the-earth) since 14.0.0. It writes the kernels of the spacecraft, NAIF identifier `--naif-id` (required, from -2147483 to
 -1, the library's range of a spacecraft; -1000 before
 [#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031), whatever the spacecraft), and a
 Cosmographia scenario in `--output`, and writes what it wrote ([What propagate writes](#what-propagate-writes)). `--integrator vv --step 1s --cd 0.3` gives the settings of the
@@ -493,7 +493,7 @@ or its identifier once the export directory is loaded:
 
 ```text
 $ astro ephemeris SAT EARTH -K kernels -K /work/out2/MissionSat_ScenarioSat --begin 2023-01-01T02:00:00Z --end 2023-01-01T02:00:00Z --step 60s
-Epoch : 2023-01-01T02:00:00.0000000Z  Frame : J2000  X (m) : 577659.9791108753  Y (m) : 4330094.441430785  Z (m) : 5460574.869901465  Vx (m/s) : -7522.103348576276  Vy (m/s) : 413.5231956158131  Vz (m/s) : 459.66231583204535
+Epoch : 2023-01-01T02:00:00.0000000Z  Frame : GCRF  X (m) : 577659.9791108753  Y (m) : 4330094.441430785  Z (m) : 5460574.869901465  Vx (m/s) : -7522.103348576276  Vy (m/s) : 413.5231956158131  Vz (m/s) : 459.66231583204535
 ```
 
 The SPK and the CK cover the window exactly, its ends included: a read one step past `--end` ends with SPICE's message
@@ -696,7 +696,7 @@ Options:
   --time-scale <tdb|tt|tai|utc|gps>     Scale of the epochs written: the scale of the input epoch by default (that of --begin for a window)
   --verbose                             Write the trace of an error after its message
   --format <text|csv|json>              Output format: text (default), one line per state with its units; csv, a header of field names with their unit, then one row per state; json, an array of states, one object per state
-  --frame <frame>                       Frame of the states: ICRF (written J2000) or a frame of the library or of the loaded kernels (Default: ICRF)
+  --frame <frame>                       Frame of the states: ICRF (or GCRF, the same axes) or a frame of the library or of the loaded kernels (Default: ICRF)
   --as <state|keplerian|equinoctial>    Kind of the states written: state, keplerian or equinoctial (Default: state)
   -h, --help                            Show help message
 ```
@@ -769,7 +769,7 @@ Options:
   --time-scale <tdb|tt|tai|utc|gps>    Scale of the epochs written: the scale of the input epoch by default (that of --begin for a window)
   --verbose                            Write the trace of an error after its message
   --format <text|csv|json>             Output format: text (default), one line per orientation with its units; csv, a header of field names with their unit, then one row per orientation; json, an array of orientations, one object per orientation
-  --frame <frame>                      Reference frame: ICRF (written J2000) or a frame of the library or of the loaded kernels (Default: ICRF)
+  --frame <frame>                      Reference frame: ICRF (or GCRF, the same axes) or a frame of the library or of the loaded kernels (Default: ICRF)
   -h, --help                           Show help message
 ```
 
@@ -799,7 +799,7 @@ Options:
   --verbose                            Write the trace of an error after its message
   --format <text|csv|json>             Output format: text (default), one line per window, or one line that says that none is found; csv, a header of field names with their unit, then one row per window; json, an array of windows, one object per window, [] when none is found
   --adjust <value>                     Adjustment of ABSMIN and ABSMAX: the windows where the value is within it of the absolute extremum, in the unit of --value (Default: 0)
-  --frame <frame>                      Frame of the coordinates: ICRF (written J2000) or a frame of the kernels (Default: ICRF)
+  --frame <frame>                      Frame of the coordinates: ICRF (or GCRF, the same axes) or a frame of the kernels (Default: ICRF)
   -h, --help                           Show help message
 ```
 
@@ -930,13 +930,13 @@ Options:
   --orbit <values>...                         The values of the orbit, in one quoted argument or several: state "x y z vx vy vz" (m and m/s, or km and km/s), keplerian "a e i raan aop m" (m or km, rad or deg), equinoctial "p f g h k l0" (m or km, rad or deg for l0); a bare number is in SI units (m, m/s, rad), a unit is a suffix of its number (km, km/s, deg): "6800km 0.001 51.6deg 0 0 0"; tle: --orbit "<line 1>" --orbit "<line 2>" (Required)
   --center <body>                             Centre of motion: a NAIF identifier or a name SPICE knows; not given for a TLE
   --epoch <epoch>                             Epoch of the orbit: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused; not given for a TLE
-  --frame <frame>                             Frame of the orbit: ICRF (written J2000) or a frame of the library or of the loaded kernels; not given for a TLE
+  --frame <frame>                             Frame of the orbit: ICRF (or GCRF, the same axes) or a frame of the library or of the loaded kernels; not given for a TLE
   -K, --kernels <path>...                     A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
   --time-scale <tdb|tt|tai|utc|gps>           Scale of the epochs written: the scale of the input epoch by default (that of --begin for a window)
   --verbose                                   Write the trace of an error after its message
   --format <text|csv|json>                    Output format: text (default), the record with its units; csv, a header of field names with their unit, then one row; json, one object of the same fields
   --target-epoch <epoch>                      Epoch of the orbit written, by the two-body motion (SGP4 for a TLE): the epoch of the orbit given by default
-  --target-frame <frame>                      Frame of the orbit written: ICRF (written J2000) or a frame of the library or of the loaded kernels (Default: ICRF)
+  --target-frame <frame>                      Frame of the orbit written: ICRF (or GCRF, the same axes) or a frame of the library or of the loaded kernels (Default: ICRF)
   -h, --help                                  Show help message
 ```
 
@@ -949,7 +949,7 @@ Usage: astro frame-converter [--kernels <path>...] [--epoch <epoch>] [--time-sca
 The orientation of a frame relative to another at an epoch: the rotation from the first and the angular velocity
 
 Arguments:
-  0: from    Frame converted from: ICRF (written J2000) or a frame of the library or of the loaded kernels (Required)
+  0: from    Frame converted from: ICRF (or GCRF, the same axes) or a frame of the library or of the loaded kernels (Required)
   1: to      Frame converted to, as the first (Required)
 
 Options:
@@ -1023,7 +1023,7 @@ Options:
   --orbit <values>...                         The values of the orbit, in one quoted argument or several: state "x y z vx vy vz" (m and m/s, or km and km/s), keplerian "a e i raan aop m" (m or km, rad or deg), equinoctial "p f g h k l0" (m or km, rad or deg for l0); a bare number is in SI units (m, m/s, rad), a unit is a suffix of its number (km, km/s, deg): "6800km 0.001 51.6deg 0 0 0"; tle: --orbit "<line 1>" --orbit "<line 2>" (Required)
   --center <body>                             Centre of motion: a NAIF identifier or a name SPICE knows; not given for a TLE
   --epoch <epoch>                             Epoch of the orbit: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused; not given for a TLE
-  --frame <frame>                             Frame of the orbit: ICRF (written J2000) or a frame of the library or of the loaded kernels; not given for a TLE
+  --frame <frame>                             Frame of the orbit: ICRF (or GCRF, the same axes) or a frame of the library or of the loaded kernels; not given for a TLE
   -K, --kernels <path>...                     A kernel, a meta-kernel or a directory of kernels; repeatable, loaded in order after the paths of the environment variable ASTRO_KERNELS (separated by the path separator of the platform)
   --eop <file>                                An IERS finals2000A file of Earth orientation parameters (finals2000A.all, .data or .daily): the body-fixed frame of the Earth becomes the ITRS of its parameters instead of SPICE's ITRF93; the file of the environment variable ASTRO_EOP by default
   --begin <epoch>                             Start of the propagation: an ISO 8601 date or a day of year with an optional time, then Z, an offset or a scale tag (2024-01-01T21:00:00Z, 2024-001T21:00:00 UTC), seconds from J2000 with an optional tag, TDB without one (144521.0 UTC), or a Julian date then a tag (2460310.5 JD UTC); the tags are UTC, TT, TDT, TDB, TAI and GPS, and a date or a Julian date without Z, an offset or a tag is refused (Required)

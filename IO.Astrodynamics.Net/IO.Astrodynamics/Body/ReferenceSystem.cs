@@ -40,7 +40,7 @@ public abstract class ReferenceSystem
     public Frame InertialFrame => Frame.ICRF;
 
     /// <summary>The name of the inertial axes about this centre: <c>GCRF</c> about the Earth, <c>ICRF</c> about any other body.</summary>
-    public abstract string InertialFrameName { get; }
+    public string InertialFrameName => InertialFrameNameOf(Center);
 
     /// <summary>The scale of the seconds of the motion: TT about the Earth, TDB about any other body.</summary>
     public TimeScale TimeScale => TimeArgument.Scale;
@@ -70,6 +70,16 @@ public abstract class ReferenceSystem
     /// chooses a time scale, a gravitational parameter or a name of axes by the centre.
     /// </summary>
     internal static bool IsGeocentric(ILocalizable center) => center is CelestialItem { NaifId: 399 };
+
+    /// <summary>
+    /// The name of <paramref name="frame"/> for positions from <paramref name="center"/>: GCRF about the Earth and ICRF about
+    /// anything else for the axes of the ICRF, the frame's own name otherwise.
+    /// </summary>
+    internal static string FrameNameOf(ILocalizable center, Frame frame) =>
+        frame == Frame.ICRF ? InertialFrameNameOf(center) : frame.Name;
+
+    // The one place that chooses the name of the axes by the centre
+    private static string InertialFrameNameOf(ILocalizable center) => IsGeocentric(center) ? "GCRF" : "ICRF";
 
     /// <summary>
     /// The time argument of the motion about <paramref name="center"/>, without building its system: TT about the Earth, TDB
@@ -116,16 +126,12 @@ public abstract class ReferenceSystem
         /// </summary>
         internal const double ConventionalGravitationalParameter = GeopotentialModelParameters.Egm2008GravitationalParameter;
 
-        public override string InertialFrameName => "GCRF";
-
         internal override PropagationTimeArgument TimeArgument => PropagationTimeArgument.Tt;
     }
 
     // About any other body: ICRF and TDB, the system of the planetary ephemerides
     private sealed class EphemerisSystem(CelestialItem center) : ReferenceSystem(center)
     {
-        public override string InertialFrameName => "ICRF";
-
         internal override PropagationTimeArgument TimeArgument => PropagationTimeArgument.Tdb;
     }
 }

@@ -26,7 +26,7 @@ var epoch = new Time(2024, 6, 21, 12, 0, 0, TimeScale.TDB);
 var orbit = new StateVector(
     new Vector3(6800000.0, 0.0, 0.0),
     new Vector3(0.0, 7700.0, 0.0),
-    earth, epoch, Frame.ICRF);
+    earth, epoch);
 
 var clock = new Clock("DemoClock", 65536);  // 65536 ticks per second
 var spacecraft = new Spacecraft(-1001, "DemoSat", 100.0, orbit, 10000.0, clock);
@@ -116,7 +116,8 @@ var earthWithGeo = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
     GeopotentialModelParameters.Egm2008(10));
 ```
 
-The second argument to `GeopotentialModelParameters` is the maximum degree of the spherical harmonic expansion. Higher degrees are more accurate but slower. Degree 10 is a good balance for LEO; degree 70 is available for precision work.
+The argument of `Egm2008` is the maximum degree of the spherical harmonic expansion. Higher degrees are more accurate but slower. Degree 10 is a good balance for LEO; degree 70 is available for precision work. The model computes [the tides of the solid
+Earth](../reference/force-models.md#the-tides-of-the-earth) too.
 
 ### Atmospheric Drag and Solar Radiation Pressure
 
@@ -152,7 +153,7 @@ var earth = new CelestialBody(PlanetsAndMoons.Earth,
     albedo: 0.306,
     thermalEffectiveTemperature: 254.0,
     thermalEmissivity: 0.95);
-var orbit = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7700.0, 0.0), earth, epoch, Frame.ICRF);
+var orbit = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7700.0, 0.0), earth, epoch);
 var spacecraft = new Spacecraft(-1002, "RadiationSat", 100.0, orbit, 10000.0, new Clock("RadiationClock", 65536));
 
 var solution = spacecraft.Propagate(new Window(epoch, epoch.AddHours(2)), new PropagationOptions

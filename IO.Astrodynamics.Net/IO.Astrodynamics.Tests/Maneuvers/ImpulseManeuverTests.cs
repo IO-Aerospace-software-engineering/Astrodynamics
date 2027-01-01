@@ -562,7 +562,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
 
         /// <summary>
         /// A target orbit in GCRF on a spacecraft propagated in ICRF is taken as it is (third review of #685): the library's
-        /// GCRF has the axes of ICRF (<see cref="Frames.GcrfFrame"/>, the identity rotation), so its components are those the
+        /// GCRF has the axes of ICRF (<see cref="Frames.Frame.GCRF"/>, one object with it), so its components are those the
         /// integration needs. The comparison by name rejected it, in the constructor of the maneuver ("must be defined in
         /// the same frame"), when the propagator was built and when it propagated, while the relabel it asked for,
         /// <c>targetOrbit.ToFrame(Frame.ICRF)</c>, changes no number. Every order of attachment, leading or chained, both

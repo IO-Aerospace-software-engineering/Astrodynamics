@@ -15,6 +15,8 @@ using IO.Astrodynamics.Ssa;
 using IO.Astrodynamics.Tests.Propagators.Variational;
 using Xunit;
 using Xunit.Abstractions;
+using IO.Astrodynamics.Physics;
+using IO.Astrodynamics.TimeSystem;
 using Matrix = IO.Astrodynamics.Math.Matrix;
 
 namespace IO.Astrodynamics.Tests.SSA;
@@ -560,6 +562,29 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
             Body.GeopotentialTestModels.OfEarth(model, 8, 3.986004418e14, 6378137.0))));
         Assert.Equal("GEOPOTENTIAL: 4D 4O", GravityOf(new CelestialBody(PlanetsAndMoons.Moon, Frames.Frame.ICRF, epoch,
             Body.GeopotentialTestModels.OfMoon(4, TestHelpers.MoonAtJ2000.GM, 1737400.0))));
+    }
+
+    /// <summary>EARTH_TIDES says whether the gravity model of the Earth has its tides, NO for another body, whose tide is not that of the Earth.</summary>
+    [Fact]
+    public void CdmForceModel_SaysWhetherTheTidesWereComputed()
+    {
+        // Arrange
+        var epoch = ConjunctionCovarianceCase.Start;
+        bool TidesOf(NaifObject body, GeopotentialModelParameters model)
+        {
+            var central = new CelestialBody(body, Frames.Frame.ICRF, epoch, model);
+            return CdmForceModel.From(new PropagationDynamics(new ForceBase[] { new GravitationalAcceleration(central) }, central,
+                Frames.Frame.ICRF, epoch, null, null, null, null)).EarthTides;
+        }
+
+        // Act, assert
+        Assert.True(TidesOf(PlanetsAndMoons.Earth, GeopotentialModelParameters.Egm2008(8)));
+        Assert.False(TidesOf(PlanetsAndMoons.Earth, GeopotentialModelParameters.Egm2008(8).WithoutTides()));
+        Assert.False(TidesOf(PlanetsAndMoons.Earth, null));
+        Assert.False(TidesOf(PlanetsAndMoons.Moon, Body.GeopotentialTestModels.OfMoon(4, TestHelpers.MoonAtJ2000.GM, 1737400.0)));
+        Assert.False(TidesOf(PlanetsAndMoons.Moon, new GeopotentialModelParameters(Body.GeopotentialTestModels.To70Path, 4, PlanetsAndMoons.Moon,
+            new Frames.Frame("MOON_PA"), new GravitationalParameter(4.9e12, TimeScale.TDB), 1738000.0,
+            SolidTide.FromLoveNumber(0.024, TideSystem.TideFree, PlanetsAndMoons.EarthBody))));
     }
 
     private sealed class TestAtmosphere : IAtmosphericModel

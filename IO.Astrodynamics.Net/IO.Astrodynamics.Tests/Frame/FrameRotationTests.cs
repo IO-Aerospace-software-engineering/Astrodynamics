@@ -263,8 +263,8 @@ public class FrameRotationTests
     [Fact]
     public void RotationTo_AFrameThatReadsTheCache_UsesIt()
     {
-        // Arrange: GCRF reads the cache like the base frame; a cache made active for it replaces its identity
-        var gcrf = new Frames.GcrfFrame();
+        // Arrange: the axes of the ICRF read the cache as any base frame; a cache made active for them replaces their identity
+        var gcrf = new Frames.Frame("GCRF");
         var cache = new PropagationFrameOrientationCache(new Window(Start, Start.AddSeconds(3600.0)),
             new CelestialBody(PlanetsAndMoons.Earth).Frame, TimeSpan.FromSeconds(60.0));
 
@@ -274,7 +274,7 @@ public class FrameRotationTests
 
             // Act and assert
             AssertSameBits(cache.GetRotation(epoch), gcrf.GetRotationToICRF(epoch));
-            AssertSameBits(gcrf.ToFrame(Frames.Frame.ICRF, epoch).Rotation, gcrf.RotationTo(Frames.Frame.ICRF, epoch));
+            AssertSameBits(gcrf.ToFrame(Frames.Frame.ECLIPJ2000, epoch).Rotation, gcrf.RotationTo(Frames.Frame.ECLIPJ2000, epoch));
         }
     }
 

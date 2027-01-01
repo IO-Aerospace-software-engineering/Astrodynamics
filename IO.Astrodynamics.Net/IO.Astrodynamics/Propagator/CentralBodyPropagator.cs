@@ -133,6 +133,10 @@ public partial class CentralBodyPropagator : PropagatorBase
         var forces = BuildCentralBodyForces(centralBody, bodies, spacecraft, options.AtmosphericDrag,
             options.SolarRadiationPressure, centralBody.CreatePropagationField(runGeopotential), runAtmosphere);
         AddRadiationForces(forces, centralBody, spacecraft, options);
+        if (options.RelativisticCorrection)
+        {
+            forces.Add(new RelativisticCorrection(centralBody));
+        }
 
         var integrator = options.Integrator.CreateIntegrator();
         // The epoch the covariance is propagated from
@@ -217,8 +221,8 @@ public partial class CentralBodyPropagator : PropagatorBase
 
         if (!body.HasAtmosphericModel)
         {
-            // A body without a model counts as not given: the option replaces it, an Earth's NRLMSISE-00 at nominal
-            // space weather included
+            // A body without a model counts as not given: the option replaces it, the atmosphere the library
+            // knows for it included
             return (option, option);
         }
 
@@ -652,14 +656,13 @@ public partial class CentralBodyPropagator : PropagatorBase
     /// <paramref name="items"/> occulting the Sun.
     /// </summary>
     /// <remarks>
-    /// Drag about a central body other than the Sun is that of its atmosphere: its atmospheric model, or NRLMSISE-00 at
-    /// nominal space weather for an Earth without one; about the Sun (a star or barycentre observer, SSB mode), that of the
-    /// listed bodies with an atmosphere. The other bodies with an atmosphere add their drag in both cases, an Earth without
-    /// a model with NRLMSISE-00 at nominal space weather: an Earth always has an atmosphere (#674, amendment of
-    /// 2026-11-14).
+    /// Drag about a central body other than the Sun is that of its atmosphere (<see cref="CelestialBody.Atmosphere"/>: its
+    /// model, or the one the library knows for a body without one); about the Sun (a star or barycentre observer, SSB mode),
+    /// that of the listed bodies with an atmosphere. The other bodies with an atmosphere add their drag in both cases, within
+    /// their sphere of influence (#674, amendment of 2026-11-14).
     /// </remarks>
     /// <exception cref="InvalidOperationException">Drag is asked about a central body other than the Sun without an
-    /// atmosphere, or about the Sun with no listed body that has one (no Earth, and no body with a model).</exception>
+    /// atmosphere, or about the Sun with no listed body that has one.</exception>
     private protected static List<ForceBase> BuildCentralBodyForces(CelestialItem centralBody,
         CelestialItem[] items, Spacecraft spacecraft,
         bool includeAtmosphericDrag, bool includeSolarRadiationPressure)
@@ -708,7 +711,7 @@ public partial class CentralBodyPropagator : PropagatorBase
     }
 
     // The drag forces, in the order of the bodies, the central body's where it is listed, first otherwise; each body with
-    // an atmosphere, an Earth without a model taking NRLMSISE-00 at nominal space weather (amendment of 2026-11-14)
+    // an atmosphere, its model or the one the library knows for it (amendment of 2026-11-14)
     private static void AddDrag(List<ForceBase> forces, CelestialItem centralBody, CelestialItem[] items,
         Spacecraft spacecraft, IAtmosphericModel atmosphereOverride)
     {
@@ -720,8 +723,8 @@ public partial class CentralBodyPropagator : PropagatorBase
                 ? body
                 : throw new InvalidOperationException(
                     $"Atmospheric drag is asked about the central body {centralBody.Name} (NAIF {centralBody.NaifId}), " +
-                    "which has no atmospheric model: give its CelestialBody an IAtmosphericModel (an Earth without one " +
-                    "takes NRLMSISE-00 at nominal space weather), or do not include atmospheric drag.");
+                    "which has no atmospheric model: give its CelestialBody an IAtmosphericModel (the library knows one " +
+                    "for the Earth and for Mars only), or do not include atmospheric drag.");
         }
 
         int first = forces.Count;
@@ -751,8 +754,8 @@ public partial class CentralBodyPropagator : PropagatorBase
         {
             throw new InvalidOperationException(
                 "Atmospheric drag is asked about the Sun (the central body of a star or barycentre observer), and no " +
-                "listed body has an atmosphere: list an Earth (without a model it takes NRLMSISE-00 at nominal space " +
-                "weather) or a CelestialBody built with an IAtmosphericModel, or do not include atmospheric drag.");
+                "listed body has an atmosphere: list the Earth or Mars (without a model they take the atmosphere the library " +
+                "knows) or a CelestialBody built with an IAtmosphericModel, or do not include atmospheric drag.");
         }
     }
 
@@ -841,12 +844,29 @@ public partial class CentralBodyPropagator : PropagatorBase
         CelestialItem[] celestialBodies, ILocalizable observer, Frame frame, PropagationCacheScope caches,
         PropagationEphemerisCache earlier)
     {
-        if (celestialBodies.Length == 0) return null;
+        var tides = forces.OfType<GravitationalAcceleration>()
+            .Where(force => force.Field is GeopotentialGravitationalField { HasTides: true })
+            .SelectMany(force => ((GeopotentialGravitationalField)force.Field).Tide.Raisers.Select(raiser => (Raiser: raiser, Body: force.CelestialItem)))
+            .ToArray();
+        if (celestialBodies.Length == 0 && tides.Length == 0) return null;
 
-        var entries = new List<(CelestialItem, Aberration)>();
+        var entries = new List<(CelestialItem Body, Aberration)>();
         foreach (var body in celestialBodies)
         {
             entries.Add((body, Aberration.None));
+        }
+
+        // The bodies that raise the tides, whatever the third bodies (14.0.0), read at the two ends first, so that a missing
+        // ephemeris is said before the run
+        foreach (var (raiser, body) in tides)
+        {
+            if (entries.All(entry => entry.Body.NaifId != raiser.NaifId))
+            {
+                entries.Add((raiser, Aberration.None));
+            }
+
+            GeopotentialGravitationalField.TideRaiserFromProvider(raiser, body, observer, tdbWindow.StartDate, frame);
+            GeopotentialGravitationalField.TideRaiserFromProvider(raiser, body, observer, tdbWindow.EndDate, frame);
         }
 
         var cache = caches != null

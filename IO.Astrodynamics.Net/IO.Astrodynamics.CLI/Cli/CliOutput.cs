@@ -302,20 +302,23 @@ internal static class CliOutput
     private static readonly Column Epoch = new("epoch", "Epoch");
     private static readonly Column Frame = new("frame", "Frame");
 
+    // The name of the frame of an orbit, by its centre for the axes of the ICRF: GCRF about the Earth, ICRF about any other body
+    private static string FrameOf(OrbitalParameters.OrbitalParameters orbit) => ReferenceSystem.FrameNameOf(orbit.Observer, orbit.Frame);
+
     /// <summary>A state vector: epoch, frame, position (m), velocity (m/s).</summary>
     internal static readonly Layout<StateVector> State = new(
         [Epoch, Frame, new("x_m", "X", "m"), new("y_m", "Y", "m"), new("z_m", "Z", "m"), new("vx_m_s", "Vx", "m/s"), new("vy_m_s", "Vy", "m/s"), new("vz_m_s", "Vz", "m/s")],
-        sv => [sv.Epoch.ToString(), sv.Frame.Name, sv.Position.X, sv.Position.Y, sv.Position.Z, sv.Velocity.X, sv.Velocity.Y, sv.Velocity.Z]);
+        sv => [sv.Epoch.ToString(), FrameOf(sv), sv.Position.X, sv.Position.Y, sv.Position.Z, sv.Velocity.X, sv.Velocity.Y, sv.Velocity.Z]);
 
     /// <summary>Keplerian elements: the labels of <see cref="KeplerianElements.ToString"/>.</summary>
     internal static readonly Layout<KeplerianElements> Keplerian = new(
         [Epoch, Frame, new("a_m", "A", "m"), new("e", "Ecc."), new("i_rad", "Inc.", "rad"), new("raan_rad", "AN", "rad"), new("aop_rad", "AOP", "rad"), new("m_rad", "M", "rad")],
-        ke => [ke.Epoch.ToString(), ke.Frame.Name, ke.SemiMajorAxis(), ke.Eccentricity(), ke.Inclination(), ke.AscendingNode(), ke.ArgumentOfPeriapsis(), ke.MeanAnomaly()]);
+        ke => [ke.Epoch.ToString(), FrameOf(ke), ke.SemiMajorAxis(), ke.Eccentricity(), ke.Inclination(), ke.AscendingNode(), ke.ArgumentOfPeriapsis(), ke.MeanAnomaly()]);
 
     /// <summary>Equinoctial elements: the labels of <see cref="EquinoctialElements.ToString"/>.</summary>
     internal static readonly Layout<EquinoctialElements> Equinoctial = new(
         [Epoch, Frame, new("p_m", "P", "m"), new("f", "F"), new("g", "G"), new("h", "H"), new("k", "K"), new("l0_rad", "L0", "rad")],
-        eq => [eq.Epoch.ToString(), eq.Frame.Name, eq.P, eq.F, eq.G, eq.H, eq.K, eq.L0]);
+        eq => [eq.Epoch.ToString(), FrameOf(eq), eq.P, eq.F, eq.G, eq.H, eq.K, eq.L0]);
 
     /// <summary>
     /// Orbital parameters of one of the three kinds the commands write, <c>--as state|keplerian|equinoctial</c>: the

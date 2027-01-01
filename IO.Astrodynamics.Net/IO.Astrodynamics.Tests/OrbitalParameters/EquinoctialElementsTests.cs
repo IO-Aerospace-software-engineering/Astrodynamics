@@ -27,7 +27,7 @@ public class EquinoctialElementsTests
     {
         var elements = new EquinoctialElements(7000000.0, 0.5, 0.25, 0.125, 0.0625, 1.5, TestHelpers.EarthWithKernelGm,
             new TimeSystem.Time(2024, 6, 21, 12, 0, 0, TimeScale.TDB), Frames.Frame.ICRF);
-        Assert.Equal("Epoch : 2024-06-21T12:00:00.0000000 TDB P : 7000000 F : 0.5 G : 0.25 H : 0.125 K : 0.0625 L0 : 1.5 Frame : J2000",
+        Assert.Equal("Epoch : 2024-06-21T12:00:00.0000000 TDB P : 7000000 F : 0.5 G : 0.25 H : 0.125 K : 0.0625 L0 : 1.5 Frame : GCRF",
             elements.ToString());
     }
 

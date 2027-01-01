@@ -6,8 +6,7 @@ namespace IO.Astrodynamics.Frames;
 
 /// <summary>
 /// IAU 2006 precession with IAU 2000B nutation, CIO based.
-/// Provides the CIO-based chain GCRS → CIRS → TIRS → ITRS used by <see cref="GcrfFrame"/>,
-/// <see cref="CirsFrame"/>, <see cref="TirsFrame"/> and <see cref="ItrsFrame"/> without Earth orientation parameters;
+/// Provides the CIO-based chain GCRS → CIRS → TIRS → ITRS used by <see cref="CirsFrame"/>, <see cref="TirsFrame"/> and <see cref="ItrsFrame"/> without Earth orientation parameters;
 /// built with them, those frames take, internally, the IAU 2006/2000A nutation and the celestial pole offsets of the IERS
 /// conventional rotation (#993).
 ///

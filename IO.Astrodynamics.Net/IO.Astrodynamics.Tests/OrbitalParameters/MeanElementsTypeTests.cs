@@ -75,7 +75,7 @@ public class MeanElementsTypeTests
                 Assert.Equal(OrbitalElementsType.Mean, keplerian.ElementsType);
                 Assert.Throws<InvalidOperationException>(() => atEpoch.ToStateVector());
                 Assert.Throws<InvalidOperationException>(() => keplerian.ToStateVector());
-                Assert.Throws<InvalidOperationException>(() => atEpoch.ToFrame(Frames.Frame.GCRF));
+                Assert.Throws<InvalidOperationException>(() => atEpoch.ToFrame(Frames.Frame.GALACTIC));
             }
         }
     }

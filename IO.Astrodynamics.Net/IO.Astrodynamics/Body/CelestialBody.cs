@@ -166,8 +166,9 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// Gets the atmospheric model given to the celestial body, null when none was given.
     /// </summary>
     /// <remarks>
-    /// The atmosphere of the body is this model, or for an Earth without one NRLMSISE-00 at nominal space weather: an
-    /// Earth always has an atmosphere, wherever the library decides whether a body has one (drag about the central body,
+    /// The atmosphere of the body is this model, or for a body without one the atmosphere the library knows for it
+    /// (<see cref="Atmosphere"/>: NRLMSISE-00 at nominal space weather for the Earth, <see cref="MarsStandardAtmosphere"/> for
+    /// Mars), wherever the library decides whether a body has one (drag about the central body,
     /// in SSB mode and from a listed non-central body, <see cref="Propagator.Forces.AtmosphericDrag"/>, and the getters
     /// with a full context). The getters of a model-less Earth given a context that holds the altitude but not the
     /// geodetic position and the epoch answer with the U.S. Standard Atmosphere 1976, the base atmosphere (decided by
@@ -196,44 +197,32 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
 
     /// <summary>
     /// Gets a value indicating whether the celestial body was given an atmospheric model, not whether it has an
-    /// atmosphere: an Earth without one still has NRLMSISE-00 at nominal space weather, read by its drag, central or
-    /// listed, and with a full context by its getters (#674), and the U.S. Standard Atmosphere 1976 for a context without
-    /// the geodetic position or the epoch (decided by S. Guillet, 2026-11-14).
+    /// atmosphere: a body without one has the atmosphere the library knows for it (<see cref="Atmosphere"/>).
     /// </summary>
     public bool HasAtmosphericModel => AtmosphericModel != null;
 
     /// <summary>
-    /// The atmosphere of the body, the one its drag reads: its atmospheric model, or for an Earth without one NRLMSISE-00
-    /// at nominal space weather (one instance per thread); null for another body without a model. Read by
+    /// The atmosphere of the body, the one its drag reads: its atmospheric model, or for a body without one the atmosphere the
+    /// library knows, by one rule for every body: NRLMSISE-00 at nominal space weather for the Earth (one instance per thread),
+    /// <see cref="MarsStandardAtmosphere"/> for Mars, and null for every other body, whose drag needs a model. Read by
     /// <see cref="Propagator.Forces.AtmosphericDrag"/> and the description of a force model (CDM export) (#674), and
     /// reported by <see cref="Propagator.PropagationSolution.Options"/> (public since 11.0.0, R06 of #668, amendment of D4
     /// decided by S. Guillet, 2026-11-19).
     /// </summary>
-    public IAtmosphericModel Atmosphere => AtmosphericModel ?? (NaifId == EarthNaifId ? EarthDefaultAtmosphere.Model : null);
+    /// <remarks>
+    /// The two are approximate: NRLMSISE-00 at nominal space weather does not know the activity of the Sun, and the model of Mars
+    /// gives a global mean, from 0.3 to 7.5 times the density of the Mars Climate Database by season, latitude and local time.
+    /// </remarks>
+    public IAtmosphericModel Atmosphere => AtmosphericModel ?? DefaultAtmosphere.Of(NaifId);
 
     /// <summary>
-    /// The model that answers <paramref name="context"/>: the atmospheric model of the body; for an Earth without one,
-    /// NRLMSISE-00 at nominal space weather when the context holds the geodetic position and the epoch, which that model
-    /// needs, and otherwise the U.S. Standard Atmosphere 1976, which needs the altitude only (an Earth always has at least
-    /// the base atmosphere, decided by S. Guillet, 2026-11-14); null for a null context, which holds no altitude, and for
-    /// another body without a model.
+    /// The model that answers <paramref name="context"/>: the atmospheric model of the body, or for a body without one the
+    /// atmosphere the library knows, for the Earth the U.S. Standard Atmosphere 1976 when the context lacks the geodetic
+    /// position or the epoch (an Earth always has at least the base atmosphere, decided by S. Guillet, 2026-11-14); null for
+    /// a null context, which holds no altitude, and for a body without either.
     /// </summary>
-    private IAtmosphericModel AtmosphereFor(IAtmosphericContext context)
-    {
-        if (AtmosphericModel != null)
-        {
-            return AtmosphericModel;
-        }
-
-        if (NaifId != EarthNaifId || context == null)
-        {
-            return null;
-        }
-
-        return context is { GeodeticLatitude: not null, GeodeticLongitude: not null, Epoch: not null }
-            ? EarthDefaultAtmosphere.Model
-            : EarthDefaultAtmosphere.Standard;
-    }
+    private IAtmosphericModel AtmosphereFor(IAtmosphericContext context) =>
+        AtmosphericModel ?? DefaultAtmosphere.Answering(NaifId, context);
 
     /// <summary>
     /// Instantiate celestial body from naif object with default parameters (Ecliptic J2000 at J2000 epoch)
@@ -893,7 +882,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <remarks>
     /// The value of <see cref="GetAirTemperature(IAtmosphericContext)"/> for an altitude-only context: the configured model
     /// (NRLMSISE-00 throws without the geodetic position and the epoch), for an Earth without one the U.S. Standard
-    /// Atmosphere 1976 (<see cref="EarthStandardAtmosphere"/>), which is not the NRLMSISE-00 its drag uses.
+    /// Atmosphere 1976 (<see cref="EarthStandardAtmosphere"/>), which is not the NRLMSISE-00 its drag uses, for a Mars
+    /// without one <see cref="MarsStandardAtmosphere"/>, that of its drag.
     /// </remarks>
     public double GetAirTemperature(double altitude)
     {
@@ -918,7 +908,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <remarks>
     /// The value of <see cref="GetAirPressure(IAtmosphericContext)"/> for an altitude-only context: the configured model
     /// (NRLMSISE-00 throws without the geodetic position and the epoch), for an Earth without one the U.S. Standard
-    /// Atmosphere 1976 (<see cref="EarthStandardAtmosphere"/>), which is not the NRLMSISE-00 its drag uses.
+    /// Atmosphere 1976 (<see cref="EarthStandardAtmosphere"/>), which is not the NRLMSISE-00 its drag uses, for a Mars
+    /// without one <see cref="MarsStandardAtmosphere"/>, that of its drag.
     /// </remarks>
     public double GetAirPressure(double altitude)
     {
@@ -943,7 +934,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// <remarks>
     /// The value of <see cref="GetAirDensity(IAtmosphericContext)"/> for an altitude-only context: the configured model
     /// (NRLMSISE-00 throws without the geodetic position and the epoch), for an Earth without one the U.S. Standard
-    /// Atmosphere 1976 (<see cref="EarthStandardAtmosphere"/>), which is not the NRLMSISE-00 its drag uses.
+    /// Atmosphere 1976 (<see cref="EarthStandardAtmosphere"/>), which is not the NRLMSISE-00 its drag uses, for a Mars
+    /// without one <see cref="MarsStandardAtmosphere"/>, that of its drag.
     /// </remarks>
     public double GetAirDensity(double altitude)
     {
@@ -1019,7 +1011,8 @@ public partial class CelestialBody : CelestialItem, IOrientable<Frame>
     /// NRLMSISE-00 at nominal space weather when the context holds the geodetic position and the epoch, the model its
     /// drag uses, with its molecular densities in <see cref="Atmosphere.Atmosphere.Details"/> (#674); without them, with the
     /// U.S. Standard Atmosphere 1976 (<see cref="EarthStandardAtmosphere"/>, −5 to 1000 km, continued above), its base
-    /// atmosphere, which needs the altitude only (decided by S. Guillet, 2026-11-14). A null context, which holds no
+    /// atmosphere, which needs the altitude only (decided by S. Guillet, 2026-11-14). A Mars without one answers with
+    /// <see cref="MarsStandardAtmosphere"/>, which needs the altitude only. A null context, which holds no
     /// altitude, and any other body without a model give the temperature NaN and the pressure and density 0, as
     /// <see cref="GetAirTemperature(IAtmosphericContext)"/>, <see cref="GetAirPressure(IAtmosphericContext)"/> and
     /// <see cref="GetAirDensity(IAtmosphericContext)"/> give.

@@ -22,7 +22,7 @@
 | `J4` | Fourth zonal harmonic |
 | `SphereOfInfluence` | Sphere of influence radius (m) |
 | `HasAtmosphericModel` | Whether an atmospheric model was given (an Earth without one still has the NRLMSISE-00 default of its drag and getters) |
-| `Atmosphere` | The atmosphere its drag reads: its model, NRLMSISE-00 at nominal space weather for an Earth without one, null for another body without one (public since 11.0.0, R06 of #668; `PropagationSolution.Options.Atmosphere` reports it) |
+| `Atmosphere` | The atmosphere its drag reads: its model or, without one, NRLMSISE-00 at nominal space weather for the Earth and `MarsStandardAtmosphere` for Mars (14.0.0), null for any other body (public since 11.0.0, R06 of #668; `PropagationSolution.Options.Atmosphere` reports it) |
 | `Albedo` | Bond albedo for reflected sunlight |
 | `ThermalEffectiveTemperature` | Effective radiating temperature in Kelvin |
 | `ThermalEmissivity` | Thermal emissivity |
@@ -33,7 +33,7 @@
 |-------------|-------------|
 | `CelestialBody(NaifObject naifObject)` | Create from NAIF object |
 | `CelestialBody(NaifObject, Frame, Time, GeopotentialModelParameters)` | Create with geopotential |
-| `GeopotentialModelParameters.Egm2008(degree)`, `GeopotentialModelParameters(path, degree, body, frame, gravitationalParameter, referenceRadius)`, and the same with a `Stream` instead of the path | The gravity model of one body: EGM2008 for the Earth, embedded in the library to degree 70, or a model file with its body, its axes and its constants (14.0.0); refused on another body; see [Force Models](force-models.md#geopotential-model-parameters). A value, which builds any number of bodies and propagations, on any thread (#674) |
+| `GeopotentialModelParameters.Egm2008(degree)`, `GeopotentialModelParameters(path, degree, body, frame, gravitationalParameter, referenceRadius, tide)`, and the same with a `Stream` instead of the path | The gravity model of one body: EGM2008 for the Earth, embedded in the library to degree 70, or a model file of any body with its axes, its constants and [its tide](force-models.md#the-tides-of-a-body) (14.0.0); refused on another body; see [Force Models](force-models.md#geopotential-model-parameters). A value, which builds any number of bodies and propagations, on any thread (#674) |
 | `CelestialBody(NaifObject, geopotentialModelParameters = null, atmosphericModel = null, albedo = 0, thermalEffectiveTemperature = 0, thermalEmissivity = 0, gravitationalParameter = null)` | Create with a geopotential, an atmosphere, radiation properties and a gravitational parameter of your own (named arguments, e.g. `albedo: 0.3`); without one, the one of its system; see [The GM of a body](#the-gm-of-a-body) |
 
 A body built from its identifier (`new CelestialBody(id)`, `CelestialItem.Create(id)`) reads its constants from the
@@ -114,7 +114,7 @@ and the planetocentric `SubObserverPoint` (required): [the default aberration](e
 | `SubObserverPoint(CelestialBody, Time, Aberration)` | The planetocentric coordinates of this item seen from the body in its body-fixed frame: the longitude and latitude of the sub-observer point and the distance to the body's centre, CSPICE `reclat_c` of the read ((0, 0, 0) at the centre, the longitude 0 on the polar axis; [#777](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/777): asin(z / r) before, up to 1.8e-8 rad off near the axis); the coordinates of the `INTERCEPT/ELLIPSOID` point, with a correction the item read from the body, not `subpnt_c`'s light time ([Sub-observer points](#sub-observer-points-and-ground-tracks)) |
 | `SubObserverPoint(CelestialBody, Time, SubPointMethod, Aberration, ReferenceEllipsoid)` | The sub-observer point as CSPICE's `subpnt_c` computes it, a `SurfacePoint` (`SurfacePoints`, an extension of every `ILocalizable`, [#996](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/996)) |
 | `GroundTrack(CelestialBody, Window, TimeSpan, SubPointMethod, Aberration, ReferenceEllipsoid)` | The sub-observer points at `window.Sample(step, includeEnd: true)`, the near point by default (`SurfacePoints`, #996) |
-| `GetAtmosphere(double)` / `GetAtmosphere(AtmosphericContext)` | Get atmospheric data: from the configured atmospheric model of the body; for an Earth without one, NRLMSISE-00 at nominal space weather (the atmosphere of its drag) when the context holds the geodetic position and the epoch, and otherwise the U.S. Standard Atmosphere 1976 (`EarthStandardAtmosphere`), its base atmosphere, which needs the altitude only: `GetAtmosphere(double)` and every altitude-only or partial context (decided by S. Guillet, 2026-11-14); a null context, which holds no altitude, and another body without a model give a NaN temperature and a zero pressure and density. `GetAirDensity`, `GetAirPressure` and `GetAirTemperature` give the same values (#674) |
+| `GetAtmosphere(double)` / `GetAtmosphere(AtmosphericContext)` | Get atmospheric data: from the configured atmospheric model of the body; for an Earth without one, NRLMSISE-00 at nominal space weather (the atmosphere of its drag) when the context holds the geodetic position and the epoch, and otherwise the U.S. Standard Atmosphere 1976 (`EarthStandardAtmosphere`), its base atmosphere, which needs the altitude only: `GetAtmosphere(double)` and every altitude-only or partial context (decided by S. Guillet, 2026-11-14); for Mars without one, `MarsStandardAtmosphere` (14.0.0); a null context, which holds no altitude, and any other body without a model give a NaN temperature and a zero pressure and density. `GetAirDensity`, `GetAirPressure` and `GetAirTemperature` give the same values (#674) |
 
 ### Example
 
@@ -180,7 +180,7 @@ Console.WriteLine(earth.ReferenceSystem.GravitationalParameter);                
 Before 14.0.0 the Earth took the GM of the kernels, a TDB value, with TT seconds: 1.5e-8 too small, a drift along the orbit
 of about 20 m a day in LEO, 10 m for GPS and 8 m in GEO. The position and the velocity of a state given do not change; its
 semi-major axis does, by 0.1 m in LEO and 0.6 m in GEO. Against the measured orbit of Sentinel-1, a run with the solid tides and
-relativity, which the library does not model, has no drift left with the TT value and 19 m a day with that of the kernels
+relativity has no drift left with the TT value and 19 m a day with that of the kernels
 ([Validation](../guides/validation.md#the-gm-of-the-earth-on-the-measured-orbit)).
 
 Two bodies of one identifier and of different GMs are two models. An orbit about one is refused where the other is the

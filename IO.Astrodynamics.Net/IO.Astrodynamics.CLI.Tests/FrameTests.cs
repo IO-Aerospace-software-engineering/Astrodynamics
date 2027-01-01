@@ -4,7 +4,7 @@ public class FrameTests
 {
     // The text of the orientation of ITRF93 from ICRF at J2000 UTC, labelled with its epoch (#1039)
     private static string AtJ2000Utc(string epoch) =>
-        CliText.Orientation(epoch, "J2000", 0.7686303144036278, -1.861440644864163E-05, 8.939414975839561E-07, 0.6396932385389773, -1.963756068266585E-09,
+        CliText.Orientation(epoch, "ICRF", 0.7686303144036278, -1.861440644864163E-05, 8.939414975839561E-07, 0.6396932385389773, -1.963756068266585E-09,
             -2.038938971497743E-09, 7.292115064256362E-05);
 
     [Fact]
@@ -24,7 +24,7 @@ public class FrameTests
             var json = System.Text.Json.JsonDocument.Parse(CliRun.Ok("frame-converter", "ICRF", "ITRF93", "-K", "Data", "--epoch", "2000-01-01T12:00:00Z",
                 "--format", "json")).RootElement;
             Assert.Equal("2000-01-01T12:00:00.0000000Z", json.GetProperty("epoch").GetString());
-            Assert.Equal("J2000", json.GetProperty("frame").GetString());
+            Assert.Equal("ICRF", json.GetProperty("frame").GetString());
             Assert.Equal(0.7686303144036278, json.GetProperty("qw").GetDouble());
             Assert.Equal(7.292115064256362E-05, json.GetProperty("wz_rad_s").GetDouble());
         }
@@ -36,14 +36,14 @@ public class FrameTests
     public void ConvertFromGcrf(string frame)
     {
         // GCRF has the axes of J2000 (#543): the conversion from a frame built from the name GCRF is that from ICRF, SPICE's
-        // sxform from J2000 (Convert), labelled with the frame given
+        // sxform from J2000 (Convert), and the same text (#1105)
         using (Configuration.Lock())
         {
             string Run(string from) => CliRun.Ok("frame-converter", from, "ITRF93", "-K", "Data", "--epoch", "2000-01-01T12:00:00Z");
 
             var icrf = Run("ICRF");
             Assert.Contains("Qw : 0.7686303144036278", icrf);
-            Assert.Equal(icrf.Replace("Frame : J2000", $"Frame : {frame}"), Run(frame));
+            Assert.Equal(icrf, Run(frame));
         }
     }
 

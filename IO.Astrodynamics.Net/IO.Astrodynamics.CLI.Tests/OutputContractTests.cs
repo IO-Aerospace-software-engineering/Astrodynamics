@@ -263,7 +263,7 @@ public class OutputContractTests
                     var epoch = begin.AddMinutes(30 * i);
                     var sv = moon.GetEphemeris(epoch, earth, Frame.ICRF);
                     Assert.Equal(epoch.ToString(), rows[i].GetProperty("epoch").GetString());
-                    Assert.Equal("J2000", rows[i].GetProperty("frame").GetString());
+                    Assert.Equal("GCRF", rows[i].GetProperty("frame").GetString());
                     double[] expected = kind switch
                     {
                         0 => [sv.Position.X, sv.Position.Y, sv.Position.Z, sv.Velocity.X, sv.Velocity.Y, sv.Velocity.Z],
@@ -398,7 +398,7 @@ public class OutputContractTests
             foreach (var run in new[] { text, csv, json })
             {
                 Assert.Equal(1, run.ExitCode);
-                Assert.StartsWith("Error: SPICE gives no transformation from ITRF93 to J2000 at 2023-05-12T01:00:00.0000000 TDB: ", run.Error);
+                Assert.StartsWith("Error: SPICE gives no transformation from ITRF93 to ICRF at 2023-05-12T01:00:00.0000000 TDB: ", run.Error);
             }
 
             var earth = new CelestialBody(399);

@@ -1,6 +1,7 @@
 ﻿using System;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Physics;
 using Vector3 = IO.Astrodynamics.Math.Vector3;
 
 namespace IO.Astrodynamics.Propagator.Forces;
@@ -33,6 +34,7 @@ public class GravitationalAcceleration : ForceBase
 
     // The points of the body in the ephemeris cache, resolved once per cache (#956)
     private PropagationEphemerisCache.BodyPoints _bodyPoints;
+    private TideRaisers _tideRaisers;
 
     /// <summary>The gravitational field this force evaluates: its own, or that of the body.</summary>
     internal GravitationalField Field => _field ?? CelestialItem.Field;
@@ -57,9 +59,12 @@ public class GravitationalAcceleration : ForceBase
     public override Vector3 Apply(StateVector stateVector)
     {
         var state = RelativeToBodyFromCache(stateVector);
-        return _field == null
+        var tidalField = BeginTides();
+        var acceleration = _field == null
             ? CelestialItem.EvaluateGravitationalAcceleration(state)
             : CelestialItem.EvaluateGravitationalAcceleration(state, _field);
+        EndTides(tidalField);
+        return acceleration;
     }
 
     internal override bool DependsOnVelocity => false;
@@ -87,10 +92,53 @@ public class GravitationalAcceleration : ForceBase
     private protected override void AccumulateStatePartialsCore(StateVector stateVector,
         in ForceEvaluationContext context, Span<double> dadr, Span<double> dadv)
     {
-        if (!CelestialItem.TryAccumulateGravitationalPositionPartials(RelativeToBodyFromCache(stateVector), dadr,
-                PartialsDegree, Field))
+        var tidalField = BeginTides();
+        bool analytic = CelestialItem.TryAccumulateGravitationalPositionPartials(RelativeToBodyFromCache(stateVector), dadr,
+            PartialsDegree, Field);
+        EndTides(tidalField);
+        if (!analytic)
         {
             base.AccumulateStatePartialsCore(stateVector, context, dadr, dadv);
+        }
+    }
+
+    // The bodies that raise the tide are read from the ephemeris cache of this force during an evaluation, and from the
+    // data provider by an evaluation of the field outside a force
+    private GeopotentialGravitationalField BeginTides()
+    {
+        if (Field is not GeopotentialGravitationalField { HasTides: true } field)
+        {
+            return null;
+        }
+
+        field.TideRaisers = CachedTideRaisers(field.Tide);
+        return field;
+    }
+
+    // The bodies that raise the tide, in the ephemeris cache, resolved once per cache, in one field as the points of the bodies (#956)
+    private TideRaisers CachedTideRaisers(SolidTide tide)
+    {
+        var cache = EphemerisCache;
+        if (cache == null)
+        {
+            return null;
+        }
+
+        var held = _tideRaisers;
+        if (held == null || !ReferenceEquals(held.Cache, cache))
+        {
+            held = new TideRaisers(cache, CelestialItem, tide.Raisers);
+            _tideRaisers = held;
+        }
+
+        return held.AreHeld ? held : null;
+    }
+
+    private static void EndTides(GeopotentialGravitationalField field)
+    {
+        if (field != null)
+        {
+            field.TideRaisers = null;
         }
     }
 

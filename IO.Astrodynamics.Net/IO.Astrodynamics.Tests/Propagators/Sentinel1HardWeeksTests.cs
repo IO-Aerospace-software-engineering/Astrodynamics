@@ -22,7 +22,7 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// Two weeks of the measured orbit of Sentinel-1 that the quiet weeks of <see cref="Sentinel1MeasuredOrbitTests"/> leave out: one with two real
 /// maneuvers, and the one of the campaign that is forecast worst, when a solar storm arrives on its fifth day.
 /// </summary>
-/// <remarks>The bounds are about 1.1 times what was measured on 2027-01-01, with the GM of a geocentric orbit (#1136) and without solid tides nor relativity.</remarks>
+/// <remarks>The bounds are about 1.1 times what was measured on 2027-01-01, with the GM of a geocentric orbit (#1136), the solid tides and relativity.</remarks>
 [Collection(nameof(EarthOrientationCollection))]
 [Trait("Category", "Validation")]
 public class Sentinel1HardWeeksTests(ITestOutputHelper output)
@@ -44,16 +44,16 @@ public class Sentinel1HardWeeksTests(ITestOutputHelper output)
         var days = measured[..145];
         var without = Errors("without, three days", days, Propagate(days, atmosphere, burns: false));
 
-        Assert.True(with.Y <= 630.0, $"along-track {with.Y} m");
+        Assert.True(with.Y <= 690.0, $"along-track {with.Y} m");
         Assert.True(with.X <= 23.0, $"radial {with.X} m");
-        Assert.True(with.Z <= 31.0, $"cross-track {with.Z} m");
+        Assert.True(with.Z <= 9.1, $"cross-track {with.Z} m");
         Assert.True(without.Y >= 600.0, $"along-track without the burns {without.Y} m");
     }
 
     /// <summary>
     /// Sentinel-1A, 2023-11-01 to 2023-11-08, with the space weather measured each day: the Ap goes from 2 on 3 November to 61 on 5 November. The
-    /// satellite is braked more than NRLMSISE-00 says with the usual drag, about 1.6 times before the storm, 2.2 times on its day
-    /// and 2.8 times the day after.
+    /// satellite is braked more than NRLMSISE-00 says with the usual drag, about 1.8 times before the storm, 2.2 times on its day
+    /// and 2.7 times the day after.
     /// </summary>
     [Fact]
     public void TheStormOfNovember2023()
@@ -64,9 +64,9 @@ public class Sentinel1HardWeeksTests(ITestOutputHelper output)
 
         var error = Errors("storm", measured, Propagate(measured, atmosphere, burns: false));
 
-        Assert.True(error.Y <= 6950.0, $"along-track {error.Y} m");
+        Assert.True(error.Y <= 7050.0, $"along-track {error.Y} m");
         Assert.True(error.X <= 28.0, $"radial {error.X} m");
-        Assert.True(error.Z <= 9.6, $"cross-track {error.Z} m");
+        Assert.True(error.Z <= 5.1, $"cross-track {error.Z} m");
     }
 
     private static IDisposable Prepare(string day)
@@ -101,7 +101,8 @@ public class Sentinel1HardWeeksTests(ITestOutputHelper output)
             ThirdBodies = [new CelestialBody(301), new CelestialBody(10)],
             SolarRadiationPressure = true,
             AtmosphericDrag = true,
-            Atmosphere = atmosphere
+            Atmosphere = atmosphere,
+            RelativisticCorrection = true
         });
         Assert.Equal(burns ? 2 : 0, solution.Maneuvers.Count);
         return solution;

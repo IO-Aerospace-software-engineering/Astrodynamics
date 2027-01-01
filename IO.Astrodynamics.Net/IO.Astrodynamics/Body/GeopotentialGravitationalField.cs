@@ -2,11 +2,16 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Physics;
+using IO.Astrodynamics.Propagator;
+using IO.Astrodynamics.SolarSystemObjects;
+using IO.Astrodynamics.TimeSystem;
 
 namespace IO.Astrodynamics.Body;
 
@@ -106,7 +111,7 @@ public class GeopotentialGravitationalField : GravitationalField
     /// 2 ≤ n ≤ <paramref name="maxDegrees"/>.</exception>
     internal GeopotentialGravitationalField(GeopotentialModelReader geopotentialModelReader, int maxDegrees,
         double? gravitationalParameter, double? referenceRadius, double bodyGravitationalParameter,
-        string modelName, Frame modelFrame = null)
+        string modelName, Frame modelFrame = null, SolidTide tide = null)
     {
         ModelFrame = modelFrame;
         GravitationalParameter = gravitationalParameter;
@@ -130,17 +135,28 @@ public class GeopotentialGravitationalField : GravitationalField
         MaxDegree = maxDegrees;
         _geopotentialModelReader = geopotentialModelReader;
 
+        // The tide changes the coefficients of the lowest degrees (2 to 4 for the Earth), those above the degree of the field
+        // too; a field of degree 0 or 1 is the point mass, without tide
+        _evaluatedDegree = maxDegrees;
+        Tide = maxDegrees >= FirstHarmonicDegree && tide != null ? tide : SolidTide.None;
+        _tide = Tide.CreateCalculation();
+        if (_tide != null)
+        {
+            _tideRaisers = new TideRaiserPair[TideRaiserPair.Count(Tide.Raisers)];
+            _evaluatedDegree = System.Math.Max(maxDegrees, _tide.Degree);
+        }
+
         // The recursion of its degree and the Legendre buffers; a field of degree 0 or 1 evaluates no harmonic
         if (MaxDegree >= FirstHarmonicDegree)
         {
-            _legendre = GeodesyLegendreRecursion.ForDegree(MaxDegree);
+            _legendre = GeodesyLegendreRecursion.ForDegree(_evaluatedDegree);
             _p = new double[_legendre.Size];
             _dP = new double[_legendre.Size];
         }
 
         // Allocate trig buffers
-        _cosMLambda = new double[MaxDegree + 1];
-        _sinMLambda = new double[MaxDegree + 1];
+        _cosMLambda = new double[_evaluatedDegree + 1];
+        _sinMLambda = new double[_evaluatedDegree + 1];
 
         // Build 2D coefficient array for O(1) indexed access
         _coefficients = new GeopotentialCoefficient[MaxDegree + 1][];
@@ -181,6 +197,13 @@ public class GeopotentialGravitationalField : GravitationalField
                     _s[GeodesyLegendreRecursion.Index(n, m)] = _coefficients[n][m].S;
                 }
             }
+
+            if (_tide != null)
+            {
+                int size = GeodesyLegendreRecursion.Index(_tide.Degree, _tide.Degree) + 1;
+                _staticC = _c.AsSpan(0, size).ToArray();
+                _staticS = _s.AsSpan(0, size).ToArray();
+            }
         }
     }
 
@@ -199,6 +222,7 @@ public class GeopotentialGravitationalField : GravitationalField
         if (other is not GeopotentialGravitationalField field || field.GetType() != GetType() ||
             field.MaxDegree != MaxDegree || field.GravitationalParameter != GravitationalParameter ||
             field.ReferenceRadius != ReferenceRadius ||
+            !field.Tide.Equals(Tide) ||
             !field._harmonicsScale.Equals(_harmonicsScale) || !HasSameFrame(field, body as CelestialBody))
         {
             return false;
@@ -308,7 +332,7 @@ public class GeopotentialGravitationalField : GravitationalField
     /// </exception>
     internal int PartialsDegree(int? requestedDegree)
     {
-        int degree = requestedDegree.HasValue ? System.Math.Min(requestedDegree.Value, MaxDegree) : MaxDegree;
+        int degree = requestedDegree.HasValue ? System.Math.Min(requestedDegree.Value, _evaluatedDegree) : _evaluatedDegree;
         if (degree > MaxPartialsDegree)
         {
             throw new NotSupportedException(
@@ -364,6 +388,7 @@ public class GeopotentialGravitationalField : GravitationalField
         // the images of the unit vectors
         Vector3 column0 = Vector3.VectorX, column1 = Vector3.VectorY, column2 = Vector3.VectorZ;
         var fixedPosition = position;
+        var toFixed = Quaternion.Identity;
         var fixedFrame = FixedFrame(observer.Frame);
         if (stateVector.Frame != fixedFrame)
         {
@@ -372,6 +397,14 @@ public class GeopotentialGravitationalField : GravitationalField
             column1 = column1.Rotate(rotation);
             column2 = column2.Rotate(rotation);
             fixedPosition = position.Rotate(rotation);
+            toFixed = rotation;
+        }
+
+        EnsurePartialsTables();
+        if (_tide != null)
+        {
+            ApplyTide(stateVector, fixedFrame, toFixed);
+            ApplyTideToPartials(degree);
         }
 
         Span<double> harmonics = stackalloc double[6];
@@ -410,7 +443,6 @@ public class GeopotentialGravitationalField : GravitationalField
     private void HarmonicPartials(in Vector3 position, double gm, double equatorialRadius, int degree,
         Span<double> partials)
     {
-        EnsurePartialsTables();
         CunninghamFunctions(position, equatorialRadius, degree + 2);
 
         int stride = _partialsStride;
@@ -562,7 +594,7 @@ public class GeopotentialGravitationalField : GravitationalField
             return;
         }
 
-        int degree = System.Math.Min(MaxDegree, MaxPartialsDegree);
+        int degree = System.Math.Min(_evaluatedDegree, MaxPartialsDegree);
         _partialsStride = degree + 3;
         _v = new double[_partialsStride * _partialsStride];
         _w = new double[_partialsStride * _partialsStride];
@@ -575,8 +607,9 @@ public class GeopotentialGravitationalField : GravitationalField
             for (int m = 0; m <= n; m++)
             {
                 double factor = NormalizationFactor(n, m);
-                _unnormalizedC[n][m] = factor * _coefficients[n][m].C;
-                _unnormalizedS[n][m] = factor * _coefficients[n][m].S;
+                int index = GeodesyLegendreRecursion.Index(n, m);
+                _unnormalizedC[n][m] = factor * _c[index];
+                _unnormalizedS[n][m] = factor * _s[index];
             }
         }
     }
@@ -665,13 +698,13 @@ public class GeopotentialGravitationalField : GravitationalField
         // cos(m·λ) and sin(m·λ) via trig recurrence
         _cosMLambda[0] = 1.0;
         _sinMLambda[0] = 0.0;
-        if (MaxDegree >= 1)
+        if (_evaluatedDegree >= 1)
         {
             _cosMLambda[1] = cosLambda;
             _sinMLambda[1] = sinLambda;
         }
 
-        for (int m = 2; m <= MaxDegree; m++)
+        for (int m = 2; m <= _evaluatedDegree; m++)
         {
             _cosMLambda[m] = 2.0 * cosLambda * _cosMLambda[m - 1] - _cosMLambda[m - 2];
             _sinMLambda[m] = 2.0 * cosLambda * _sinMLambda[m - 1] - _sinMLambda[m - 2];
@@ -694,7 +727,7 @@ public class GeopotentialGravitationalField : GravitationalField
 
         // (Re/r)^n by a running product, applied once per degree to the m sums (#956, lot 2), as the one pass
         double reOverRn = reOverR;
-        for (int n = 2; n <= MaxDegree; n++)
+        for (int n = 2; n <= _evaluatedDegree; n++)
         {
             reOverRn *= reOverR;
             double sr = 0.0;
@@ -727,6 +760,130 @@ public class GeopotentialGravitationalField : GravitationalField
             dVdr += (n + 1) * reOverRn * sr;
             dVdPhi += reOverRn * sp;
             dVdLambda += reOverRn * sl;
+        }
+    }
+
+    // The calculation of the tide of the field, null without tide; the bodies that raise it, at the last evaluation; the static
+    // coefficients to its degree; and the degree the sums go to, MaxDegree, or that of the tide when it goes higher than the field
+    private readonly TideCalculation _tide;
+    private readonly TideRaiserPair[] _tideRaisers;
+    private readonly int _evaluatedDegree;
+    private readonly double[] _staticC;
+    private readonly double[] _staticS;
+
+    /// <summary>The tide of the field, <see cref="SolidTide.None"/> for a static one.</summary>
+    internal SolidTide Tide { get; }
+
+    /// <summary>Whether the field holds a tide.</summary>
+    internal bool HasTides => _tide != null;
+
+    /// <summary>
+    /// The bodies that raise the tide in the ephemeris cache of a propagation, set by its force around each evaluation; without them,
+    /// or for a state in another frame than that of the cache, they are read from the data provider.
+    /// </summary>
+    internal TideRaisers TideRaisers { get; set; }
+
+    // What the coefficients of the tables of the acceleration were last computed at: the cache (0 for none), the time on its
+    // grid and the label of the state, the axes and the rotation to them. The acceleration, its partials and the stages of
+    // one time share one tide.
+    private long _tideCacheId;
+    private double _tideSeconds;
+    private Time _tideEpoch;
+    private Frame _tideAxes;
+    private Quaternion _tideRotation;
+
+    // The static coefficients plus the tide at the epoch of the state, in the tables of the acceleration
+    private void ApplyTide(StateVector stateVector, Frame fixedFrame, in Quaternion toFixed)
+    {
+        var observer = (CelestialBody)stateVector.Observer;
+        var epoch = stateVector.Epoch;
+        double seconds = 0.0;
+        long cacheId = 0;
+        if (TideRaisers is { } raisers && raisers.Cache.Frame == stateVector.Frame)
+        {
+            cacheId = raisers.Cache.Id;
+            seconds = raisers.Cache.SecondsOf(epoch);
+            if (cacheId == _tideCacheId && seconds.Equals(_tideSeconds) && epoch.EqualsExact(_tideEpoch) &&
+                ReferenceEquals(fixedFrame, _tideAxes) && toFixed.Equals(_tideRotation))
+            {
+                return;
+            }
+
+            raisers.Read(epoch, seconds, _tideRaisers);
+        }
+        else
+        {
+            for (int i = 0; i < _tideRaisers.Length; i++)
+            {
+                var (first, second, raisersGM) = TideRaiserPair.Of(Tide.Raisers, i);
+                _tideRaisers[i] = new TideRaiserPair(TideRaiserFromProvider(first, observer, observer, epoch, stateVector.Frame),
+                    TideRaiserFromProvider(second, observer, observer, epoch, stateVector.Frame), raisersGM);
+            }
+        }
+
+        if (stateVector.Frame != fixedFrame)
+        {
+            foreach (ref var pair in _tideRaisers.AsSpan())
+            {
+                pair = pair.Rotate(toFixed);
+            }
+        }
+
+        var (gm, radius) = HarmonicsConstants(observer);
+        _tideCacheId = 0;
+        _tide.Evaluate(_tideRaisers, gm, radius, epoch, fixedFrame, _staticC, _staticS, _c, _s);
+        _tideCacheId = cacheId;
+        _tideSeconds = seconds;
+        _tideEpoch = epoch;
+        _tideAxes = fixedFrame;
+        _tideRotation = toFixed;
+    }
+
+    // The factors of the coefficients that a tide changes, to the degree 4 of that of the Earth, the highest
+    private static readonly double[] TideNormalizationFactors = Enumerable.Range(0, 5)
+        .SelectMany(n => Enumerable.Range(0, n + 1).Select(m => NormalizationFactor(n, m))).ToArray();
+
+    // The coefficients of the acceleration, unnormalized, in the tables of the partials
+    private void ApplyTideToPartials(int degree)
+    {
+        var factors = TideNormalizationFactors;
+        for (int n = FirstHarmonicDegree; n <= System.Math.Min(degree, _tide.Degree); n++)
+        {
+            for (int m = 0; m <= n; m++)
+            {
+                int index = GeodesyLegendreRecursion.Index(n, m);
+                double factor = factors[index];
+                _unnormalizedC[n][m] = factor * _c[index];
+                _unnormalizedS[n][m] = factor * _s[index];
+            }
+        }
+    }
+
+    /// <summary>
+    /// The geometric position of a body that raises the tide of <paramref name="body"/>, from <paramref name="origin"/>, from the
+    /// data provider.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The data provider does not give it, or its GM: the tide cannot be computed.</exception>
+    internal static Vector3 TideRaiserFromProvider(CelestialItem raiser, CelestialItem body, ILocalizable origin, in Time epoch, Frame frame)
+    {
+        const string remedy = ", or take the model without its tide (GeopotentialModelParameters.WithoutTides).";
+        double gm = raiser.EphemerisGM;
+        if (!double.IsFinite(gm) || gm <= 0.0)
+        {
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"The gravity model of {body.Name} holds the tide that {raiser.Name} ({raiser.NaifId}) raises, whose GM is {gm:R} m^3/s^2: ") +
+                $"load its BODY{raiser.NaifId}_GM before building it" + remedy);
+        }
+
+        try
+        {
+            return raiser.GetEphemeris(epoch, origin, frame, Aberration.None).Position;
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new InvalidOperationException(
+                $"The gravity model of {body.Name} holds the tide that {raiser.Name} ({raiser.NaifId}) raises, and the data provider " +
+                $"does not give its position at {epoch}: load its ephemeris" + remedy, e);
         }
     }
 
@@ -764,6 +921,10 @@ public class GeopotentialGravitationalField : GravitationalField
         var position = stateVector.Frame == fixedFrame
             ? stateVector.Position
             : stateVector.Position.Rotate(toFixed);
+        if (_tide != null)
+        {
+            ApplyTide(stateVector, fixedFrame, toFixed);
+        }
 
         double x = position.X;
         double y = position.Y;

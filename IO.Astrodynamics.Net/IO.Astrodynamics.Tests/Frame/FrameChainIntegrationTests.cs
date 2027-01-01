@@ -262,7 +262,7 @@ public class FrameChainIntegrationTests
     [Fact]
     public void FramesStaticInstancesAreCorrectTypes()
     {
-        Assert.IsType<GcrfFrame>(Frames.Frame.GCRF);
+        Assert.Same(Frames.Frame.ICRF, Frames.Frame.GCRF);
         Assert.IsType<CirsFrame>(Frames.Frame.CIRS);
         Assert.IsType<TirsFrame>(Frames.Frame.TIRS);
     }

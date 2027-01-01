@@ -52,7 +52,7 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// <summary>
         /// The Keplerian elements of a conic outside the near-parabolic band (|e − 1| ≥ 1e-6), its anomaly the mean
         /// anomaly. A parabola, or an orbit within 1e-6 of e = 1, is built from its perigee radius by
-        /// <see cref="Parabolic"/>, and elements given with their true anomaly by <see cref="FromTrueAnomaly"/> (#668, R23:
+        /// <see cref="Parabolic(double, double, double, double, double, ILocalizable, Time, Frame, double)"/>, and elements given with their true anomaly by <see cref="FromTrueAnomaly(double, double, double, double, double, double, ILocalizable, Time, Frame)"/> (#668, R23:
         /// before 11.0.0 the optional parameters <c>trueAnomaly</c>, <c>period</c> and <c>perigeeRadius</c> of this
         /// constructor were stored unchecked beside the elements).
         /// </summary>
@@ -70,7 +70,7 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="eccentricity"/> is not finite or is negative
         /// (#476).</exception>
         /// <exception cref="ArgumentException">An element is not finite (#726); the orbit is within 1e-6 of e = 1
-        /// (<paramref name="eccentricity"/>: use <see cref="Parabolic"/>); a semi-major axis of the wrong sign, a
+        /// (<paramref name="eccentricity"/>: use <see cref="Parabolic(double, double, double, double, double, ILocalizable, Time, Frame, double)"/>); a semi-major axis of the wrong sign, a
         /// (1 − e) ≤ 0 (a ≤ 0 for e &lt; 1, a ≥ 0 for e &gt; 1, <paramref name="semiMajorAxis"/>, #738; before 11.0.0,
         /// accepted with a NaN velocity); or <paramref name="inclination"/> is outside [−π, π]. The exception names the
         /// parameter.</exception>
@@ -78,6 +78,28 @@ namespace IO.Astrodynamics.OrbitalParameters
             double meanAnomaly, ILocalizable observer, Time epoch, Frame frame, OrbitalElementsType elementsType = OrbitalElementsType.Osculating)
             : this(semiMajorAxis, eccentricity, inclination, ascendingNode, argumentOfPeriapsis, meanAnomaly, observer, epoch, frame, null, null,
                 null, elementsType)
+        {
+        }
+
+        /// <summary>
+        /// Osculating elements
+        /// in the inertial axes of their centre: those of the ICRF, named GCRF about the Earth and ICRF about any other
+        /// body (<see cref="ReferenceSystem.InertialFrameName"/>).
+        /// </summary>
+        /// <param name="semiMajorAxis">The semi-major axis, m: above 0 for an ellipse, below 0 for a hyperbola.</param>
+        /// <param name="eccentricity">The eccentricity, finite and non-negative, |e − 1| ≥ 1e-6.</param>
+        /// <param name="inclination">The inclination, rad, in [−π, π].</param>
+        /// <param name="ascendingNode">The right ascension of the ascending node, rad.</param>
+        /// <param name="argumentOfPeriapsis">The argument of periapsis, rad.</param>
+        /// <param name="meanAnomaly">The mean anomaly, rad.</param>
+        /// <param name="observer">The centre of motion.</param>
+        /// <param name="epoch">The epoch.</param>
+        /// <remarks>The elements that the constructor with a frame gives for <see cref="Frame.ICRF"/>, with its checks; mean
+        /// elements are those of a theory, which has its frame, and are built with it. Before 14.0.0 the frame was required
+        /// (#1105).</remarks>
+        public KeplerianElements(double semiMajorAxis, double eccentricity, double inclination, double ascendingNode, double argumentOfPeriapsis,
+            double meanAnomaly, ILocalizable observer, Time epoch)
+            : this(semiMajorAxis, eccentricity, inclination, ascendingNode, argumentOfPeriapsis, meanAnomaly, observer, epoch, Frame.ICRF)
         {
         }
 
@@ -342,6 +364,25 @@ namespace IO.Astrodynamics.OrbitalParameters
         }
 
         /// <summary>
+        /// The Keplerian elements whose true anomaly is <paramref name="trueAnomaly"/>,
+        /// in the inertial axes of their centre: those of the ICRF, named GCRF about the Earth and ICRF about any other
+        /// body (<see cref="ReferenceSystem.InertialFrameName"/>).
+        /// </summary>
+        /// <param name="semiMajorAxis">The semi-major axis, m: above 0 for an ellipse, below 0 for a hyperbola.</param>
+        /// <param name="eccentricity">The eccentricity, finite and non-negative, |e − 1| ≥ 1e-6.</param>
+        /// <param name="inclination">The inclination, rad, in [−π, π].</param>
+        /// <param name="ascendingNode">The right ascension of the ascending node, rad.</param>
+        /// <param name="argumentOfPeriapsis">The argument of periapsis, rad.</param>
+        /// <param name="trueAnomaly">The true anomaly, rad.</param>
+        /// <param name="observer">The centre of motion.</param>
+        /// <param name="epoch">The epoch.</param>
+        /// <returns>Osculating Keplerian elements, those of the method with a frame for <see cref="Frame.ICRF"/>, with its
+        /// checks.</returns>
+        public static KeplerianElements FromTrueAnomaly(double semiMajorAxis, double eccentricity, double inclination, double ascendingNode,
+            double argumentOfPeriapsis, double trueAnomaly, ILocalizable observer, Time epoch) =>
+            FromTrueAnomaly(semiMajorAxis, eccentricity, inclination, ascendingNode, argumentOfPeriapsis, trueAnomaly, observer, epoch, Frame.ICRF);
+
+        /// <summary>
         /// The Keplerian elements of a parabola, or of an orbit within 1e-6 of e = 1, from its perigee radius (#668, R23:
         /// the <c>perigeeRadius</c> parameter of the constructor before 11.0.0): the semi-major axis is that of the conic,
         /// q / (1 − e), +Infinity at e = 1, and the anomaly Barker's mean anomaly (#368, #459).
@@ -378,6 +419,25 @@ namespace IO.Astrodynamics.OrbitalParameters
             return new KeplerianElements(semiMajorAxis, eccentricity, inclination, ascendingNode, argumentOfPeriapsis, meanAnomaly, observer,
                 epoch, frame, null, null, perigeeRadius, OrbitalElementsType.Osculating);
         }
+
+        /// <summary>
+        /// The Keplerian elements of a parabola, or of an orbit within 1e-6 of e = 1, from its perigee radius,
+        /// in the inertial axes of their centre: those of the ICRF, named GCRF about the Earth and ICRF about any other
+        /// body (<see cref="ReferenceSystem.InertialFrameName"/>).
+        /// </summary>
+        /// <param name="perigeeRadius">The perigee radius q, m, finite and above 0.</param>
+        /// <param name="inclination">The inclination, rad, in [−π, π].</param>
+        /// <param name="ascendingNode">The right ascension of the ascending node, rad.</param>
+        /// <param name="argumentOfPeriapsis">The argument of periapsis, rad.</param>
+        /// <param name="meanAnomaly">Barker's mean anomaly, rad.</param>
+        /// <param name="observer">The centre of motion.</param>
+        /// <param name="epoch">The epoch.</param>
+        /// <param name="eccentricity">The eccentricity, within 1e-6 of 1 (|e − 1| &lt; 1e-6); 1 by default.</param>
+        /// <returns>Osculating Keplerian elements, those of the method with a frame for <see cref="Frame.ICRF"/>, with its
+        /// checks.</returns>
+        public static KeplerianElements Parabolic(double perigeeRadius, double inclination, double ascendingNode, double argumentOfPeriapsis,
+            double meanAnomaly, ILocalizable observer, Time epoch, double eccentricity = 1.0) =>
+            Parabolic(perigeeRadius, inclination, ascendingNode, argumentOfPeriapsis, meanAnomaly, observer, epoch, Frame.ICRF, eccentricity);
 
         /// <summary>
         /// An eccentricity is finite and non-negative (#476): NaN took no conic branch, +Infinity gave a state of NaN.
@@ -529,7 +589,7 @@ namespace IO.Astrodynamics.OrbitalParameters
 
         public override string ToString()
         {
-            return $"Epoch : {Epoch.ToString()} A : {_a}, Ecc. : {_e}, Inc. : {_i}, AN : {_raan}, AOP : {_aop}, M : {_m}, Frame : {Frame.Name}";
+            return $"Epoch : {Epoch.ToString()} A : {_a}, Ecc. : {_e}, Inc. : {_i}, AN : {_raan}, AOP : {_aop}, M : {_m}, Frame : {ReferenceSystem.FrameNameOf(Observer, Frame)}";
         }
         #endregion
     }

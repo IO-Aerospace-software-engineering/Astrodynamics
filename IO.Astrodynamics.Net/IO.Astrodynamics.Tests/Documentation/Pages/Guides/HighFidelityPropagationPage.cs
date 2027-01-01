@@ -82,7 +82,8 @@ internal static class HighFidelityPropagationPage
             AtmosphericDrag = true,
             SolarRadiationPressure = true,
             AlbedoRadiationPressure = true,
-            ThermalRadiationPressure = true
+            ThermalRadiationPressure = true,
+            RelativisticCorrection = true
         };
 
         var solution = spacecraft.Propagate(window, options);

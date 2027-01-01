@@ -38,21 +38,30 @@ new AtmosphericDrag(spacecraft, celestialBody)
 | `DragCoefficient` (Cd) | 2.2 | Set on the `Spacecraft` constructor |
 | `SectionalArea` | 1.0 | Cross-sectional area that meets the air (m2) |
 
-The density is that of the body's atmosphere: its atmospheric model, or NRLMSISE-00 at nominal space weather for an
-Earth built without one; another body without a model throws `ArgumentException`. In a propagation that includes drag
-(#674):
+The density is that of the body's atmosphere: its atmospheric model or, for a body built without one, the model that the
+library knows for it: NRLMSISE-00 at nominal space weather for the Earth, `MarsStandardAtmosphere` at its mean solar input for
+Mars (14.0.0). Any other body without a model throws `ArgumentException`. In a propagation that includes drag (#674):
 
-- about a central body other than the Sun, its atmosphere gives the drag, whether or not it is listed; without one (a
-  Moon, a Mars, built without a model) the propagation throws `InvalidOperationException` naming it, before anything
+- about a central body other than the Sun, its atmosphere gives the drag, whether or not it is listed; without one (the
+  Moon, Venus built without a model) the propagation throws `InvalidOperationException` naming it, before anything
   changes, whatever the listed bodies;
 - about the Sun (a star or barycentre observer, SSB mode), the listed bodies with an atmosphere give the drag, and the
-  propagation throws when none has one (no Earth listed, and no body with a model);
+  propagation throws when none has one (neither the Earth nor Mars listed, and no body with a model);
 - in both cases, the other listed bodies with an atmosphere add their drag.
 
-An Earth always has an atmosphere: wherever the library decides whether a body has one (drag about the central body, in
-SSB mode, from a listed non-central body, and `AtmosphericDrag`), an Earth without a model takes NRLMSISE-00 at nominal
-space weather (decided by S. Guillet, 2026-11-14). `HasAtmosphericModel` says whether a model was given, not whether the
-body has an atmosphere.
+The Earth and Mars always have an atmosphere: wherever the library decides whether a body has one (drag about the central
+body, in SSB mode, from a listed non-central body, and `AtmosphericDrag`), they take the model above when none is given
+(decided by S. Guillet, 2026-11-14 for the Earth, 2027-01-01 for Mars). `HasAtmosphericModel` says whether a model was given,
+not whether the body has an atmosphere.
+
+!!! note "Mars is a global mean"
+    The density of Mars at a given altitude changes with the season, the latitude and the hour: the cases of the Mars Climate
+    Database are 0.32 to 7.5 times the one of `MarsStandardAtmosphere` between 140 and 400 km. It gives the order of magnitude
+    of a drag; for a mission, give your own `IAtmosphericModel` to the body.
+
+An atmosphere slows a spacecraft within the sphere of influence of its body (`SphereOfInfluence`) and nowhere else (14.0.0).
+Beyond, the density of a model no longer means anything, and the air that is taken to turn with the body would go at
+thousands of km/s: a far body listed for its attraction added up to 1e-7 m/s².
 
 ### SolarRadiationPressure
 
@@ -149,7 +158,7 @@ a = −GM_body r / r³ + ∇[(GM_model / r) Σ_(n≥2) (a_model / r)ⁿ Σ_m P̄
 | Body | `GeopotentialModelParameters` | Axes | GM_model, a_model |
 |------|-------------------------------|------|-------------------|
 | The Earth | `Egm2008(degree)` | `earth.Frame` | 3.986004415e14 m³/s² (TT), 6378136.3 m (Pavlis et al., 2012) |
-| The body given | `(path, degree, body, frame, gravitationalParameter, referenceRadius)`, or the same with a stream | the frame given | the given ones |
+| Any body, the Earth included | `(path, degree, body, frame, gravitationalParameter, referenceRadius, tide)`, or the same with a stream | the frame given | the given ones |
 
 A body has one GM, `CelestialItem.GM`: that of its orbits, of their maneuvers and of the central term. For the Earth it is
 3.986004415e14 m³/s², the value of a geocentric orbit counted in TT seconds and that of EGM2008, so the whole field takes
@@ -164,10 +173,11 @@ harmonics away from EGM2008 ([#410](https://github.com/IO-Aerospace-software-eng
 
 ```csharp
 // Inputs: modelPath (string), the coefficients of LP165P, in the format of those of EGM2008
-// A gravity model of the Moon: its body, the axes it was determined in, its GM and its radius, as its publication gives them
+// A gravity model of the Moon: its body, the axes it was determined in, its GM, its radius and its tide
 var moon = new CelestialBody(PlanetsAndMoons.Moon,
     new GeopotentialModelParameters(modelPath, 20, PlanetsAndMoons.Moon, new Frame("MOON_PA"),
-        new GravitationalParameter(4.902801056e12, TimeScale.TDB), referenceRadius: 1738000.0));
+        new GravitationalParameter(4.902801056e12, TimeScale.TDB), referenceRadius: 1738000.0,
+        SolidTide.FromLoveNumber(0.02405, TideSystem.TideFree, PlanetsAndMoons.EarthBody, Stars.SunBody)));
 ```
 
 | Degree | Use Case |
@@ -177,11 +187,100 @@ var moon = new CelestialBody(PlanetsAndMoons.Moon,
 | 20-30 | Higher-fidelity geodesy and mission analysis |
 | 70 | Maximum supported EGM2008 fidelity |
 
+#### The tides of a body
+
+The bodies around a planet or a moon deform it, and its gravity changes with its shape. A gravity model says it for its own body
+since 14.0.0 ([#1139](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1139)): its last argument is a
+`SolidTide`, asked for every body, so that nobody forgets it without knowing.
+
+| `SolidTide` | For | What it computes |
+|-------------|-----|------------------|
+| `FromLoveNumber(loveNumber, tideSystem, bodies)` | Any body | The elastic tide of degree 2, by the Love number k₂ of the body: how much it yields to a tide, from 0 (rigid) to 1.5 (fluid) |
+| `Iers2010(tideSystem)` | The Earth only, whose tables it holds | The full tide of the IERS Conventions 2010 ([below](#the-tides-of-the-earth)), the one of `Egm2008` |
+| `None` | Any body | No tide |
+
+- **The Love number** is given by the publication of the gravity model, which was determined with it. Two examples, to be
+  verified by S. Guillet: 0.02405 for the Moon
+  ([GL0660B](https://pds-geosciences.wustl.edu/grail/grail-l-lgrs-5-rdr-v1/grail_1001/shadr/jggrx_0660b_sha.xml)), 0.169 for
+  Mars ([MRO120F](https://pds-geosciences.wustl.edu/mro/mro-m-rss-5-sdp-v1/mrors_1xxx/data/shadr/jgmro_120f_sha.lbl)).
+- **The bodies that raise the tide** are named by you: the Earth and the Sun for the Moon, the Sun for Mars (and Phobos, if
+  your kernels hold it). They do not depend on `PropagationOptions.ThirdBodies`, which only says whose attraction the
+  spacecraft itself receives. A date for which the kernels have no position of one of them throws `InvalidOperationException`.
+- **The [tide system](enumerations.md#tidesystem)** says whether the coefficients of the file already hold the constant part of the tide. With a
+  Love number only `TideFree` is accepted: GL0660B and MRO120F are, as their publications say.
+
+What the tide of a Love number is worth, on five orbits about the Moon and Mars, and how far the library is from GMAT with the
+same tide:
+
+| Orbit | The tide, after 1, 3 and 7 days (Mars: 1, 2 and 3) | The effect of the tide, library against GMAT |
+|-------|-----------------------------------------|-------------------------------|
+| The Moon, 80 and 100 km, and an elliptical one | 31 to 171 m | within 1.1 mm |
+| Mars, near sun-synchronous, and an elliptical one | 0.13 to 1.05 m | within 6.4 mm |
+
+The two trajectories themselves are within 5 mm about the Moon and 10 cm about Mars, the same with the tide as without it
+([`tools/solid_tide_reference`](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/tree/main/tools/solid_tide_reference)).
+Not computed: the delay of the deformation, and the tide of degree 3.
+
+#### The tides of the Earth
+
+`Egm2008` has the tide of the IERS Conventions 2010 by itself (chapter 6, to be verified by S. Guillet), as corrections to the
+coefficients of degree 2 to 4:
+
+- **The solid Earth tide**: the response to the Moon and the Sun, with the corrections of the Conventions that depend on
+  the frequency of each tide.
+- **The solid Earth pole tide**: the response to the motion of the pole, once the application has set its
+  [Earth orientation parameters](frames.md#the-body-fixed-frame-of-the-earth), which give the pole.
+
+The Moon and the Sun raise it, their positions read from the kernels. There is no other file to load, and the frame, the
+degree and the GM do not change.
+
+| Orbit | The tides, after 1, 3 and 7 days | Relativity, after 1, 3 and 7 days |
+|-------|----------------------------------|-----------------------------------|
+| 420 km | 26, 70, 139 m | 2.6, 7.8, 18 m |
+| 700 km, sun-synchronous | 17, 34, 16 m | 2.5, 7.4, 17 m |
+| 1336 km | 19, 41, 40 m | 2.2, 6.4, 15 m |
+| Very elliptical | 0.5, 2.4, 9.3 m | 3.7, 10, 20 m |
+| GPS | 0.5, 0.9, 0.8 m | 0.3, 1.0, 2.4 m |
+| Geostationary | 0.1, 0.2, 0.8 m | 0.2, 0.5, 1.2 m |
+
+The distance between the run with the effect and the run without it, EGM2008 10×10 with the Moon and the Sun, from one
+date (2026-03-05): another date gives other figures of the same size. The library is within 5 cm of another independent
+reference tool after 7 days on these six orbits, with the effects as without them. GMAT, whose tide is simpler (it leaves out
+the corrections that depend on the frequency), is within 0.9 m after a day and 6.1 m after 7 days
+([`tools/solid_tide_reference`](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/tree/main/tools/solid_tide_reference)).
+
+`WithoutTides()` gives the same model without its tide, of the Earth or of another body, to compare with a computation that has none:
+
+```csharp
+var model = GeopotentialModelParameters.Egm2008(10);
+var still = model.WithoutTides();
+Console.WriteLine($"{model.HasTides} {still.HasTides}");   // True False
+```
+
+!!! info "A « tide free » file, and the tides all the same"
+    The name of the file, `EGM2008_to70_TideFree`, says nothing of the tides that come and go: no file can hold them, they
+    change every hour, and the library computes them. It speaks of their mean. The Moon and the Sun flatten the Earth a little
+    in permanence, and a model is published with this constant part (*zero tide*) or without it (*tide free*). Only one
+    coefficient differs, C̄₂₀, by −4.2e-9. The tide computed by the library has a constant part too, so it must be
+    counted once: with a tide-free model the library adds it, with a zero-tide model it leaves it out. `Egm2008` knows that it is
+    tide free. For a model of your own, `SolidTide.Iers2010` asks for its `TideSystem`, the keyword `tide_system` of an ICGEM
+    file; a wrong one counts the constant part twice, or never.
+
+```csharp
+// Inputs: modelPath (string), the coefficients of a model of the Earth, in the format of those of EGM2008
+var ownModel = new GeopotentialModelParameters(modelPath, 20, PlanetsAndMoons.Earth, Frame.ITRF93,
+    new GravitationalParameter(3.986004415e14, TimeScale.TT), referenceRadius: 6378136.3, SolidTide.Iers2010(TideSystem.TideFree));
+```
+
+What is not computed: the ocean tides and the ocean pole tide, a few metres in low orbit, and the slow drifts of
+the coefficients of low degree over the years.
+
 #### Geopotential model parameters
 
 `GeopotentialModelParameters` is a value (R06 of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668),
 lot L4, 11.0.0): a sealed record of its source, an `int` degree (`GeopotentialDegree`, 0 or more), its body
-(`BodyNaifId`), its axes (`Frame`) and its constants (`GravitationalParameter`, with its time scale, and `ReferenceRadius`),
+(`BodyNaifId`), its axes (`Frame`), its constants (`GravitationalParameter`, with its time scale, and `ReferenceRadius`) and its
+tide (`Tide`, and `HasTides`),
 equal to another of the same source (the full path of a model file, EGM2008 embedded, or streams of the
 same bytes) and the same values. `GeopotentialModelParameters.Egm2008(degree)` is EGM2008, tide free,
 embedded in the library to degree 70 (`Egm2008MaximumDegree`): the coefficients of `EGM2008_to70_TideFree`, the file of
@@ -190,8 +289,9 @@ bit for bit), with no file to ship. A stream is read when the parameters are bui
 then (`FileNotFoundException`) and read at the first body or propagation. Before 11.0.0 the parameters were a class
 compared by reference, holding the `StreamReader` of their file (`GeopotentialModelPath`), with a `ushort` degree.
 
-A coefficient file says neither which body it describes, nor the axes, the GM and the radius of its coefficients, so a
-model from a file is given the four (14.0.0, [#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)):
+A coefficient file says neither which body it describes, nor the axes, the GM and the radius of its coefficients, nor how the
+body yields to the tides, so a model from a file is given the five (14.0.0,
+[#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)), the same way for every body:
 
 - **The body.** A model on another body than its own throws `ArgumentException`, in the constructor of the body, on
   `PropagationOptions.Geopotential` and in a Monte Carlo configuration. Before 14.0.0 EGM2008 was accepted on Mars.
@@ -200,8 +300,11 @@ model from a file is given the four (14.0.0, [#1136](https://github.com/IO-Aeros
   or `MOON_ME` according to the kernels loaded, 0.03° away. With LP165P 20×20 and a lunar orbit at 100 km and 30°, `MOON_ME`
   in place of `MOON_PA` is 49 m off after a day and 238 m after seven. Axes that no loaded kernel defines are refused when the
   propagation is built, before it changes anything. The maps and the sites of the Moon keep `moon.Frame`: load the kernel that
-  associates `MOON_ME` with it for cartographic coordinates.
+  associates `MOON_ME` with it for cartographic coordinates. Axes that are those the kernels attach to the body are those of
+  `body.Frame`, which `SetEarthOrientationParameters` may replace: a model of the Earth given in `ITRF93` is then computed in the
+  ITRS, as `Egm2008`.
 - **The GM**, with its time scale, converted to that of the motion about the body, and **the reference radius**.
+- **The tide**, a [`SolidTide`](#the-tides-of-a-body), `SolidTide.None` for none.
 
 EGM2008 needs none of them: it is the Earth's, and its axes are `earth.Frame`, the ITRS once the application has set its
 [Earth orientation parameters](frames.md#the-body-fixed-frame-of-the-earth).
@@ -217,6 +320,20 @@ coefficients the model reads once, so propagations sharing a body never share a 
     the body's model (11.0.0, R06 of #668), so one `CelestialBody` with a geopotential may serve any number of
     propagations, on any thread. The field has no public constructor since 11.0.0: it is built from
     `GeopotentialModelParameters` by a body or a propagation.
+
+### RelativisticCorrection
+
+The relativistic correction to the attraction of the central body (the Schwarzschild term; IERS Conventions 2010, equation
+10.12, to be verified by S. Guillet), about any central body. Off by default, as GMAT has it:
+
+```csharp-signature
+new RelativisticCorrection(centralBody)
+```
+
+Ask for it with `PropagationOptions.RelativisticCorrection = true`. It moves a satellite in low orbit by 2 to 3 m a day along
+its orbit, always the same way ([the table above](#the-tides-of-the-earth)), for one more acceleration of a few
+operations. The terms of the rotation of the body (Lense-Thirring) and of its motion around the Sun (de Sitter), which GMAT adds, are
+not computed: after 7 days the library is within 16 cm of GMAT in low orbit and 31 cm in GEO.
 
 ## Radiation From The Central Body
 
@@ -460,10 +577,10 @@ var known = table.KnownUntil(new DateOnly(2026, 12, 20));
 
 ### The atmosphere of a body
 
-`CelestialBody.GetAtmosphere` reads the body's model. An Earth built without one answers a full context with
-NRLMSISE-00 at nominal space weather, the atmosphere of its drag (#674), and an altitude alone or a partial context
-with the U.S. Standard Atmosphere 1976, its base atmosphere; a null context, or another body without a model, gives a NaN
-temperature and a zero pressure and density.
+`CelestialBody.GetAtmosphere` reads the body's model. A body built without one answers with the atmosphere of its drag: the
+Earth NRLMSISE-00 at nominal space weather (#674), or for an altitude alone or a partial context, which that model cannot
+take, the U.S. Standard Atmosphere 1976; Mars `MarsStandardAtmosphere`, which needs the altitude only (14.0.0). A null context,
+or any other body without a model, gives a NaN temperature and a zero pressure and density.
 
 ```csharp
 var earth = PlanetsAndMoons.EarthBody;
@@ -493,8 +610,9 @@ acceleration with respect to the state and to the drag and reflectivity coeffici
 
 | Force | `∂a/∂r`, `∂a/∂v` | `∂a/∂Cd`, `∂a/∂Cr` |
 |-------|------------------|--------------------|
-| `GravitationalAcceleration` | Analytic: point mass; geopotential by the Cunningham functions | None |
+| `GravitationalAcceleration` | Analytic: point mass; geopotential, its tides included, by the Cunningham functions | None |
 | `ThirdBodyPerturbation` | Analytic | None |
+| `RelativisticCorrection` | Analytic | None |
 | `AtmosphericDrag` | Analytic in the velocity and the co-rotation; density gradient in geodetic coordinates: dρ/dh in closed form for the U.S. Standard Atmosphere 1976 and Mars, the derivatives of NRLMSISE-00 in its inputs by finite differences, one-sided where the stencil straddles an altitude at which its density jumps (the cutoffs of its mixing, 160 to 450 km) | Exact (`∂a/∂Cd`) |
 | `SolarRadiationPressure` | Analytic, the derivative of the shadow fraction included in the penumbra (GMAT Mathematical Specification, R2026a, §4.2.5), the shadow regime from the angles of the discs; zero in total eclipse | Exact (`∂a/∂Cr`) |
 | `ThermalRadiationPressure` | Analytic | Exact (`∂a/∂Cr`) |

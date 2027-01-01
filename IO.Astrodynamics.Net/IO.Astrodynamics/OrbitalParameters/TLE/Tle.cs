@@ -460,7 +460,7 @@ public class Tle : OrbitalParameters, IEquatable<Tle>, IParsable<Tle>
         // A TLE holds SGP4 mean elements of an Earth orbit in TEME (#607)
         if (meanElements.Frame != Frame.TEME)
             throw new ArgumentException(
-                $"The mean elements are in {meanElements.Frame.Name}: a TLE holds SGP4 mean elements of an Earth orbit in TEME.",
+                $"The mean elements are in {ReferenceSystem.FrameNameOf(meanElements.Observer, meanElements.Frame)}: a TLE holds SGP4 mean elements of an Earth orbit in TEME.",
                 nameof(meanElements));
         if (meanElements.Observer.NaifId != EarthNaifId)
             throw new ArgumentException(

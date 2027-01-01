@@ -59,17 +59,38 @@ internal static class ForceModelsPage
     {
         #region docs/reference/force-models.md:1
         // Inputs: modelPath (string), the coefficients of LP165P, in the format of those of EGM2008
-        // A gravity model of the Moon: its body, the axes it was determined in, its GM and its radius, as its publication gives them
+        // A gravity model of the Moon: its body, the axes it was determined in, its GM, its radius and its tide
         var moon = new CelestialBody(PlanetsAndMoons.Moon,
             new GeopotentialModelParameters(modelPath, 20, PlanetsAndMoons.Moon, new Frame("MOON_PA"),
-                new GravitationalParameter(4.902801056e12, TimeScale.TDB), referenceRadius: 1738000.0));
+                new GravitationalParameter(4.902801056e12, TimeScale.TDB), referenceRadius: 1738000.0,
+                SolidTide.FromLoveNumber(0.02405, TideSystem.TideFree, PlanetsAndMoons.EarthBody, Stars.SunBody)));
+        #endregion
+    }
+
+    // docs/reference/force-models.md, "The tides of the Earth"
+    internal static void Block02()
+    {
+        #region docs/reference/force-models.md:2
+        var model = GeopotentialModelParameters.Egm2008(10);
+        var still = model.WithoutTides();
+        Console.WriteLine($"{model.HasTides} {still.HasTides}");   // True False
+        #endregion
+    }
+
+    // docs/reference/force-models.md, "The tides of the Earth"
+    internal static void Block03(string modelPath)
+    {
+        #region docs/reference/force-models.md:3
+        // Inputs: modelPath (string), the coefficients of a model of the Earth, in the format of those of EGM2008
+        var ownModel = new GeopotentialModelParameters(modelPath, 20, PlanetsAndMoons.Earth, Frame.ITRF93,
+            new GravitationalParameter(3.986004415e14, TimeScale.TT), referenceRadius: 6378136.3, SolidTide.Iers2010(TideSystem.TideFree));
         #endregion
     }
 
     // docs/reference/force-models.md, "Example"
-    internal static void Block02()
+    internal static void Block04()
     {
-        #region docs/reference/force-models.md:2
+        #region docs/reference/force-models.md:4
         var earth = new CelestialBody(PlanetsAndMoons.Earth,
             GeopotentialModelParameters.Egm2008(10),
             albedo: 0.306, thermalEffectiveTemperature: 254.0, thermalEmissivity: 0.95);
@@ -77,9 +98,9 @@ internal static class ForceModelsPage
     }
 
     // docs/reference/force-models.md, "The Atmosphere API"
-    internal static void Block03()
+    internal static void Block05()
     {
-        #region docs/reference/force-models.md:3
+        #region docs/reference/force-models.md:5
         var model = new EarthStandardAtmosphere();
         var context = AtmosphericContext.FromAltitude(10000);  // 10 km
 
@@ -95,9 +116,9 @@ internal static class ForceModelsPage
     }
 
     // docs/reference/force-models.md, "NRLMSISE-00"
-    internal static void Block04()
+    internal static void Block06()
     {
-        #region docs/reference/force-models.md:4
+        #region docs/reference/force-models.md:6
         // Use nominal conditions
         var model = new Nrlmsise00Model();
 
@@ -128,9 +149,9 @@ internal static class ForceModelsPage
     }
 
     // docs/reference/force-models.md, "The space weather of each day"
-    internal static void Block05()
+    internal static void Block07()
     {
-        #region docs/reference/force-models.md:5
+        #region docs/reference/force-models.md:7
         // Kp_ap_Ap_SN_F107_since_1932.txt of GFZ, which the application downloads
         var table = SpaceWeatherTable.Load("Kp_ap_Ap_SN_F107_since_1932.txt");
         var options = new PropagationOptions
@@ -146,9 +167,9 @@ internal static class ForceModelsPage
     }
 
     // docs/reference/force-models.md, "The atmosphere of a body"
-    internal static void Block06()
+    internal static void Block08()
     {
-        #region docs/reference/force-models.md:6
+        #region docs/reference/force-models.md:8
         var earth = PlanetsAndMoons.EarthBody;
 
         // Altitude only: the U.S. Standard Atmosphere 1976, the base atmosphere of an Earth without a model

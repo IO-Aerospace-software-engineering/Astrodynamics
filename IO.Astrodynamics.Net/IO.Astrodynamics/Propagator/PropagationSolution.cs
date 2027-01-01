@@ -269,7 +269,7 @@ public sealed class PropagationSolution
     /// The resolved settings of a propagation built from <see cref="PropagationOptions"/> (R06 of #668, D1 rule 10), with
     /// no null left where a value applies: the integrator, the output step, the third bodies of the run (the central body
     /// aside), the forces, the geopotential of the central body (null for a point mass), the atmosphere of its drag (its
-    /// model, NRLMSISE-00 at nominal space weather for an Earth without one, or null for a body without one;
+    /// model, the one the library knows for a body without one, or null;
     /// <see cref="Body.CelestialBody.Atmosphere"/>), and the covariance options it ran with
     /// (<see cref="CovariancePropagationOptions.None"/> when it propagated none). Passed back to the same entry point,
     /// they repeat the run. Null for a propagation built otherwise (the constructors that take an integrator, the

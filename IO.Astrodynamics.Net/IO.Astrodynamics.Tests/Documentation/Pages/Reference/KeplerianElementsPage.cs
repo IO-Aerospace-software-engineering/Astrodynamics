@@ -59,8 +59,8 @@ internal static class KeplerianElementsPage
     {
         #region docs/reference/keplerian-elements.md:1
         // Inputs: earth (CelestialBody), epoch (Time)
-        var transfer = KeplerianElements.FromTrueAnomaly(24396e3, 0.7283, 0.1, 0.2, 0.3, Constants.Deg2Rad * 30.0, earth, epoch, Frame.ICRF);
-        var flyby = KeplerianElements.Parabolic(6800e3, 0.5, 0.3, 0.2, 0.0, earth, epoch, Frame.ICRF);   // a = +Infinity
+        var transfer = KeplerianElements.FromTrueAnomaly(24396e3, 0.7283, 0.1, 0.2, 0.3, Constants.Deg2Rad * 30.0, earth, epoch);
+        var flyby = KeplerianElements.Parabolic(6800e3, 0.5, 0.3, 0.2, 0.0, earth, epoch);   // a = +Infinity
         Console.WriteLine($"{transfer.TrueAnomaly()} rad, {transfer.MeanAnomaly()} rad; q = {flyby.PerigeeRadius()} m");
         #endregion
     }

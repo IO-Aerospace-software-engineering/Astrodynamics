@@ -23,7 +23,7 @@ public sealed class OrbitOptions : ICommandParameterSet
     [HasDefaultValue]
     public string Epoch { get; set; }
 
-    [Option("frame", ValueName = "frame", Description = "Frame of the orbit: ICRF (written J2000) or a frame of the library or of the loaded kernels; not given for a TLE")]
+    [Option("frame", ValueName = "frame", Description = "Frame of the orbit: ICRF (or GCRF, the same axes) or a frame of the library or of the loaded kernels; not given for a TLE")]
     [HasDefaultValue]
     public string Frame { get; set; }
 }

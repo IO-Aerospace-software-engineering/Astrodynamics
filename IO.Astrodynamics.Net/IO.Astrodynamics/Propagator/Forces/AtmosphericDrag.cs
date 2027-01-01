@@ -88,7 +88,7 @@ public class AtmosphericDrag : ForceBase
         _spacecraft = spacecraft ?? throw new ArgumentNullException(nameof(spacecraft));
         _celestialBody = celestialBody ?? throw new ArgumentNullException(nameof(celestialBody));
         _atmosphere = atmosphere;
-        // Its atmospheric model, or NRLMSISE-00 at nominal space weather for an Earth without one (#674)
+        // Its atmospheric model, or the one the library knows for a body without one (#674)
         if (Atmosphere == null)
         {
             throw new ArgumentException($"The celestial body {_celestialBody.Name} does not have an atmospheric model.");
@@ -96,7 +96,15 @@ public class AtmosphericDrag : ForceBase
 
         _discontinuities = Atmosphere as IDensityDiscontinuities;
         _altitudeDerivative = Atmosphere as IAltitudeDensityDerivative;
+        double reach = celestialBody.SphereOfInfluence;
+        _squaredReach = reach * reach;
     }
+
+    // The square of the distance beyond which the atmosphere slows nothing, that of the sphere of influence of the body
+    // (+Infinity where it is not known). The models give a density that no longer falls far away (about 1e-19 kg/m³), and an
+    // air that turns with the body there goes at thousands of km/s: without this limit, a body listed about another planet
+    // accelerated the spacecraft by 1e-7 m/s²
+    private readonly double _squaredReach;
 
     // The atmosphere given in place of the body's, null for the body's
     private readonly IAtmosphericModel _atmosphere;
@@ -119,7 +127,11 @@ public class AtmosphericDrag : ForceBase
     /// </summary>
     internal override Vector3 Apply(StateVector stateVector, in ForceEvaluationContext context)
     {
-        var relative = GetRelativeState(stateVector);
+        if (!TryGetRelativeState(stateVector, out var relative))
+        {
+            return Vector3.Zero;
+        }
+
         var density = Density(relative.Position, BodyFixedRotation(stateVector), stateVector.Epoch);
         return Acceleration(relative, density, context, context.DragCoefficient);
     }
@@ -176,11 +188,16 @@ public class AtmosphericDrag : ForceBase
     }
 
     // The state partials of AccumulateStatePartialsCore, with the relative state and the density they read; false, with
-    // nothing added and no density, at |v_rel| = 0
+    // nothing added and no density, at |v_rel| = 0 and beyond the reach of the atmosphere
     private bool StatePartials(StateVector stateVector, in ForceEvaluationContext context, Span<double> dadr,
         Span<double> dadv, out RelativeState relative, out double density)
     {
-        relative = GetRelativeState(stateVector);
+        if (!TryGetRelativeState(stateVector, out relative))
+        {
+            density = 0.0;
+            return false;
+        }
+
         var vRel = relative.AtmosphereRelativeVelocity;
         double speed = vRel.Magnitude();
         if (speed == 0.0)
@@ -645,23 +662,43 @@ public class AtmosphericDrag : ForceBase
     /// </summary>
     internal RelativeState GetRelativeState(StateVector stateVector)
     {
-        // Get body-centered state vector (position and velocity relative to the celestial body)
-        Vector3 position;
-        Vector3 velocity;
+        var (position, velocity) = BodyCentered(stateVector);
+        return WithRotation(stateVector, position, velocity);
+    }
+
+    /// <summary>
+    /// <see cref="GetRelativeState"/>, or false beyond the sphere of influence of the body, where its atmosphere slows nothing:
+    /// its orientation is then not read.
+    /// </summary>
+    private bool TryGetRelativeState(StateVector stateVector, out RelativeState relative)
+    {
+        var (position, velocity) = BodyCentered(stateVector);
+        if (position.MagnitudeSquared() > _squaredReach)
+        {
+            relative = default;
+            return false;
+        }
+
+        relative = WithRotation(stateVector, position, velocity);
+        return true;
+    }
+
+    // The position and the velocity relative to the body, in the frame of the state
+    private (Vector3 Position, Vector3 Velocity) BodyCentered(StateVector stateVector)
+    {
         if (stateVector.Observer as CelestialItem != _celestialBody
             && CachedPoints(_celestialBody, ref _celestialBodyPoints) is { } cached)
         {
             var (bodyPos, bodyVel) = cached.GetState(stateVector.Epoch);
-            position = stateVector.Position - bodyPos;
-            velocity = stateVector.Velocity - bodyVel;
-        }
-        else
-        {
-            var bodyCentered = stateVector.RelativeTo(_celestialBody, Aberration.None).ToStateVector();
-            position = bodyCentered.Position;
-            velocity = bodyCentered.Velocity;
+            return (stateVector.Position - bodyPos, stateVector.Velocity - bodyVel);
         }
 
+        var bodyCentered = stateVector.RelativeTo(_celestialBody, Aberration.None).ToStateVector();
+        return (bodyCentered.Position, bodyCentered.Velocity);
+    }
+
+    private RelativeState WithRotation(StateVector stateVector, in Vector3 position, in Vector3 velocity)
+    {
         // Angular velocity of the body frame relative to the inertial frame of the state, expressed in that frame
         // (Frame.ToFrame convention: target relative to source, in the source axes). It is the same vector for any
         // inertial frame, so drag does not depend on the frame of the propagation.

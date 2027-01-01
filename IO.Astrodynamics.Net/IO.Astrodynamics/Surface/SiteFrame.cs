@@ -79,7 +79,7 @@ public class SiteFrame : Frame
             .Replace("{siteid}", Site.NaifId.ToString(CultureInfo.InvariantCulture))
             .Replace("{sitenametopo}", frameName.ToUpperInvariant())
             .Replace("{frameid}", Id!.Value.ToString(CultureInfo.InvariantCulture))
-            .Replace("{fixedframe}", Site.CelestialBody.DataFrame.Name.ToUpperInvariant())
+            .Replace("{fixedframe}", Site.CelestialBody.DataFrame.SpiceName.ToUpperInvariant())
             .Replace("{matrix}", matrix)
             .Replace("{long}", (-Site.Planetodetic.Longitude).ToString(CultureInfo.InvariantCulture))
             .Replace("{colat}", (-(Constants.HalfPi - Site.Planetodetic.Latitude)).ToString(CultureInfo.InvariantCulture));
