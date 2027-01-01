@@ -988,8 +988,8 @@ largest:
 What the campaign says of the choices of a propagation:
 
 - **The space weather matters more than its forecast.** With the library's default, nominal space weather (F10.7 150,
-  Ap 4), the median after 7 days is 3.2 km; with the values of the day before, held fixed, 310 m; with those observed
-  each day, which nobody knows at the start, 292 m. Give the model [the space weather of each
+  Ap 4), the median after 7 days is 3.1 km; with the values of the day before, held fixed, 419 m; with those observed
+  each day, which nobody knows at the start, 422 m. Give the model [the space weather of each
   day](../reference/force-models.md#the-space-weather-of-each-day): the table below.
 - **Fit the drag when a past orbit is known.** The usual drag was too small on all the 286 weeks: the factor that
   fits a week has a median of 1.52 and lies between 1.24 and 2.18 on 90 % of them. The campaign cannot tell the area
@@ -1003,24 +1003,25 @@ same 286 weeks with the usual drag, along-track after 7 days:
 
 | Space weather | Median | 90 % of the weeks | Largest | 2017 to 2021, median | 2022 to January 2024, median |
 |---------------|--------|-------------------|---------|----------------------|------------------------------|
-| Nominal, the library's default | 3.2 km | 4.1 km | 10.3 km | 3.3 km | 2.0 km |
-| The values of the day before the start, held fixed | 310 m | 764 m | 7.3 km | 281 m | 1.4 km |
-| The table, measured up to the day before the start | 281 m | 670 m | 7.0 km | 271 m | 1.0 km |
-| The table, measured up to the day after the start: a state two days old when its orbit is computed | 291 m | 706 m | 6.6 km | 274 m | 1.1 km |
-| Observed each day, known after the fact only | 292 m | 674 m | 6.2 km | 279 m | 867 m |
+| Nominal, the library's default | 3.1 km | 4.0 km | 10.4 km | 3.2 km | 1.9 km |
+| The values of the day before the start, held fixed | 419 m | 844 m | 7.4 km | 400 m | 1.4 km |
+| The table, measured up to the day before the start | 403 m | 726 m | 7.1 km | 382 m | 1.2 km |
+| The table, measured up to the day after the start: a state two days old when its orbit is computed | 416 m | 774 m | 6.7 km | 391 m | 1.2 km |
+| Observed each day, known after the fact only | 422 m | 747 m | 6.3 km | 403 m | 964 m |
 
 Against nominal space weather, the table gives a smaller error on 277 of the 286 weeks; against the values of the day
-before held fixed, on 190: a small gain when the Sun is quiet, a larger one when it is active. With a quiet Sun it
+before held fixed, on 197: a small gain when the Sun is quiet, a larger one when it is active. With a quiet Sun it
 does as well as the values observed each day: a better forecast of the space weather would not help, what is left
 comes from the density of the model and from the drag of the satellite. With an active Sun a perfect forecast would
 gain a little more. No rule forecasts a storm: the largest errors stay kilometres. The rule was chosen on the 59 weeks
-of Sentinel-1A from 2021 to 2023; on the 227 others, which played no part in that choice, the median is 265 m and 266
-m, against 277 m with the values held fixed and 3.3 km with the nominal ones.
+of Sentinel-1A from 2021 to 2023; on the 227 others, which played no part in that choice, the median is 362 m and 373
+m, against 391 m with the values held fixed and 3.2 km with the nominal ones.
 
-That other reference tool, given the same forces and the same states of the Sun and the Moon on one week out of six (48 weeks),
-stays within 0.31 m of the library radially, 0.08 m cross-track and 61 m along-track over the 7 days, 18 m at the
-median: the two agree far better with one another than either does with the satellite. With the
-rule of the table, written again in its own code, it stays as close: 62 m at most along-track, 19 m at the median.
+Another independent reference tool, given the same forces and the same states of the Sun and the Moon on one week out of six
+(48 weeks), stays within 0.31 m of the library radially, 0.11 m cross-track and 62 m along-track over the 7 days, 19 m at the
+median, and as close without the tides nor relativity. The two agree far better with one
+another than either does with the satellite. With the rule of the table, written again in its own code, it stays as
+close: 61 m at most along-track, 19 m at the median.
 
 ### The Tides And Relativity On The Measured Orbit
 
@@ -1055,12 +1056,12 @@ each day. The part in proportion to the time, mean of the weeks and its standard
 
 | Forces | GM of the kernels (before 14.0.0) | GM of a geocentric orbit |
 |--------|-----------------------------------|--------------------------|
-| Those above, in the library | @KERNEL@ m a day | +0.3 ± 1.1 m a day |
-| Those above, in the other reference tool | −18.8 ± 1.2 m a day | +0.6 ± 1.2 m a day |
+| Those above, in the library | −19.2 ± 1.1 m a day | +0.3 ± 1.1 m a day |
+| Those above, in that other reference tool | −18.8 ± 1.2 m a day | +0.6 ± 1.2 m a day |
 | Without the tides nor relativity, in the library | −2.7 ± 3.0 m a day | +16.8 ± 3.0 m a day |
 
 With every force that counts at this level, the satellite follows the GM of a geocentric orbit, and that of the kernels
-is 15 standard errors away. Without the tides nor relativity, as before 14.0.0, the contrary seemed true: what they are worth on
+is more than 15 standard errors away, in both programs. Without the tides nor relativity, as before 14.0.0, the contrary seemed true: what they are worth on
 this orbit, about 16 m a day, nearly cancelled the error of GM. Two errors hid one another.
 
 Each of the 48,000 hours or so of these weeks was also propagated from its own measured state, to look for a maneuver
