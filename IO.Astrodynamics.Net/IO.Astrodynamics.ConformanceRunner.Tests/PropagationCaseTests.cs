@@ -126,10 +126,10 @@ public class PropagationCaseTests
         Assert.InRange(departure, 1e-4, 1e-2);
 
         // The field of spec.md section 12.1: EGM2008's GM and radius for the whole field, central term included, bit
-        // for bit; the GM of the kernels is 1.5e-8 of it away
+        // for bit, without tides, as the references of the suite; the GM of the kernels is 1.5e-8 of it away
         var model = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, state.Epoch,
-            GeopotentialModelParameters.Egm2008(10));
-        var withKernelGm = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, state.Epoch, GeopotentialModelParameters.Egm2008(10),
+            GeopotentialModelParameters.Egm2008(10).WithoutTides());
+        var withKernelGm = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, state.Epoch, GeopotentialModelParameters.Egm2008(10).WithoutTides(),
             gravitationalParameter: new GravitationalParameter(SpiceApi.Instance.GetCelestialBodyInfo(399).GM, TimeScale.TT));
         Assert.Equal(model.EvaluateGravitationalAcceleration(state), acceleration);
         Assert.InRange((withKernelGm.EvaluateGravitationalAcceleration(state) - acceleration).Magnitude() / acceleration.Magnitude(),
