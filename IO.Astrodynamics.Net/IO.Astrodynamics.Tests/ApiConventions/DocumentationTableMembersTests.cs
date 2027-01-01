@@ -69,7 +69,7 @@ public class DocumentationTableMembersTests
         @"^(?<new>new )?(?<path>[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*)(?<call>\([^()]*\))?$", RegexOptions.Compiled);
 
     /// <summary>
-    /// The names of other tools the tables cite (GMAT script objects, Orekit and Hipparchus classes), and the extensions
+    /// The names of other tools the tables cite (GMAT script objects, Hipparchus classes), and the extensions
     /// of the files they name: neither is a member of the library.
     /// </summary>
     internal static readonly IReadOnlySet<string> OtherTools = new HashSet<string>(StringComparer.Ordinal)

@@ -32,7 +32,7 @@ internal sealed record CdmForceModel(string GravityModel, string AtmosphericMode
     /// </summary>
     internal bool IntrackThrust => false;
 
-    // The form "model: nD nO" of the standard's example, the only one some readers take (Orekit); an underscore is a blank
+    // The form "model: nD nO" of the standard's example, the only one some readers take; an underscore is a blank
     // (CCSDS 502.0-B-3, 7.5.9). POINT MASS before 13.4.0
     private const string PointMass = "POINT-MASS: 0D 0O";
 

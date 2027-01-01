@@ -76,7 +76,7 @@ The reader finds the trajectory between two states by interpolation, so the step
 two states, over a day with three burns, one of them on a state and two 130 s apart
 (`tools/oem_reference/oem_measurements.txt`):
 
-| Orbit, step | `HERMITE` 7, as announced | `LAGRANGE` 7 | Read by Orekit |
+| Orbit, step | `HERMITE` 7, as announced | `LAGRANGE` 7 | Read by another tool |
 |-------------|---------------------------|--------------|----------------|
 | LEO (400 km), 30 or 60 s | 0.06 mm | 0.06 mm | 0.03 mm |
 | LEO, 120 s | 0.09 mm | 34 mm | 0.03 mm |
@@ -87,7 +87,7 @@ two states, over a day with three burns, one of them on a state and two 130 s ap
 | HEO, 120 s | 6.0 mm | 0.69 m | 0.03 mm |
 | HEO, 300 s | 6.7 m | 2.6 km | 5.0 m |
 
-Orekit takes the velocities of 8 states. A step of 60 s keeps every orbit well below a millimetre. Seven days of it with a
+The other tool, an independent reference, takes the velocities of 8 states. A step of 60 s keeps every orbit well below a millimetre. Seven days of it with a
 covariance for each state are 7 MB in the text form (3 MB with gzip) and 21 MB in XML; without covariance, 1.5 MB of text.
 
 ## Reading a message
@@ -188,7 +188,7 @@ string text = built.ToKvn();
 
 ## What was checked
 
-- **Orekit 13.1.9** reads 23 messages of a LEO, a GEO and an HEO written by `ToOem`, in `ICRF`, `EME2000` and `ITRF`, in both forms:
+- **Another independent reference tool** reads 23 messages of a LEO, a GEO and an HEO written by `ToOem`, in `ICRF`, `EME2000` and `ITRF`, in both forms:
   the same states and covariances from each form, two blocks sharing the date of their burn, and between two states the errors of
   the table above against the propagation. It turns the messages in `EME2000` to its own ICRF within 0.04 mm.
 - **ccsds-ndm 3.1.1** reads the same files, with every state.

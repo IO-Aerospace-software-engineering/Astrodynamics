@@ -61,7 +61,7 @@ Not published yet. Changes since 13.9.0: an object has an area for the air and a
 
 **Added**
 
-- **An area for the radiation** (decided by S. Guillet, 2026-12-31): `new Spacecraft(…, solarRadiationArea: …)` and `Spacecraft.SolarRadiationArea`, for the solar radiation pressure, the albedo and the thermal radiation, the drag keeping `SectionalArea`; `SectionalArea` by default, bit for bit; checked against GMAT and Orekit on four orbits; [The area of each force](../reference/force-models.md#the-area-of-each-force).
+- **An area for the radiation** (decided by S. Guillet, 2026-12-31): `new Spacecraft(…, solarRadiationArea: …)` and `Spacecraft.SolarRadiationArea`, for the solar radiation pressure, the albedo and the thermal radiation, the drag keeping `SectionalArea`; `SectionalArea` by default, bit for bit; checked against GMAT and another independent reference tool on four orbits; [The area of each force](../reference/force-models.md#the-area-of-each-force).
 - **The radius of the area of an alert**: `CdmObjectNotes.CollisionAreaRadiusMeters`, from `AREA_PC`, for an object whose radius no comment gives; [Files and alerts of space-track.org](../reference/space-track.md).
 
 **Changed**
@@ -137,7 +137,7 @@ Published on 2026-12-28. Changes since 13.5.0: a state goes back in time, and th
 
 - Those of [13.5.0](#1350).
 - **An orbit given at another date than the start of the window** is moved to it by two-body motion, without the forces of the options, as before: 230 km to 310 km off after one day in LEO; `Spacecraft.PropagateBackward` carries a later state to the start with every force; 14.0.0 will refuse or replace that move ([#1112](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1112), [The date of the initial state](../reference/propagators.md#the-date-of-the-initial-state)).
-- **The shadow of solar radiation pressure** is that of a spherical Earth, as in GMAT and as before: against the ellipsoid of Orekit, 18 m after 7 days at 420 km ([#1113](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1113)).
+- **The shadow of solar radiation pressure** is that of a spherical Earth, as in GMAT and as before: against the ellipsoid that another reference tool takes, 18 m after 7 days at 420 km ([#1113](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1113)).
 
 ### 13.5.0
 
@@ -161,7 +161,7 @@ Published on 2026-12-27. Changes since 13.4.0: the OPM and the OEM of an orbit a
 
 - Those of [13.4.0](#1340).
 - **The raw `SpiceApi.WriteEphemeris` refuses states in `Frame.GCRF`** ([#1105](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1105)): it throws `SpiceException`; give it the same states in `Frame.ICRF`. `Spacecraft.WriteEphemeris` is not concerned.
-- **The XML of an OPM, an OMM or a CDM written by `Save` begins with a byte order mark** ([#1106](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1106)): Orekit and this library read it, ccsds-ndm does not; for such a reader, `File.WriteAllText(path, message.ToXml())` writes none.
+- **The XML of an OPM, an OMM or a CDM written by `Save` begins with a byte order mark** ([#1106](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1106)): this library and another reference tool read it, ccsds-ndm does not; for such a reader, `File.WriteAllText(path, message.ToXml())` writes none.
 
 ### 13.4.0
 
@@ -174,7 +174,7 @@ Published on 2026-12-27. Changes since 13.3.0: the trajectory of a spacecraft as
 
 **Changed**
 
-- **The point mass in the `GRAVITY_MODEL` of a CDM** ([#1097](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1097)): `POINT-MASS: 0D 0O`, the form `name: nD nO` of the standard's example, which Orekit requires, instead of `POINT MASS` ([Propagated covariance](../reference/cdm.md#propagated-covariance)).
+- **The point mass in the `GRAVITY_MODEL` of a CDM** ([#1097](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1097)): `POINT-MASS: 0D 0O`, the form `name: nD nO` of the standard's example, which some readers require, instead of `POINT MASS` ([Propagated covariance](../reference/cdm.md#propagated-covariance)).
 
 **Fixed**
 
@@ -815,7 +815,7 @@ Changes since 10.2.0-preview-1: the conformance runner of [#457](https://github.
 - **The command line reads a calendar epoch tagged UTC as UTC** ([#509](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/509)): "2025-01-01T00:00:00 UTC" was read as TDB, 69.18 s early; any case, with or without a space.
 - **A conversion to the scale of a time returns it unchanged** ([#510](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/510)): `ToTdb()` of a TDB time could come back a tick off, which moved a propagation start and rejected a covariance at its epoch; a UTC, TAI, TT or GPS initial epoch is now compared with its window start as TDB labels.
 - **The documentation gave 12:00 UTC for the epoch of the reference cases** ([#511](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/511)), which is 12:00 TDB, 69.19 s earlier.
-- **RK7(8) with `IncludeInStepControl` no longer stops at random on the first steps of a segment in dense air** ([#468](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/468)): at the minimum step size, when below 10 ms, a step only the error of Φ and Ψ rejects is accepted on the error of the state, as Hipparchus, Orekit and GMAT do; a run that completed before is bit for bit, and in SSB mode at 1e-11 the 10 000-step guard now stops it. See [Covariance Propagation](../reference/covariance-propagation.md#options).
+- **RK7(8) with `IncludeInStepControl` no longer stops at random on the first steps of a segment in dense air** ([#468](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/468)): at the minimum step size, when below 10 ms, a step only the error of Φ and Ψ rejects is accepted on the error of the state, as Hipparchus, GMAT and another reference tool do; a run that completed before is bit for bit, and in SSB mode at 1e-11 the 10 000-step guard now stops it. See [Covariance Propagation](../reference/covariance-propagation.md#options).
 - **Kepler's equation from the mean anomaly is solved to its rounding floor** ([#453](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/453)): Newton's method from E = M left about 1000 times the rounding error, took up to 71447 iterations and returned NaN near e = 1; it now starts from an upper bound and takes at most 50 iterations, states moving by up to the former error. A non-finite M or e throws `InvalidOperationException`, and so does a hyperbola with e < 2 and |M| above max(3.0e307, 1.8e308 (e − 1)) rad. See [Keplerian Elements](../reference/keplerian-elements.md#methods).
 - **Equinoctial elements of a circular or an equatorial orbit** ([#452](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/452)): with f = g = 0 or h = k = 0 the satellite was moved along its orbit (thousands of km); `ToStateVector()` now computes the state from the elements without angles, fixing every path through them (Keplerian conversion, `AtEpoch`, propagation start, `ToTLE`, `Tle.Create`, OPM export, the CLI's `--from-equinoctial`). In the parabolic band the state takes P, or q (1 + e); a parabolic set with no perigee radius, which overflowed the stack, returns its state with a finite `P` and otherwise throws `InvalidOperationException`. See [EquinoctialElements](../reference/keplerian-elements.md#equinoctialelements).
 - **The managed field-of-view search takes the target's shape and tests each field as CSPICE's `gftfov` does** ([#515](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/515), [#518](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/518), [#519](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/519), [#520](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/520), [#521](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/521), [#461](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/461)): `targetShape` and `targetFrame` were ignored, circles, ellipses and rectangles were tested wrongly, the reference vector was not made perpendicular to the boresight and edges came up to 1 s early (the first a step early); the search now computes `gftfov`'s continuous margin, located to 1 µs, the CSPICE path unchanged. Defects of the written kernels ([#529](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/529), [#534](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/534), [#535](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/535)) are fixed below. See [Field-of-view search](../reference/spacecraft.md#field-of-view-search).

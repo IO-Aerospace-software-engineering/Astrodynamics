@@ -374,7 +374,7 @@ The values a CCSDS message gives in `EME2000`, whether OPM, OMM, CDM or OEM, or 
 IAU 2006 bias when they are read, the state, its covariance, the mean elements and the delta-V alike
 ([#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098), decided by S. Guillet, 2026-12-26). Before 13.4.0 they were read in `Frame.ICRF` as given, 0.3 m
 off for a LEO state and 4.5 m for a GEO one of the tests, against SOFA (`tools/sofa_reference/eme2000_ref.c`) and
-Orekit, which agree within 0.05 mm. An
+another independent reference tool, which agree within 0.05 mm. An
 [OEM](oem.md) is written in `EME2000` when its options ask for it, its values turned by the same bias. No
 other writer chooses the name: a caller that writes it over ICRF components, such as the `referenceFrame` of
 `ImpulseManeuver.ToOpmManeuverParameters`, states a frame 23 mas away from them.
@@ -390,7 +390,7 @@ The name `J2000` does not mean the same frame in the code and in a CCSDS message
 
 CCSDS 502.0-B-3 defines the name in its annex D (informative): "J2000: Earth Mean Equator and Equinox of J2000 (Julian Date
 2000)", the meaning its section 3.2.3.3 gives to `EME2000`. So the values of a message in `J2000` are turned to `Frame.ICRF`
-as those in `EME2000`, bit for bit ([#1104](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1104), decided by S. Guillet, 2026-12-27). Orekit reads both names as EME2000 too, and gives the
+as those in `EME2000`, bit for bit ([#1104](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1104), decided by S. Guillet, 2026-12-27). Another independent reference tool reads both names as EME2000 too, and gives the
 same positions within 0.04 mm. Before 13.5.0 the library did not turn the values of a message in `J2000`: they were 0.3 m off for a
 LEO state and 4.5 m for a GEO one of the tests.
 

@@ -590,7 +590,7 @@ keeps every bit. What is particular to the OPM:
 - a maneuver notification of space-track.org is refused, the message naming `ManeuverNotification`, which
   [reads it](space-track.md#the-maneuver-notification).
 
-Orekit 13.1.9 and ccsds-ndm 3.1.1 read the texts written, for a LEO, a GEO and an HEO with a covariance or with three burns: Orekit gives the numbers
+Another independent reference tool and ccsds-ndm 3.1.1 read the texts written, for a LEO, a GEO and an HEO with a covariance or with three burns: the first gives the numbers
 of the text, and the same ones as from the XML (`tools/oem_reference`). The five `opm` cases of the
 conformance suite are in [The Orbit Message (OPM)](../guides/validation.md#the-orbit-message-opm).
 

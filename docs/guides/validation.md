@@ -741,7 +741,7 @@ Release, Linux, 2026-12-26, the suite at 992618f; the worst ratio of each case t
 
 What these cases do not cover: an OEM of another operator (the documents are the suite's own), a frame that turns with the
 Earth, and the acceptance of the document by a screening service. [OEM](../reference/oem.md) gives the readings
-by Orekit and by ccsds-ndm.
+by another independent reference tool and by ccsds-ndm.
 
 ### The Orbit Message (OPM)
 
@@ -869,12 +869,12 @@ dotnet test IO.Astrodynamics.Tests/IO.Astrodynamics.Tests.csproj \
 ### A State Inside The Window
 
 `PropagationOptions.CarryInitialState` ([A state inside the window](../reference/propagators.md#a-state-inside-the-window)) is
-compared with GMAT R2026a and Orekit 13.1.9 on the four orbits of [the next section](#the-propagation-back-in-time), its forces and its
+compared with GMAT R2026a and another independent reference tool on the four orbits of [the next section](#the-propagation-back-in-time), its forces and its
 constants: one solution over 7 days on each side of the date of the state, with a burn of 0.37 m/s made 12 hours before that date.
 The references carry the state back to the burn, apply it, then go forwards. The distance in m from the date of the state on, RK7(8) at
 1e-12 (`CarriedInitialStateReferenceTests`; Linux, 2026-12-28; `tools/backward_reference`):
 
-| Orbit | Forces | GMAT, date of the state | GMAT, 1 day after | GMAT, 7 days after | Orekit, date of the state | Orekit, 7 days after |
+| Orbit | Forces | GMAT, date of the state | GMAT, 1 day after | GMAT, 7 days after | Other tool, date of the state | Other tool, 7 days after |
 |-------|--------|------|------|------|------|------|
 | LEO, 420 km | without S and D | 0.001 | 0.010 | 0.030 | 0.001 | 0.065 |
 | LEO, 420 km | S | 0.003 | 0.015 | 0.052 | 0.000 | 0.128 |
@@ -890,9 +890,9 @@ The references carry the state back to the burn, apply it, then go forwards. The
 - Before the burn, the distances are those of the way back below, a few centimetres more or less: the past goes back from the burn.
 - At 1e-10, the tolerance advised for a state a week away from the start, the position at the date of the state is within 5.3 cm of
   GMAT's with every force.
-- The covariance 6 hours after the date of the state, carried through the burn, agrees with Orekit's within 2.4e-8 of the product of its
+- The covariance 6 hours after the date of the state, carried through the burn, agrees with that of the other tool within 2.4e-8 of the product of its
   standard deviations; the probability of an encounter there, with an object known at the same date, within 5.7e-7 (Patera 2005 in
-  Orekit, relative), and the miss of 120 m within 2.3 mm.
+  the other tool, relative), and the miss of 120 m within 2.3 mm.
 - To the last bit, the solution is that of `PropagateBackward` then `Propagate` from the date where they meet, in its states and its
   covariance (`CarriedInitialStateTests`).
 - The conformance case `propagator_48h_sso700_grav10_burn_020` ([conformance-tests#40](https://github.com/IO-Aerospace-software-engineering/conformance-tests/pull/40)),
@@ -902,13 +902,13 @@ The references carry the state back to the burn, apply it, then go forwards. The
 ### The Propagation Back In Time
 
 `Spacecraft.PropagateBackward` ([Going back in time](../reference/propagators.md#going-back-in-time)) is compared with GMAT
-R2026a and Orekit 13.1.9 from the same states, with the same models and constants, and so is the run forwards from each
+R2026a and another independent reference tool from the same states, with the same models and constants, and so is the run forwards from each
 state: a way back as near the references as the way forwards adds no error of its own. Four orbits at 2026-03-05 UTC,
 EGM2008 10×10 with the Moon and the Sun, solar radiation pressure (S) and NRLMSISE-00 drag (D); the distance in m after 7
 days, RK7(8) at 1e-12 (`BackwardPropagationReferenceTests`, asserted at twice the worst of the two directions after 1, 3 and 7
 days; Linux, 2026-12-28; the scripts and every figure in `tools/backward_reference`).
 
-| Orbit | Forces | GMAT, back | GMAT, forwards | Orekit, back | Orekit, forwards |
+| Orbit | Forces | GMAT, back | GMAT, forwards | Other tool, back | Other tool, forwards |
 |-------|--------|------------|----------------|--------------|------------------|
 | LEO, 420 km | without S and D | 0.024 | 0.043 | 0.032 | 0.034 |
 | | S | 0.031 | 0.027 | 0.093 | 0.086 |
@@ -919,8 +919,8 @@ days; Linux, 2026-12-28; the scripts and every figure in `tools/backward_referen
 | GEO | S, D | 0.028 | 0.153 | 0.000 | 0.001 |
 | Eccentric (e = 0.72) | S, D | 0.110 | 0.051 | 1.38 | 0.72 |
 
-- With drag, the distance to Orekit is that of its density, the same in both directions; it is not asserted.
-- Orekit takes here the shadow of a spherical Earth, as the library and GMAT. With its own, that of the ellipsoid, it is
+- With drag, the distance to the other tool is that of its density, the same in both directions; it is not asserted.
+- The other tool takes here the shadow of a spherical Earth, as the library and GMAT. With its own, that of the ellipsoid, it is
   3.9 m away after 7 days back at 420 km, and 18.3 m forwards.
 - Seven days back then forwards, every force, come within 0.9 m of the first state in LEO, 2 cm in GEO and 4 cm on the
   eccentric orbit at 1e-11.
@@ -996,7 +996,7 @@ What the campaign says of the choices of a propagation:
   and Cd of the satellite from the density of the model. The fitted drag gave a smaller error than the usual one on
   249 of the 284 weeks.
 - **What is not fitted.** The cross-track error is mostly the solid Earth tides, which the library does not model:
-  Orekit's median with them is 3 m after 7 days, 29 m without them. The radial error is not attributed here.
+  the median of another independent reference tool with them is 3 m after 7 days, 29 m without them. The radial error is not attributed here.
 
 Since 13.7.0 a `SpaceWeatherTable` gives the model the values measured each day, then a rule for the days to come. The
 same 286 weeks with the usual drag, along-track after 7 days:
@@ -1017,10 +1017,10 @@ gain a little more. No rule forecasts a storm: the largest errors stay kilometre
 of Sentinel-1A from 2021 to 2023; on the 227 others, which played no part in that choice, the median is 401 m and 403
 m, against 412 m with the values held fixed and 3.2 km with the nominal ones.
 
-Orekit 13.1.9, given the same forces and the same states of the Sun and the Moon on one week out of six (48 weeks),
+That other reference tool, given the same forces and the same states of the Sun and the Moon on one week out of six (48 weeks),
 stays within 0.31 m of the library radially, 0.08 m cross-track and 61 m along-track over the 7 days, 18 m at the
 median: the two agree far better with one another than either does with the satellite. With the
-rule of the table, written again in its own code, Orekit stays as close: 62 m at most along-track, 18 m at the median.
+rule of the table, written again in its own code, it stays as close: 62 m at most along-track, 18 m at the median.
 
 Each of the 48,000 hours or so of these weeks was also propagated from its own measured state, to look for a maneuver
 that the files do not mark: all stay within 3 m of the next hour but one, 208 m on 2022-10-10, where the published
