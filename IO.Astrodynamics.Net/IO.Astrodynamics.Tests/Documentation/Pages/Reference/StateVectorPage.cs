@@ -62,16 +62,25 @@ internal static class StateVectorPage
         var sv = new StateVector(
             new Vector3(6800000.0, 0.0, 0.0),
             new Vector3(0.0, 8000.0, 0.0),
-            earth, epoch, Frame.ICRF);
+            earth, epoch);
         #endregion
     }
 
     // docs/reference/state-vector.md, "Constructor"
-    internal static void Block02(Vector3 position, Vector3 velocity, CelestialBody earth, Time epoch, Matrix covarianceMatrix)
+    internal static void Block02(Vector3 position, Vector3 velocity, CelestialBody earth, Time epoch)
     {
         #region docs/reference/state-vector.md:2
+        // Inputs: position and velocity (Vector3), earth (CelestialBody), epoch (Time)
+        var inEarthFrame = new StateVector(position, velocity, earth, epoch, Frame.ITRF93);
+        #endregion
+    }
+
+    // docs/reference/state-vector.md, "Constructor"
+    internal static void Block03(Vector3 position, Vector3 velocity, CelestialBody earth, Time epoch, Matrix covarianceMatrix)
+    {
+        #region docs/reference/state-vector.md:3
         // Inputs: position and velocity (Vector3), earth (CelestialBody), epoch (Time), covarianceMatrix (Matrix)
-        var sv = new StateVector(position, velocity, earth, epoch, Frame.ICRF, covarianceMatrix);
+        var sv = new StateVector(position, velocity, earth, epoch, covarianceMatrix);
         #endregion
     }
 }

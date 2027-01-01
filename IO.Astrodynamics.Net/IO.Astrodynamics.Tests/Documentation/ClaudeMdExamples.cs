@@ -270,7 +270,7 @@ namespace ClaudeMdSamples
 
             // A propagation takes the models of the orbit's centre, and a listed body of its id with other models throws
             // (#674): the orbit is built on this earth
-            var orbit = new StateVector(new Vector3(6800000.0, 0, 0), new Vector3(0, 7500.0, 0), earth, epoch, Frame.ICRF);
+            var orbit = new StateVector(new Vector3(6800000.0, 0, 0), new Vector3(0, 7500.0, 0), earth, epoch);
             var spacecraft = new Spacecraft(-1000, "Sat", 100.0, orbit, 10000.0, clock);
 
             // The propagator uses the geopotential model of the orbit's centre; the settings in one PropagationOptions value

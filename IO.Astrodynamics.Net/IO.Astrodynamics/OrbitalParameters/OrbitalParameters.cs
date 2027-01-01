@@ -292,7 +292,7 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
 
     /// <summary>
     /// The true anomaly the conic's state and equinoctial elements are computed from: <see cref="TrueAnomaly()"/>, unless a
-    /// derived type keeps the angle it was given (<see cref="KeplerianElements.FromTrueAnomaly"/>: ν as given, whose
+    /// derived type keeps the angle it was given (<see cref="KeplerianElements.FromTrueAnomaly(double, double, double, double, double, double, ILocalizable, Time, Frame)"/>: ν as given, whose
     /// reduction to [0, 2π) loses up to half an ulp of 2π, about 4.4e-16 rad, which the state near an apsis or an asymptote
     /// amplifies; #668, R23).
     /// </summary>

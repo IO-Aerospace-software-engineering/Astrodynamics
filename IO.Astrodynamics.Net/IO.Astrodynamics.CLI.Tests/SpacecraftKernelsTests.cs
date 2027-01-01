@@ -148,8 +148,8 @@ public class SpacecraftKernelsTests
                 // The epoch the command printed: the instant of the grid, within the rounding of a UTC window to the tick
                 var epoch = Time.Parse(CliText.Text(lines[i], "Epoch"));
                 Assert.True(System.Math.Abs((epoch - Start.AddSeconds(3.25 + 6.5 * i)).TotalSeconds) <= 1.0e-7, lines[i]);
-                // ICRF is Frame.ICRF, labelled J2000 on every path (#657; before, the command rewrote it as j2000)
-                Assert.Equal(frameArgument == "ICRF" ? "J2000" : frameArgument, CliText.Text(lines[i], "Frame"));
+                // ICRF is Frame.ICRF, named so on every path (#657, #1105; J2000 before)
+                Assert.Equal(frameArgument, CliText.Text(lines[i], "Frame"));
                 var n = new[] { "Qw", "Qx", "Qy", "Qz", "Wx (rad/s)", "Wy (rad/s)", "Wz (rad/s)" }.Select(x => CliText.Value(lines[i], x)).ToArray();
                 var rotation = new Quaternion(n[0], n[1], n[2], n[3]);
                 var rate = new Vector3(n[4], n[5], n[6]);
@@ -211,7 +211,8 @@ public class SpacecraftKernelsTests
             for (int i = 0; i < lines.Length; i++)
             {
                 var epoch = Start.AddSeconds(5.0 + 30.0 * i);
-                Assert.StartsWith($"Epoch : {epoch}  Frame : {frame}  X (m) : ", lines[i]);
+                // From the centre of the Earth, the axes of the ICRF are named GCRF (#1105)
+                Assert.StartsWith($"Epoch : {epoch}  Frame : {(frameArgument == "ICRF" ? "GCRF" : frameArgument)}  X (m) : ", lines[i]);
                 var n = StateNumbers(lines[i]);
                 var expected = Spkezr(epoch, frame, Enum.Parse<Aberration>(aberration, true));
                 worst = System.Math.Max(worst, (new Vector3(n[0], n[1], n[2]) - expected.Position).Magnitude() +

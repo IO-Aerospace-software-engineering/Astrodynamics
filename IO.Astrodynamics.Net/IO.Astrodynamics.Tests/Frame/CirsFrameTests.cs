@@ -20,7 +20,7 @@ public class CirsFrameTests
     public void CirsAtJ2000IsCloseToGcrf()
     {
         var cirs = new CirsFrame();
-        var gcrf = new GcrfFrame();
+        var gcrf = Frames.Frame.GCRF;
         var epoch = TimeSystem_Time.J2000Tdb;
 
         var cirsOrientation = cirs.GetStateOrientationToIcrf(epoch);

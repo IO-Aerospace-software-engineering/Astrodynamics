@@ -20,7 +20,7 @@ public class OrbitalParametersConverterCommand
         string format = null,
         [Option("target-epoch", ValueName = "epoch", Description = "Epoch of the orbit written, by the two-body motion (SGP4 for a TLE): the epoch of the orbit given by default")]
         string targetEpoch = null,
-        [Option("target-frame", ValueName = "frame", Description = "Frame of the orbit written: ICRF (written J2000) or a frame of the library or of the loaded kernels")]
+        [Option("target-frame", ValueName = "frame", Description = "Frame of the orbit written: ICRF (or GCRF, the same axes) or a frame of the library or of the loaded kernels")]
         string targetFrame = "ICRF",
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)

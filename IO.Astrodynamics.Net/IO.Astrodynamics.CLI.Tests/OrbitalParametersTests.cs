@@ -84,7 +84,7 @@ public class OrbitalParametersTests
             // Numbers compared within tolerance so the same expected value holds across
             // architectures (last-digit round-trip formatting differs on x64 vs arm64).
             OutputAssert.EqualApprox(
-                CliText.Equinoctial("2000-01-01T12:00:00.0000000 TDB", "J2000", 10170000, 0.3535533905932738, 0.35355339059327373, 0.08450755960720442,
+                CliText.Equinoctial("2000-01-01T12:00:00.0000000 TDB", "GCRF", 10170000, 0.3535533905932738, 0.35355339059327373, 0.08450755960720442,
                     0.022643732351075387, 2.589226534411255),
                 res);
         }
@@ -102,7 +102,7 @@ public class OrbitalParametersTests
             // Numbers compared within tolerance so the same expected value holds across
             // architectures (last-digit round-trip formatting differs on x64 vs arm64).
             OutputAssert.EqualApprox(
-                CliText.State("2000-01-01T12:00:00.0000000 TDB", "J2000", -6116559.469556894, -1546174.6986767196, 2521950.1574303135, -807.8383116120347,
+                CliText.State("2000-01-01T12:00:00.0000000 TDB", "GCRF", -6116559.469556894, -1546174.6986767196, 2521950.1574303135, -807.8383116120347,
                     -5477.646320746566, -5297.633445223351),
                 res);
         }
@@ -124,7 +124,7 @@ public class OrbitalParametersTests
                 TimeSystem.Time.J2000Tdb.AddSeconds(3600.0));
             double m = IO.Astrodynamics.Math.SpecialFunctions.NormalizeAngle(elements.MeanAnomaly() + dt * elements.MeanMotion());
             Assert.Equal(
-                CliText.Keplerian("2000-01-01T13:00:00.0000000 TDB", "J2000", 6800803.544958167, 0.001353139738203394, 0.9026706683232326, 0.5685593860871466,
+                CliText.Keplerian("2000-01-01T13:00:00.0000000 TDB", "GCRF", 6800803.544958167, 0.001353139738203394, 0.9026706683232326, 0.5685593860871466,
                     1.85454203659022, m),
                 res);
         }
@@ -154,7 +154,7 @@ public class OrbitalParametersTests
             // Assert against the 60-digit state, with the GM of the library's Earth (geocentric)
             var earth = new Body.CelestialBody(399);
             Assert.Equal(reference.Gm["geocentric"], earth.GM);
-            Assert.Contains("Frame : J2000", res);
+            Assert.Contains("Frame : GCRF", res);
             var epoch = TimeSystem.Time.J2000Tdb.AddSeconds(dt);
             var state = ParseState(res, earth, epoch);
             // The reference at the TT seconds to the epoch, the time of a two-body motion about the Earth (#501, #508)

@@ -66,7 +66,7 @@ internal static class MonteCarloPage
         var orbit = new StateVector(
             new Vector3(r0, 0, 0),
             new Vector3(0, v0, 0),
-            earth, Time.J2000Tdb, Frame.ICRF, cov);
+            earth, Time.J2000Tdb, cov);
         #endregion
     }
 

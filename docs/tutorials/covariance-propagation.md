@@ -59,14 +59,14 @@ window. A covariance known in RTN, from an orbit determination or a CDM, is rota
 ```csharp
 // Inputs: earth (CelestialBody), epoch (Time)
 var orbit = new KeplerianElements(6778137.0, 0.0005, 51.6 * Constants.Deg2Rad, 20.0 * Constants.Deg2Rad,
-    15.0 * Constants.Deg2Rad, 0.0, earth, epoch, Frame.ICRF).ToStateVector();
+    15.0 * Constants.Deg2Rad, 0.0, earth, epoch).ToStateVector();
 
 double[] sigma = { 50.0, 200.0, 30.0, 0.2, 0.05, 0.03 };   // R, T, N (m), then their rates (m/s)
 var rtn = Matrix.Create(6, 6, (i, j) => i == j ? sigma[i] * sigma[i] : 0.0)
     .With(1, 3, -0.9 * sigma[1] * sigma[3])   // along-track position and radial velocity
     .With(3, 1, -0.9 * sigma[1] * sigma[3]);
 
-var initialState = new StateVector(orbit.Position, orbit.Velocity, earth, epoch, Frame.ICRF,
+var initialState = new StateVector(orbit.Position, orbit.Velocity, earth, epoch,
     orbit.RotateCovarianceFromRtn(rtn));
 
 var spacecraft = new Spacecraft(-1001, "SAT", 100.0, initialState, 1000.0, new Clock("SAT_CLK", 65536),
@@ -206,7 +206,7 @@ propagation, by the eigenvalue clipping of the conjunction analysis (Hall, Hejdu
 var rounded = Matrix.Diagonal(100.0 * 100.0, 100.0 * 100.0, 100.0 * 100.0, 0.1 * 0.1, 0.1 * 0.1, 0.1 * 0.1)
     .With(1, 3, -1.0001 * 100.0 * 0.1)   // a correlation of −1 written as −1.0001
     .With(3, 1, -1.0001 * 100.0 * 0.1);
-var indefinite = new StateVector(initialState.Position, initialState.Velocity, earth, epoch, Frame.ICRF, rounded);
+var indefinite = new StateVector(initialState.Position, initialState.Velocity, earth, epoch, rounded);
 
 var remediation = indefinite.WithRemediatedCovariance();
 if (remediation.Remediated)

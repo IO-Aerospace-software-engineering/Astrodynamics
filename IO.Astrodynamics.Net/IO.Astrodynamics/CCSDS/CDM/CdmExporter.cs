@@ -512,8 +512,8 @@ internal static class CdmExporter
     }
 
     /// <summary>
-    /// Maps the frame of a participant state onto a CDM REF_FRAME. SPICE J2000 (Frame.ICRF) and GCRF share the ICRF
-    /// axes, so both are labelled GCRF exactly; no frame bias is involved. A frame named EME2000 keeps its label. The ITRS
+    /// Maps the frame of a participant state onto a CDM REF_FRAME. The axes of the ICRF are labelled GCRF, the
+    /// CDM's name for them; no frame bias is involved. A frame named EME2000 keeps its label. The ITRS
     /// (an <see cref="ItrsFrame"/>, #994) is labelled ITRF, the CDM's only terrestrial value, which
     /// <see cref="Cdm.ToStateVector"/> reads back as the Earth's body-fixed frame of the process.
     /// </summary>
@@ -527,14 +527,12 @@ internal static class CdmExporter
         var frameName = frame.Name;
         return frameName.ToUpperInvariant() switch
         {
-            "J2000" => CdmReferenceFrame.Gcrf,
             "ICRF" => CdmReferenceFrame.Gcrf,
-            "GCRF" => CdmReferenceFrame.Gcrf,
             "EME2000" => CdmReferenceFrame.Eme2000,
             "ITRF" => CdmReferenceFrame.Itrf,
             "ITRF93" => CdmReferenceFrame.Itrf,
             _ => throw new InvalidOperationException(
-                $"CDM export only supports J2000/ICRF/GCRF/EME2000/ITRF participant states. Encounter state frame '{frameName}' is not supported.")
+                $"CDM export only supports ICRF/GCRF/EME2000/ITRF participant states. Encounter state frame '{frameName}' is not supported.")
         };
     }
 

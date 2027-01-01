@@ -101,7 +101,7 @@ public class MemoryDataProvider : IDataProvider
     // The orientation of a frame the provider knows by definition, labelled with the frame given, or null (#559)
     private static StateOrientation DefinedOrientationToIcrf(in Time date, Frame frame)
     {
-        if (HasIcrfAxes(frame))
+        if (frame == Frame.ICRF)
         {
             return new StateOrientation(Quaternion.Identity, Vector3.Zero, date, frame);
         }
@@ -115,13 +115,11 @@ public class MemoryDataProvider : IDataProvider
         return null;
     }
 
-    // ICRF and GCRF share their axes (#543): a frame of either name, in any case, needs no rotation
-    private static bool HasIcrfAxes(Frame frame) => frame == Frame.ICRF || frame == Frame.GCRF;
 
     // The orientation of a frame to ICRF for a state of this provider: the identity for the ICRF axes (the stored states are
     // ICRF; nothing can be stored under their names, #744), the provider's own orientation otherwise
     private StateOrientation OrientationToIcrfForStates(in Time date, Frame frame) =>
-        HasIcrfAxes(frame) ? null : FrameTransformationToIcrf(date, frame);
+        frame == Frame.ICRF ? null : FrameTransformationToIcrf(date, frame);
 
     // The stored state of the target about the solar system barycentre, in ICRF: a state stored in another frame is rotated
     // to ICRF by the orientation of its frame at the date, r' = R r, v' = R v - (R ω) × r' (OrbitalParameters.ToFrame)
@@ -305,10 +303,10 @@ public class MemoryDataProvider : IDataProvider
     public void AddStateOrientationToIcrf(Frame frame, Time epoch, StateOrientation stateOrientation)
     {
         ArgumentNullException.ThrowIfNull(frame);
-        if (HasIcrfAxes(frame) || SpiceApi.ManagedFrame(frame) != null || IsItrsName(frame))
+        if (frame == Frame.ICRF || SpiceApi.ManagedFrame(frame) != null || IsItrsName(frame))
         {
             throw new ArgumentException(
-                $"The provider defines the frame {frame.Name} and never reads its stored orientations: ICRF and GCRF are the identity, TEME, CIRS, TIRS and ITRS the managed frames.",
+                $"The provider defines the frame {frame.Name} and never reads its stored orientations: the axes of the ICRF (GCRF about the Earth) are the identity, TEME, CIRS, TIRS and ITRS the managed frames.",
                 nameof(frame));
         }
 

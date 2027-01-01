@@ -75,7 +75,7 @@ public class TleTests
                                     $"{(stateVector.Velocity - velocity).Magnitude():E3} m/s");
         Assert.InRange((stateVector.Position - position).Magnitude(), 0.0, 0.13);
         Assert.InRange((stateVector.Velocity - velocity).Magnitude(), 0.0, 1.6e-4);
-        Assert.Equal("J2000", stateVector.Frame.Name);
+        Assert.Equal("ICRF", stateVector.Frame.Name);
         Assert.Equal(399, stateVector.Observer.NaifId);
         LabelAssert.Equal(epoch, stateVector.Epoch);
     }
@@ -125,7 +125,7 @@ public class TleTests
         // Assert.Equal(1808.0437338563306, stateVector.Velocity.X, 1);
         // Assert.Equal(998.49491137687698, stateVector.Velocity.Y, 1);
         // Assert.Equal(29.876025979417708, stateVector.Velocity.Z, 1);
-        Assert.Equal("J2000", stateVector.Frame.Name);
+        Assert.Equal("ICRF", stateVector.Frame.Name);
         Assert.Equal(399, stateVector.Observer.NaifId);
         Assert.Equal(777983660, stateVector.Epoch.TimeSpanFromJ2000().TotalSeconds, 3);
 

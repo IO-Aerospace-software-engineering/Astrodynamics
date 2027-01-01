@@ -99,7 +99,7 @@ namespace IO.Astrodynamics.Tests.CCSDS.OPM
 
             var stateVector = opmSv.ToStateVector(_earth, AstroFrame.ICRF);
 
-            Assert.Equal("J2000", stateVector.Frame.Name);
+            Assert.Equal("ICRF", stateVector.Frame.Name);
         }
 
         [Fact]

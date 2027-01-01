@@ -22,7 +22,7 @@ namespace IO.Astrodynamics.Tests.ColdStart;
 /// <remarks>
 /// After a warm-up (every path read once, at its own epoch, so that JIT and first-use allocations are done), the frames
 /// are read at <see cref="ItrfReads"/> epochs 0.5 s apart for ITRF93 (by name, a SPICE frame) and <see cref="ManagedReads"/>
-/// for each managed frame (CIRS, TIRS, TEME, GCRF, the frame of a site from coordinates), and the memory retained after a
+/// for each managed frame (CIRS, TIRS, TEME, ICRF, the frame of a site from coordinates), and the memory retained after a
 /// full collection, the frames still referenced, is compared with the memory before. Prints one MEASURE line per frame and
 /// exits 1 when one retains more than <see cref="RetainedBound"/>.
 /// </remarks>
@@ -50,7 +50,7 @@ internal static class FrameMemoryChild
             ("CIRS", Frame.CIRS, ManagedReads),
             ("TIRS", Frame.TIRS, ManagedReads),
             ("TEME", Frame.TEME, ManagedReads),
-            ("GCRF", Frame.GCRF, ManagedReads),
+            ("ICRF", Frame.ICRF, ManagedReads),
             ("site from coordinates", site.Frame, ManagedReads)
         };
 

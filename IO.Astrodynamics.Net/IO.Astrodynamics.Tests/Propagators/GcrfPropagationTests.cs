@@ -21,7 +21,7 @@ namespace IO.Astrodynamics.Tests.Propagators;
 
 /// <summary>
 /// A propagation from a GCRF state (#543). The library's GCRF has the axes of ICRF (SPICE <c>J2000</c>): the rotation
-/// between the two is the identity, with no frame bias (<see cref="GcrfFrame"/>), the IAU definition of the GCRS axes as
+/// between the two is the identity, one object, with no frame bias (<see cref="Frames.Frame.GCRF"/>), the IAU definition of the GCRS axes as
 /// those of the ICRS (IAU 2000 Resolution B1.3), with the convention, as SPICE's, that J2000 is aligned with the ICRF. A
 /// propagation from a GCRF state is then, bit for bit, that of its ICRF twin: same numbers, the forces read in the same
 /// axes, the same step sequence of RK7(8). Before the fix the propagator rejected GCRF ("must be defined in inertial
@@ -77,7 +77,7 @@ public class GcrfPropagationTests
     public void SpiceEphemeris_InGcrf_IsTheIcrfState(Aberration aberration)
     {
         // The SPICE path of an ephemeris read: the Moon and the Sun from the Earth, labelled GCRF, in Frame.GCRF and in a
-        // frame built from the name (the CLI), which is not a GcrfFrame
+        // frame built from the name (the CLI)
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         foreach (var target in new CelestialItem[] { new CelestialBody(PlanetsAndMoons.Moon), new CelestialBody(Stars.Sun) })
         {

@@ -409,7 +409,7 @@ public class PropagateTests
         Time? startEpoch = null)
     {
         var earth = new CelestialBody(399, EmbeddedGeopotential.OfDegree(degree), new EarthStandardAtmosphere());
-        var inputFrame = new Frames.Frame(frame == "ICRF" ? "J2000" : frame);
+        var inputFrame = new Frames.Frame(frame);
         var start = startEpoch ?? Time.J2000Tdb;
         if (activation == "t")
         {

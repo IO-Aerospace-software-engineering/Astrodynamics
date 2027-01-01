@@ -43,6 +43,26 @@ namespace IO.Astrodynamics.OrbitalParameters
         }
 
         /// <summary>
+        /// Osculating elements in the inertial axes of their centre: those of the ICRF, named GCRF about the Earth and ICRF about
+        /// any other body (<see cref="ReferenceSystem.InertialFrameName"/>).
+        /// </summary>
+        /// <param name="p">The semi-latus rectum, m.</param>
+        /// <param name="f">F = e cos(ω + Ω).</param>
+        /// <param name="g">G = e sin(ω + Ω).</param>
+        /// <param name="h">H = tan(i/2) cos Ω.</param>
+        /// <param name="k">K = tan(i/2) sin Ω.</param>
+        /// <param name="l0">The true longitude at the epoch, rad.</param>
+        /// <param name="observer">The centre of motion.</param>
+        /// <param name="epoch">The epoch.</param>
+        /// <remarks>The elements that the constructor with a frame gives for <see cref="Frame.ICRF"/>, with its checks; mean
+        /// elements are those of a theory, which has its frame, and are built with it. Before 14.0.0 the frame was required
+        /// (#1105).</remarks>
+        public EquinoctialElements(double p, double f, double g, double h, double k, double l0, ILocalizable observer, Time epoch)
+            : this(p, f, g, h, k, l0, observer, epoch, Frame.ICRF)
+        {
+        }
+
+        /// <summary>
         /// The elements with the perigee radius the library has already computed for them, held as given whatever P (the
         /// library's own conversions, bit for bit; #668, R23 made it internal).
         /// </summary>
@@ -445,7 +465,7 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// <summary>The epoch, the six elements and the frame, each after its title (<c>K</c> without its colon before 13.1.0, #1039).</summary>
         public override string ToString()
         {
-            return $"Epoch : {Epoch.ToString()} P : {P} F : {F} G : {G} H : {H} K : {K} L0 : {L0} Frame : {Frame.Name}";
+            return $"Epoch : {Epoch.ToString()} P : {P} F : {F} G : {G} H : {H} K : {K} L0 : {L0} Frame : {ReferenceSystem.FrameNameOf(Observer, Frame)}";
         }
 
         #endregion

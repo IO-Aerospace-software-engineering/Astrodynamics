@@ -155,8 +155,8 @@ public class FrameTests
     [Fact]
     public void Create()
     {
-        Frames.Frame frame = new Frames.Frame("J2000");
-        Assert.Equal("J2000", frame.Name);
+        Frames.Frame frame = new Frames.Frame("ECLIPJ2000");
+        Assert.Equal("ECLIPJ2000", frame.Name);
         Assert.Throws<ArgumentException>(() => new Frames.Frame(""));
     }
 
@@ -281,7 +281,7 @@ public class FrameTests
     [Fact]
     public void FrameToString()
     {
-        Assert.Equal("J2000", Frames.Frame.ICRF.ToString());
+        Assert.Equal("ICRF", Frames.Frame.ICRF.ToString());
     }
 
     [Fact]
@@ -302,7 +302,7 @@ public class FrameTests
     public static TheoryData<string, string> SameFramePairs => new()
     {
         { "GCRF", "GCRF" }, { "GCRF", "gcrf" }, { "CIRS", "CIRS" }, { "CIRS", "cirs" }, { "TIRS", "TIRS" }, { "TEME", "TEME" },
-        { "TEME", "Teme" }, { "ICRF", "J2000" }, { "ICRF", "j2000" }, { "ECLIPTIC_J2000", "ECLIPJ2000" }
+        { "TEME", "Teme" }, { "ICRF", "J2000" }, { "ICRF", "j2000" }, { "ICRF", "ICRF" }, { "ICRF", "gcrf" }, { "ECLIPTIC_J2000", "ECLIPJ2000" }
     };
 
     private static Frames.Frame Static(string name) => name switch
@@ -345,12 +345,12 @@ public class FrameTests
     public void FramesOfOtherNames_AreDifferent_ForEveryRelation()
     {
         // Every pair of distinct names among the frames of the library, and a frame built by another name: different for
-        // every relation. ICRF is named J2000: "ICRF" is another name. Null is equal to null only
+        // every relation. GCRF is another name of ICRF, EME2000 is not. Null is equal to null only
         Frames.Frame[] frames =
         [
-            Frames.Frame.ICRF, Frames.Frame.GCRF, Frames.Frame.CIRS, Frames.Frame.TIRS, Frames.Frame.TEME, Frames.Frame.ECLIPJ2000,
+            Frames.Frame.ICRF, Frames.Frame.CIRS, Frames.Frame.TIRS, Frames.Frame.TEME, Frames.Frame.ECLIPJ2000,
             Frames.Frame.ECLIPB1950, Frames.Frame.B1950, Frames.Frame.FK4, Frames.Frame.GALACTIC, new Frames.Frame("ITRF93"),
-            new Frames.Frame("ICRF"), new Frames.Frame("TEME_OF_DATE")
+            new Frames.Frame("EME2000"), new Frames.Frame("TEME_OF_DATE")
         ];
         for (int i = 0; i < frames.Length; i++)
         {
@@ -451,7 +451,7 @@ public class FrameTests
         // No frame of the library but the spacecraft's holds a collection
         foreach (var type in new[]
                  {
-                     typeof(Frames.Frame), typeof(CirsFrame), typeof(TirsFrame), typeof(TemeFrame), typeof(GcrfFrame),
+                     typeof(Frames.Frame), typeof(CirsFrame), typeof(TirsFrame), typeof(TemeFrame), typeof(ItrsFrame),
                      typeof(IO.Astrodynamics.Surface.SiteFrame)
                  })
         {

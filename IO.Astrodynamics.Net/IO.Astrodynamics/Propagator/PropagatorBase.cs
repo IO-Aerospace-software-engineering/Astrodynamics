@@ -746,7 +746,7 @@ public abstract class PropagatorBase : IPropagator
     /// is nested in a run on it (#793): nothing changes. Or the run re-checks what <see cref="Spacecraft.SetManeuvers"/> checks
     /// (decision 46 of #668, decided by S. Guillet, 2026-11-23): the maneuver chain of the spacecraft is a cycle, a guard
     /// of its walks (#585); the constructor checks it too. Or an impulse of the chain has its target orbit in another
-    /// frame than the frame the propagator integrates in (GCRF and ICRF counting as one, third review of #685), the
+    /// frame than the frame the propagator integrates in (#685), the
     /// spacecraft having been given another initial orbit after its plan was set (#685; the constructor throws
     /// <see cref="ArgumentException"/> for those it sees); or a maneuver draws on a tank that is not the spacecraft's
     /// (#676), or is not in its plan; or the spacecraft holds other initial orbital parameters than those the propagator
@@ -1679,7 +1679,7 @@ public abstract class PropagatorBase : IPropagator
 
     // The inertial frames a propagation runs in (ValidateInertialFrame)
     internal static bool IsInertialPropagationFrame(Frame frame) =>
-        frame == Frame.ICRF || frame == Frame.GCRF || frame == Frame.B1950 || frame == Frame.FK4
+        frame == Frame.ICRF || frame == Frame.B1950 || frame == Frame.FK4
         || frame == Frame.ECLIPJ2000 || frame == Frame.ECLIPB1950 || frame == Frame.GALACTIC;
 
     /// <summary>
@@ -1713,24 +1713,13 @@ public abstract class PropagatorBase : IPropagator
     internal static Frame PropagationFrame(OrbitalParameters.OrbitalParameters initial) =>
         initial is OrbitalParameters.Tle || IsOsculatingTeme(initial) ? Frame.ICRF : initial.Frame;
 
-    /// <summary>
-    /// Whether the components of a state in <paramref name="a"/> are those of the state in <paramref name="b"/>: the same
-    /// frame (by name, <see cref="Frame.Equals(Frame)"/>), or ICRF (SPICE <c>J2000</c>) and GCRF, which the library gives
-    /// the same axes (<see cref="GcrfFrame"/>, the identity rotation; third review of #685). A frame built by either name,
-    /// in any case, counts. No other pair of frames counts, whatever their rotation.
-    /// </summary>
-    internal static bool SameAxes(Frame a, Frame b) => a == b || (IsIcrfAxes(a) && IsIcrfAxes(b));
-
-    private static bool IsIcrfAxes(Frame frame) => frame == Frame.ICRF || frame == Frame.GCRF;
-
     private static bool IsOsculatingTeme(OrbitalParameters.OrbitalParameters initial) =>
         initial is not OrbitalParameters.Tle && initial.ElementsType == OrbitalElementsType.Osculating &&
         SpiceApi.IsTeme(initial.Frame);
 
     /// <summary>
     /// The target orbits of the impulses of a spacecraft are compared with the integrated state, in the frame the
-    /// spacecraft is propagated in (<see cref="PropagationFrame"/>), or in GCRF for ICRF and the reverse, which share their
-    /// axes (<see cref="SameAxes"/>, third review of #685): a target in any other frame is rejected before anything
+    /// spacecraft is propagated in (<see cref="PropagationFrame"/>): a target in any other frame is rejected before anything
     /// runs, on every spacecraft (#685), when the propagator is built (<see cref="ArgumentException"/>) and again when it
     /// propagates, against the frame of its integration (<see cref="InvalidOperationException"/>: a maneuver attached to the
     /// spacecraft after the propagator was built, the state of the spacecraft), and by
@@ -1748,28 +1737,29 @@ public abstract class PropagatorBase : IPropagator
         var initial = spacecraft.InitialOrbitalParameters;
         foreach (var maneuver in maneuvers)
         {
-            if (maneuver is ImpulseManeuver { TargetOrbit: { } target } && !SameAxes(target.Frame, propagationFrame))
+            if (maneuver is ImpulseManeuver { TargetOrbit: { } target } && target.Frame != propagationFrame)
             {
                 string start;
+                string propagated = ReferenceSystem.FrameNameOf(initial.Observer, propagationFrame);
                 if (propagationFrame != PropagationFrame(initial))
                 {
                     // The initial orbit was changed after the propagator was built, which keeps the frame it was built with
-                    start = $"is propagated in {propagationFrame.Name} by this propagator";
+                    start = $"is propagated in {propagated} by this propagator";
                 }
                 else if (propagationFrame == initial.Frame)
                 {
-                    start = $"whose initial orbit is in {propagationFrame.Name}, is propagated in {propagationFrame.Name}";
+                    start = $"whose initial orbit is in {propagated}, is propagated in {propagated}";
                 }
                 else
                 {
-                    start = $"whose initial orbit is a TLE or a TEME state, is propagated in {propagationFrame.Name}";
+                    start = $"whose initial orbit is a TLE or a TEME state, is propagated in {propagated}";
                 }
 
                 var fix = propagationFrame == Frame.ICRF ? "Frame.ICRF"
                     : propagationFrame == initial.Frame ? "spacecraft.InitialOrbitalParameters.Frame"
                     : $"new Frame(\"{propagationFrame.Name}\")";
-                return $"The target orbit of the {maneuver.GetType().Name} is in {target.Frame.Name}, and {spacecraft.Name}, {start}: " +
-                       $"give the target in {propagationFrame.Name} (targetOrbit.ToFrame({fix})).";
+                return $"The target orbit of the {maneuver.GetType().Name} is in {ReferenceSystem.FrameNameOf(target.Observer, target.Frame)}, and {spacecraft.Name}, {start}: " +
+                       $"give the target in {propagated} (targetOrbit.ToFrame({fix})).";
             }
 
             // One body, one gravitational parameter: a target orbit about a body of another GM is the orbit of another system

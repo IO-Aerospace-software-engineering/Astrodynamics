@@ -9,14 +9,22 @@
 var sv = new StateVector(
     new Vector3(6800000.0, 0.0, 0.0),
     new Vector3(0.0, 8000.0, 0.0),
-    earth, epoch, Frame.ICRF);
+    earth, epoch);
+```
+
+The state is on the axes of the ICRF, which are called GCRF about the Earth ([Frames](frames.md#icrf-gcrf-and-eme2000)). Name the frame
+for other axes, before the covariance:
+
+```csharp
+// Inputs: position and velocity (Vector3), earth (CelestialBody), epoch (Time)
+var inEarthFrame = new StateVector(position, velocity, earth, epoch, Frame.ITRF93);
 ```
 
 An optional 6x6 covariance matrix can be attached:
 
 ```csharp
 // Inputs: position and velocity (Vector3), earth (CelestialBody), epoch (Time), covarianceMatrix (Matrix)
-var sv = new StateVector(position, velocity, earth, epoch, Frame.ICRF, covarianceMatrix);
+var sv = new StateVector(position, velocity, earth, epoch, covarianceMatrix);
 ```
 
 The covariance is 6x6, in `m²`, `m²/s` and `m²/s²`, ordered `X, Y, Z, X_DOT, Y_DOT, Z_DOT` in the frame of the

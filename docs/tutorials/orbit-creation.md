@@ -21,7 +21,7 @@ var epoch = new Time(2024, 6, 21, 12, 0, 0, TimeScale.TDB);
 var sv = new StateVector(
     new Vector3(6800000.0, 0.0, 0.0),
     new Vector3(0.0, 8000.0, 0.0),
-    earth, epoch, Frame.ICRF);
+    earth, epoch);
 ```
 
 Position is in meters, velocity in meters per second. The observer (central body), epoch, and reference frame complete the orbit definition.

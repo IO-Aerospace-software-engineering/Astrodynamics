@@ -1191,7 +1191,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// attitude, points an instrument of another spacecraft, compared by reference (#797, decision 66 of #668, decided by
         /// S. Guillet, 2026-11-23: the run pointed that instrument's boresight); or, for
         /// an impulse, has its target
-        /// orbit in another frame than the one the spacecraft is propagated in (GCRF and ICRF counting as one, #685). Nothing
+        /// orbit in another frame than the one the spacecraft is propagated in (#685). Nothing
         /// changes.</exception>
         public void SetManeuvers(params Maneuver.Maneuver[] maneuvers)
         {
@@ -2564,7 +2564,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// </para>
         /// <para>
         /// The state is written in the frame of the initial orbital parameters, and <c>REF_FRAME</c> carries the CCSDS name
-        /// of that frame (#339). The axes of the ICRF (<see cref="Frame.ICRF"/> or <see cref="Frame.GCRF"/>) are named by the centre
+        /// of that frame (#339). The axes of the ICRF (<see cref="Frame.ICRF"/>) are named by the centre
         /// of the orbit: <c>GCRF</c> about the Earth, <c>ICRF</c> about any other body (before 13.5.0 <c>ICRF</c> for
         /// <see cref="Frame.ICRF"/> whatever the centre), or by <see cref="OpmExportOptions.ReferenceFrame"/>, the values being the
         /// same. Another frame keeps its own name. The state of a TLE or of an initial orbit in TEME is turned to these axes, its

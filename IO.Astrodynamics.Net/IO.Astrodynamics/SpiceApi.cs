@@ -286,11 +286,9 @@ public class SpiceApi
     internal static long KernelPoolGeneration => Interlocked.Read(ref _kernelPoolGeneration);
 
     /// <summary>
-    /// The name SPICE knows the axes of an inertial frame by. GCRF is not a SPICE frame: it has the axes of ICRF
-    /// (SPICE <c>J2000</c>), the identity rotation of <see cref="GcrfFrame"/>, so a frame named GCRF, <see cref="Frame.GCRF"/>
-    /// or <c>new Frame("GCRF")</c>, is handed to SPICE as <c>J2000</c>, and what SPICE returns is labelled with the frame
-    /// the caller gave (#543). The name is compared ignoring case, as SPICE compares frame names. Every other name is
-    /// handed as it is.
+    /// The name SPICE knows the axes of an inertial frame by: <c>J2000</c> for the axes of the ICRF, <see cref="Frame.ICRF"/>, which
+    /// the library names ICRF or, about the Earth, GCRF, two names SPICE does not know (#543, #1105); what SPICE returns is labelled with the
+    /// frame the caller gave. Every other name is handed as it is.
     /// </summary>
     /// <remarks>
     /// The frame of a kernel-backed spacecraft (<see cref="Spacecraft.IsSpiceBacked"/>) is handed by the name the loaded
@@ -311,10 +309,10 @@ public class SpiceApi
         if (frame is Body.Spacecraft.SpacecraftFrame { Spacecraft.IsSpiceBacked: true } or Surface.SiteFrame { Site.IsSpiceBacked: true } &&
             frame.Id is { } id)
         {
-            return KernelFrameName(id) ?? frame.Name;
+            return KernelFrameName(id) ?? frame.SpiceName;
         }
 
-        return string.Equals(frame.Name, Frame.GCRF.Name, StringComparison.OrdinalIgnoreCase) ? Frame.ICRF.Name : frame.Name;
+        return frame.SpiceName;
     }
 
     /// <summary>
@@ -375,8 +373,8 @@ public class SpiceApi
     /// for a frame SPICE does not know, whose transformation throws. The library's frames
     /// (<see cref="ManagedReadFrame"/>): the site of a <see cref="Surface.SiteFrame"/>, the spacecraft of a
     /// <see cref="Body.Spacecraft.SpacecraftFrame"/>, the Earth for TEME, CIRS, TIRS and an <see cref="ItrsFrame"/>. Any other frame: SPICE's centre
-    /// (<c>namfrm_c</c>, <c>frinfo_c</c>, through <c>GetFrameInfoProxy</c>), none for its inertial class (GCRF is handed as
-    /// J2000, <see cref="SpiceFrameName"/>). Read under the lock at each call, so that a frame kernel loaded since is read.
+    /// (<c>namfrm_c</c>, <c>frinfo_c</c>, through <c>GetFrameInfoProxy</c>), none for its inertial class (the axes of the ICRF,
+    /// handed as J2000, included, <see cref="SpiceFrameName"/>). Read under the lock at each call, so that a frame kernel loaded since is read.
     /// </summary>
     internal static int? NonInertialFrameCenter(Frame frame)
     {
@@ -618,8 +616,8 @@ public class SpiceApi
     }
 
     /// <summary>
-    /// The message of a frame name the loaded kernels do not define; for ICRF and EME2000, which are no SPICE names (the
-    /// library keeps them as other names, frames.md), it names <see cref="Frame.ICRF"/>.
+    /// The message of a frame name the loaded kernels do not define; for EME2000, which is no SPICE name nor a public frame
+    /// of the library (frames.md), it names <see cref="Frame.ICRF"/>.
     /// </summary>
     internal static string UnknownFrameMessage(string name) =>
         WithIcrfHint(name, $"'{name}' is not a frame of the loaded kernels: SPICE knows no frame of that name.");
@@ -640,12 +638,12 @@ public class SpiceApi
         new(UnknownFrameMessage(frame.Name), paramName, e.InnerException);
 
     /// <summary>
-    /// <paramref name="message"/>, followed for the names ICRF and EME2000 by a pointer to <see cref="Frame.ICRF"/>: the two
-    /// names stay other names than J2000 (frames.md), a frame of either converting nowhere (R25 of #668).
+    /// <paramref name="message"/>, followed for the name EME2000 by a pointer to <see cref="Frame.ICRF"/>: a frame of that
+    /// name converts nowhere (R25 of #668).
     /// </summary>
     internal static string WithIcrfHint(string name, string message) =>
-        string.Equals(name, "ICRF", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "EME2000", StringComparison.OrdinalIgnoreCase)
-            ? message + " Use Frame.ICRF, the ICRF, which SPICE names J2000 (EME2000 is 23 mas from it: the CCSDS messages in EME2000 are turned to it when they are read)."
+        string.Equals(name, "EME2000", StringComparison.OrdinalIgnoreCase)
+            ? message + " Use Frame.ICRF, the axes SPICE names J2000 (EME2000 is 23 mas from it: the CCSDS messages in EME2000 are turned to it when they are read)."
             : message;
 
     /// <summary>The last error message of the native proxy layer, or a generic message when it holds none.</summary>
@@ -2026,10 +2024,10 @@ public class SpiceApi
         lock (lockObject)
         {
             string frontFrameName = frontShape == ShapeType.Ellipsoid
-                ? frontFrame?.Name ?? ReadCelestialBodyInfo(frontBodyId, nameof(frontBodyId)).FrameName
+                ? frontFrame?.SpiceName ?? ReadCelestialBodyInfo(frontBodyId, nameof(frontBodyId)).FrameName
                 : string.Empty;
             string targetFrameName = targetShape == ShapeType.Ellipsoid
-                ? targetFrame?.Name ?? ReadCelestialBodyInfo(targetId, nameof(targetId)).FrameName
+                ? targetFrame?.SpiceName ?? ReadCelestialBodyInfo(targetId, nameof(targetId)).FrameName
                 : string.Empty;
             // The frames given that gfoclt reads, those of an ellipsoid: a name SPICE does not know names its parameter
             var givenFrames = new List<(string, Frame, string)>(2);
@@ -2221,12 +2219,12 @@ public class SpiceApi
             {
                 return RunWindowSearch(searchWindow, (Window[] windows, int capacity, out int count) =>
                     FindWindowsOnIlluminationConstraintProxy(searchWindow.Convert(), observerId,
-                        illuminationSourceId.ToString(), targetBodyId, fixedFrame.Name,
+                        illuminationSourceId.ToString(), targetBodyId, fixedFrame.SpiceName,
                         // The native layer hands the altitude to georec_c beside a radius in km (#488)
                         (planetodetic with { Altitude = planetodetic.Altitude / 1000.0 }).Convert(),
                         illuminationType.GetDescription(), relation, value, adjustValue,
                         aberration.GetDescription(), stepSize.TotalSeconds, method, windows, capacity, out count),
-                    (fixedFrame.Name, fixedFrame, nameof(fixedFrame)));
+                    (fixedFrame.SpiceName, fixedFrame, nameof(fixedFrame)));
             }
         });
     }
@@ -2259,10 +2257,10 @@ public class SpiceApi
         lock (lockObject)
         {
             return RunWindowSearch(searchWindow, (Window[] windows, int capacity, out int count) =>
-                FindWindowsInFieldOfViewConstraintProxy(searchWindow.Convert(), observerId, instrumentId, targetId, targetFrame.Name,
+                FindWindowsInFieldOfViewConstraintProxy(searchWindow.Convert(), observerId, instrumentId, targetId, targetFrame.SpiceName,
                     targetShape.GetDescription(), aberration.GetDescription(), stepSize.TotalSeconds, windows, capacity, out count),
                 // gftfov reads the target frame of an ellipsoid only (Detailed_Input tframe)
-                targetShape == ShapeType.Ellipsoid ? [(targetFrame.Name, targetFrame, nameof(targetFrame))] : []);
+                targetShape == ShapeType.Ellipsoid ? [(targetFrame.SpiceName, targetFrame, nameof(targetFrame))] : []);
         }
     }
 
@@ -2325,7 +2323,7 @@ public class SpiceApi
         {
             // A managed frame is read in J2000, then rotated (#558)
             managed = ManagedReadFrame(frame);
-            string frameName = managed == null ? SpiceFrameName(frame) : Frame.ICRF.Name;
+            string frameName = managed == null ? SpiceFrameName(frame) : Frame.ICRF.SpiceName;
             foreach (var chunk in grid.Chunk(WindowReadChunk))
             {
                 double[] epochs = TdbSeconds(chunk);
@@ -2484,7 +2482,7 @@ public class SpiceApi
     /// native window proxy in chunks of <see cref="EphemerisPointsChunk"/> epochs, one lock each (#956, the grid of the
     /// ephemeris cache of a propagation, read one epoch per lock before): each epoch read as
     /// <see cref="ReadEphemerisRaw"/> reads it, the same TDB seconds (<see cref="TdbSeconds"/>), the same frame name
-    /// (<see cref="SpiceFrameName"/>, J2000 for GCRF) and the same native <c>spkezr_c</c>, so the same doubles.
+    /// (<see cref="SpiceFrameName"/>, J2000 for the axes of the ICRF) and the same native <c>spkezr_c</c>, so the same doubles.
     /// </summary>
     /// <returns>False, nothing thrown, where the read of one epoch is not SPICE's alone, a frame whose reads are the
     /// library's (<see cref="ManagedReadFrame"/>), or SPICE fails at an epoch (a false return or a state that is not
@@ -2976,7 +2974,7 @@ public class SpiceApi
         lock (lockObject)
         {
             managed = ManagedReadFrame(frame);
-            string frameName = managed == null ? SpiceFrameName(frame) : Frame.ICRF.Name;
+            string frameName = managed == null ? SpiceFrameName(frame) : Frame.ICRF.SpiceName;
             stateVector = ReadEphemerisAtGivenEpochProxy(epoch.ToTdb().TimeSpanFromJ2000().TotalSeconds,
                 observer.NaifId, targetId, frameName, aberration.GetDescription());
             ThrowOnFailedRead(stateVector, frameName, frame);

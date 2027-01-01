@@ -62,7 +62,7 @@ public class BarycentreTests
                 var expected = SpiceApi.Instance.ReadEphemeris(epoch, observerId, targetId, Frames.Frame.ICRF, correction);
                 var row = csv[i + 1].Split(',');
                 Assert.Equal(epoch.ToString(), row[0]);
-                Assert.Equal("J2000", row[1]);
+                Assert.Equal(observerId == 399 ? "GCRF" : "ICRF", row[1]);
                 var position = new Math.Vector3(Real(row[2]), Real(row[3]), Real(row[4]));
                 var velocity = new Math.Vector3(Real(row[5]), Real(row[6]), Real(row[7]));
                 _output.WriteLine($"MEASURE #842 ephemeris {target} {observer} {aberration} at {epoch}: " +

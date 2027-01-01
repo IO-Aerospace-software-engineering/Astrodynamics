@@ -1,4 +1,5 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
+using IO.Astrodynamics.Body;
 using System;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.OrbitalParameters;
@@ -157,8 +158,8 @@ public static class CollisionProbability
         if (object1.Epoch != object2.Epoch || !object1.Frame.Equals(object2.Frame) || object1.Observer.NaifId != object2.Observer.NaifId)
         {
             throw new ArgumentException(
-                $"The two states must be at one instant, in one frame and about one observer: {object1.Epoch}, {object1.Frame.Name}, " +
-                $"{object1.Observer.Name} against {object2.Epoch}, {object2.Frame.Name}, {object2.Observer.Name}.", nameof(object2));
+                $"The two states must be at one instant, in one frame and about one observer: {object1.Epoch}, {ReferenceSystem.FrameNameOf(object1.Observer, object1.Frame)}, " +
+                $"{object1.Observer.Name} against {object2.Epoch}, {ReferenceSystem.FrameNameOf(object2.Observer, object2.Frame)}, {object2.Observer.Name}.", nameof(object2));
         }
 
         return object1.Frame.Equals(Frame.ICRF) ? (object1, object2) : (object1.ToFrame(Frame.ICRF), object2.ToFrame(Frame.ICRF));

@@ -28,9 +28,9 @@ public class EphemerisTests
             var res = CliRun.Ok(Ephemeris("399", "10", "--frame", "ICRF", "--aberration", "LT", "--as", "keplerian"));
 
             OutputAssert.EqualApprox(
-                CliText.Keplerian("2023-01-01T01:00:00.0000000 TDB", "J2000", 149548023692.8589, 0.016383768660595866, 0.4090475386632512, 6.283111166910646,
+                CliText.Keplerian("2023-01-01T01:00:00.0000000 TDB", "ICRF", 149548023692.8589, 0.016383768660595866, 0.4090475386632512, 6.283111166910646,
                     1.8230020944251075, 6.208211132464601) +
-                CliText.Keplerian("2023-01-01T01:01:00.0000000 TDB", "J2000", 149548005605.26834, 0.016383648084550295, 0.4090475387953283, 6.283111165029856,
+                CliText.Keplerian("2023-01-01T01:01:00.0000000 TDB", "ICRF", 149548005605.26834, 0.016383648084550295, 0.4090475387953283, 6.283111165029856,
                     1.8230010654683242, 6.20822406354363), res);
         }
     }
@@ -42,9 +42,9 @@ public class EphemerisTests
         {
             var res = CliRun.Ok(Ephemeris("399", "10"));
             Assert.Equal(
-                CliText.State("2023-01-01T01:00:00.0000000 TDB", "J2000", -25577262731.326492, 132913320450.42278, 57617007553.115654, -29812.532391293124,
+                CliText.State("2023-01-01T01:00:00.0000000 TDB", "ICRF", -25577262731.326492, 132913320450.42278, 57617007553.115654, -29812.532391293124,
                     -4864.249418137372, -2109.60702632249) +
-                CliText.State("2023-01-01T01:01:00.0000000 TDB", "J2000", -25579051481.302353, 132913028585.51353, 57616880972.382614, -29812.466803377927,
+                CliText.State("2023-01-01T01:01:00.0000000 TDB", "ICRF", -25579051481.302353, 132913028585.51353, 57616880972.382614, -29812.466803377927,
                     -4864.580889886812, -2109.7507418164614), res);
         }
     }
@@ -90,13 +90,13 @@ public class EphemerisTests
     public void CallInGcrf(string frame)
     {
         // GCRF has the axes of J2000 (#543): the command builds a frame from the name, which reads SPICE in J2000. The
-        // reference is the command in ICRF, SPICE's spkezr in J2000 (CallWithoutOptions); in GCRF the same states, labelled
-        // with the frame given
+        // reference is the command in ICRF, SPICE's spkezr in J2000 (CallWithoutOptions); in GCRF the same text, the
+        // states from the Sun being named ICRF whatever the name given (#1105)
         using (Configuration.Lock())
         {
             var icrf = CliRun.Ok(Ephemeris("399", "10", "--frame", "ICRF"));
             Assert.Contains("X (m) : -25577262731.326492  Y (m) : 132913320450.42278  Z (m) : 57617007553.115654", icrf);
-            Assert.Equal(icrf.Replace("Frame : J2000", $"Frame : {frame}"), CliRun.Ok(Ephemeris("399", "10", "--frame", frame)));
+            Assert.Equal(icrf, CliRun.Ok(Ephemeris("399", "10", "--frame", frame)));
         }
     }
 
@@ -139,12 +139,13 @@ public class EphemerisTests
     [Theory]
     [InlineData("ICRF")]
     [InlineData("icrf")]
+    [InlineData("GCRF")]
     [InlineData("J2000")]
     [InlineData("j2000")]
-    public void IcrfIsLabelledJ2000_OnTheSpiceAndTheSitePaths(string frame)
+    public void TheAxesOfTheIcrf_AreNamedByTheOrigin_WhateverTheNameGiven(string frame)
     {
-        // #657: one rule for the frame argument of every command (Helpers.ResolveFrame): ICRF or J2000, in any case, is
-        // Frame.ICRF, whose name is J2000; the numbers are the same
+        // #657: one rule for the frame argument of every command (Helpers.ResolveFrame): ICRF, GCRF or J2000, in any
+        // case, is Frame.ICRF, named ICRF here, no origin being the centre of the Earth (#1105); the numbers are the same
         using (Configuration.Lock())
         {
             foreach (var observer in new[] { "10", "399013" })
@@ -152,12 +153,12 @@ public class EphemerisTests
                 var lines = CliRun.Ok(Ephemeris(observer == "10" ? "399" : "301", observer, "--frame", frame))
                     .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
                 Assert.Equal(2, lines.Length);
-                Assert.All(lines, line => Assert.Equal("J2000", CliText.Text(line, "Frame")));
+                Assert.All(lines, line => Assert.Equal("ICRF", CliText.Text(line, "Frame")));
             }
 
             var orientation = CliRun.Ok("orientation", "399", "-K", "Data", "--begin", new Time(2023, 01, 01, 1, 0, 0, TimeScale.TDB).ToString(),
                 "--end", new Time(2023, 01, 01, 1, 1, 0, TimeScale.TDB).ToString(), "--step", "00:01:00", "--frame", frame);
-            Assert.All(CliText.Lines(orientation), line => Assert.Equal("J2000", CliText.Text(line, "Frame")));
+            Assert.All(CliText.Lines(orientation), line => Assert.Equal("ICRF", CliText.Text(line, "Frame")));
         }
     }
 
@@ -171,9 +172,9 @@ public class EphemerisTests
             var res = CliRun.Ok(Ephemeris("301", "399013"));
 
             OutputAssert.EqualApprox(
-                CliText.State("2023-01-01T01:00:00.0000000 TDB", "J2000", 318432518.66904956, 201167633.45658574, 78470616.8558369, -525.6735216135344,
+                CliText.State("2023-01-01T01:00:00.0000000 TDB", "ICRF", 318432518.66904956, 201167633.45658574, 78470616.8558369, -525.6735216135344,
                     374.6728331151655, 423.04259903334116) +
-                CliText.State("2023-01-01T01:01:00.0000000 TDB", "J2000", 318401024.1503668, 201190109.75510025, 78495998.30144708, -524.1437266303659,
+                CliText.State("2023-01-01T01:01:00.0000000 TDB", "ICRF", 318401024.1503668, 201190109.75510025, 78495998.30144708, -524.1437266303659,
                     374.538327456151, 423.00558627606205), res);
         }
     }
@@ -218,7 +219,7 @@ public class EphemerisTests
             Assert.Equal(3, csv.Length);
             var row = csv[1].Split(',');
             Assert.Equal("2023-01-01T01:00:00.0000000 TDB", row[0]);
-            Assert.Equal("J2000", row[1]);
+            Assert.Equal("ICRF", row[1]);
             Assert.Equal(-25577262731.326492, double.Parse(row[2], CultureInfo.InvariantCulture));
             Assert.Equal(-2109.60702632249, double.Parse(row[7], CultureInfo.InvariantCulture));
 
@@ -328,7 +329,7 @@ public class EphemerisTests
                     // in X, 1.487e-16 relative, the same on Linux x64, Windows x64 and macOS arm64, CI run 43773937161,
                     // 2026-11-15); threshold twice that, rounded up at the second digit
                     var line = res.Split(Environment.NewLine)[0];
-                    Assert.StartsWith($"Epoch : {begin}  Frame : J2000  X (m) : ", line);
+                    Assert.StartsWith($"Epoch : {begin}  Frame : ICRF  X (m) : ", line);
                     var printed = Position(line);
                     _output.WriteLine($"MEASURE CLI site ephemeris against SpiceApi.ReadEphemeris: X {System.Math.Abs(printed.X - expected.Position.X):E3} m, " +
                                       $"relative {(printed - expected.Position).Magnitude() / expected.Position.Magnitude():E3}");
@@ -380,7 +381,7 @@ public class EphemerisTests
                 var expected = SpiceApi.Instance.ReadEphemeris(begin, 398989, 301, Frames.Frame.ICRF, Aberration.None);
                 Assert.Equal("NOTO", expected.Observer.Name);
                 var line = res.Split(Environment.NewLine)[0];
-                Assert.StartsWith($"Epoch : {begin}  Frame : J2000  X (m) : ", line);
+                Assert.StartsWith($"Epoch : {begin}  Frame : ICRF  X (m) : ", line);
                 var printed = Position(line);
                 _output.WriteLine($"MEASURE #750 CLI NOTO ephemeris against SpiceApi.ReadEphemeris: {(printed - expected.Position).Magnitude():E3} m");
                 // The printed digits of the state, its shortest round trip (the same read)

@@ -142,7 +142,7 @@ build it: `new CelestialBody(399)` reads the kernels once.
 
 | Constant | Description |
 |----------|-------------|
-| `Frame.GCRF` | ICRS axes centred on the Earth: the axes of `Frame.ICRF`, the identity rotation, no frame bias |
+| `Frame.GCRF` | `Frame.ICRF`, by the name of its axes about the Earth |
 | `Frame.CIRS` | Celestial intermediate reference system (CIO-based precession-nutation) |
 | `Frame.TIRS` | Terrestrial intermediate reference system (adds Earth rotation angle) |
 

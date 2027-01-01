@@ -560,7 +560,7 @@ public partial class SpiceApiTest
     [InlineData(Aberration.CnS)]
     public void ReadEphemeris_InGcrf_IsTheJ2000Read(Aberration aberration)
     {
-        // GCRF has the axes of J2000 (GcrfFrame): the reference is SPICE's read of the Moon from the Earth in J2000, at an
+        // GCRF has the axes of J2000 (Frame.GCRF): the reference is SPICE's read of the Moon from the Earth in J2000, at an
         // epoch and over a window; a read in GCRF is the same numbers, labelled with the frame the caller gave
         var epoch = new TimeSystem.Time(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
         var window = new Window(epoch, epoch.AddSeconds(120.0));

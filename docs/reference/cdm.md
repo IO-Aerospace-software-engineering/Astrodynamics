@@ -286,9 +286,7 @@ need `AllowStaleCovariance`.
 
 ### Reference frame
 
-States in `Frame.ICRF` (SPICE `J2000`) and `Frame.GCRF` are written with `REF_FRAME = GCRF`. Both
-frames share the ICRF axes, so the label is exact and the same state gives the same CDM content in
-either frame. A state in a frame named `EME2000` is labelled `EME2000`, and a state in `ITRF93` or in an
+States in `Frame.ICRF`, which `Frame.GCRF` is, are written with `REF_FRAME = GCRF`, the name of these axes in a CDM, which has no `ICRF`. A state in a frame named `EME2000` is labelled `EME2000`, and a state in `ITRF93` or in an
 `ItrsFrame` (the Earth's frame with Earth orientation parameters set,
 [#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)) is labelled `ITRF`; a state in
 `ITRF` is read back by `ToStateVector` in the Earth's body-fixed frame of the process, the ITRS with the setting and

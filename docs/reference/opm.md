@@ -204,7 +204,7 @@ written as its clock reading under every time system. The library's own conversi
 
 | Method | Description |
 |--------|-------------|
-| `Opm.CreateFromStateVector(objectName, objectId, stateVector, originator?)` | Create from a state vector; writes `REF_FRAME` as the CCSDS name of the state's frame: for `Frame.ICRF` and `Frame.GCRF`, the same axes, `GCRF` about the Earth and `ICRF` about another centre ([ICRF, GCRF And EME2000](frames.md#icrf-gcrf-and-eme2000); before 13.5.0 `ICRF` for `Frame.ICRF` whatever the centre), the frame's own name otherwise (`ECLIPJ2000`, ...); a state in TEME is turned to these axes at its epoch with its covariance ([#1057](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1057); `TEME` before 13.1.0), `ITRF2000` for an `ItrsFrame` ([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)); `J2000` before 11.0.0 ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339)), a name now read as [EME2000](#a-message-in-eme2000) |
+| `Opm.CreateFromStateVector(objectName, objectId, stateVector, originator?)` | Create from a state vector; writes `REF_FRAME` as the CCSDS name of the state's frame: for `Frame.ICRF`, `GCRF` about the Earth and `ICRF` about another centre ([ICRF, GCRF And EME2000](frames.md#icrf-gcrf-and-eme2000); before 13.5.0 `ICRF` for `Frame.ICRF` whatever the centre), the frame's own name otherwise (`ECLIPJ2000`, ...); a state in TEME is turned to these axes at its epoch with its covariance ([#1057](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1057); `TEME` before 13.1.0), `ITRF2000` for an `ItrsFrame` ([#994](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/994)); `J2000` before 11.0.0 ([#339](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/339)), a name now read as [EME2000](#a-message-in-eme2000) |
 | `Opm.CreateMinimal(...)` | Create a minimal OPM with required fields only |
 
 ### Conversion
@@ -385,7 +385,7 @@ the frame of the propagation:
 
 | Initial orbit | `REF_FRAME` and `MAN_REF_FRAME` |
 |---------------|---------------------------------|
-| In `Frame.ICRF` or `Frame.GCRF`, about the Earth | `GCRF` (`ICRF` for `Frame.ICRF` before 13.5.0) |
+| In `Frame.ICRF`, about the Earth | `GCRF` (`ICRF` for `Frame.ICRF` before 13.5.0) |
 | In one of the two, about another body | `ICRF` |
 | A TLE, or an orbit in TEME | `GCRF`: the state, its Keplerian elements and its covariance are turned to these axes at the epoch of the message, since CCSDS 502.0-B-3 keeps TEME for the OMM (3.2.3.3, 4.2.4.9; [#1057](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1057), decided by S. Guillet, 2026-12-23); the delta-V is on them already ([#675](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/675), [#841](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/841)) |
 | In another frame (`ECLIPJ2000`, ...) | The name of that frame |
@@ -488,7 +488,7 @@ opm.Save("complete_opm.xml");
 `ImpulseManeuver.ToOpmManeuverParameters` gives the OPM block of an executed impulse, which `Spacecraft.ToOpm` writes
 for each impulse ignited by its epoch. Its delta-V components are `DeltaV` in km/s, never rotated, in the inertial frame
 of the propagation that executed the impulse, and its `MAN_REF_FRAME` is by default the CCSDS name of that frame:
-after a propagation in `Frame.ICRF` or `Frame.GCRF`, `GCRF` about the Earth and `ICRF` about another body, `ECLIPJ2000` after
+after a propagation in `Frame.ICRF`, `GCRF` about the Earth and `ICRF` about another body, `ECLIPJ2000` after
 one in ECLIPJ2000, `GCRF` for a TLE or an osculating TEME spacecraft, propagated in ICRF ([#763](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/763); `EME2000` whatever the frame before 11.0.0). A `referenceFrame`
 given is written as given, the components unchanged. An impulse not executed, or re-armed by a later run, has no
 block (`InvalidOperationException`).

@@ -18,21 +18,28 @@ internal static class CliText
     internal static string Line(params (string Title, string Value)[] fields) =>
         string.Join("  ", fields.Select(x => $"{x.Title} : {x.Value}")) + Environment.NewLine;
 
-    internal static string State(StateVector sv) => State(sv.Epoch.ToString(), sv.Frame.Name, sv.Position.X, sv.Position.Y, sv.Position.Z,
+    /// <summary>
+    /// The name of the frame of an orbit (#1105): that of the frame, but the axes of the ICRF, named GCRF for positions from
+    /// the centre of the Earth and ICRF for those from any other origin.
+    /// </summary>
+    private static string FrameOf(IO.Astrodynamics.OrbitalParameters.OrbitalParameters orbit) =>
+        orbit.Frame.Name == "ICRF" && orbit.Observer.NaifId == 399 ? "GCRF" : orbit.Frame.Name;
+
+    internal static string State(StateVector sv) => State(sv.Epoch.ToString(), FrameOf(sv), sv.Position.X, sv.Position.Y, sv.Position.Z,
         sv.Velocity.X, sv.Velocity.Y, sv.Velocity.Z);
 
     internal static string State(string epoch, string frame, double x, double y, double z, double vx, double vy, double vz) =>
         Line(("Epoch", epoch), ("Frame", frame), ("X (m)", R(x)), ("Y (m)", R(y)), ("Z (m)", R(z)), ("Vx (m/s)", R(vx)), ("Vy (m/s)", R(vy)),
             ("Vz (m/s)", R(vz)));
 
-    internal static string Keplerian(KeplerianElements ke) => Keplerian(ke.Epoch.ToString(), ke.Frame.Name, ke.SemiMajorAxis(), ke.Eccentricity(),
+    internal static string Keplerian(KeplerianElements ke) => Keplerian(ke.Epoch.ToString(), FrameOf(ke), ke.SemiMajorAxis(), ke.Eccentricity(),
         ke.Inclination(), ke.AscendingNode(), ke.ArgumentOfPeriapsis(), ke.MeanAnomaly());
 
     internal static string Keplerian(string epoch, string frame, double a, double e, double i, double raan, double aop, double m) =>
         Line(("Epoch", epoch), ("Frame", frame), ("A (m)", R(a)), ("Ecc.", R(e)), ("Inc. (rad)", R(i)), ("AN (rad)", R(raan)), ("AOP (rad)", R(aop)),
             ("M (rad)", R(m)));
 
-    internal static string Equinoctial(EquinoctialElements eq) => Equinoctial(eq.Epoch.ToString(), eq.Frame.Name, eq.P, eq.F, eq.G, eq.H, eq.K, eq.L0);
+    internal static string Equinoctial(EquinoctialElements eq) => Equinoctial(eq.Epoch.ToString(), FrameOf(eq), eq.P, eq.F, eq.G, eq.H, eq.K, eq.L0);
 
     internal static string Equinoctial(string epoch, string frame, double p, double f, double g, double h, double k, double l0) =>
         Line(("Epoch", epoch), ("Frame", frame), ("P (m)", R(p)), ("F", R(f)), ("G", R(g)), ("H", R(h)), ("K", R(k)), ("L0 (rad)", R(l0)));

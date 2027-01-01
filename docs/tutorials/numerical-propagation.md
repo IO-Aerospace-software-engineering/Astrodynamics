@@ -26,7 +26,7 @@ var epoch = new Time(2024, 6, 21, 12, 0, 0, TimeScale.TDB);
 var orbit = new StateVector(
     new Vector3(6800000.0, 0.0, 0.0),
     new Vector3(0.0, 7700.0, 0.0),
-    earth, epoch, Frame.ICRF);
+    earth, epoch);
 
 var clock = new Clock("DemoClock", 65536);  // 65536 ticks per second
 var spacecraft = new Spacecraft(-1001, "DemoSat", 100.0, orbit, 10000.0, clock);
@@ -152,7 +152,7 @@ var earth = new CelestialBody(PlanetsAndMoons.Earth,
     albedo: 0.306,
     thermalEffectiveTemperature: 254.0,
     thermalEmissivity: 0.95);
-var orbit = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7700.0, 0.0), earth, epoch, Frame.ICRF);
+var orbit = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7700.0, 0.0), earth, epoch);
 var spacecraft = new Spacecraft(-1002, "RadiationSat", 100.0, orbit, 10000.0, new Clock("RadiationClock", 65536));
 
 var solution = spacecraft.Propagate(new Window(epoch, epoch.AddHours(2)), new PropagationOptions

@@ -64,7 +64,7 @@ internal static class CoordinateConversionsPage
         var svICRF = new StateVector(
             new Vector3(6800000.0, 0.0, 0.0),
             new Vector3(0.0, 7700.0, 0.0),
-            earth, epoch, Frame.ICRF);
+            earth, epoch);
 
         var svEcliptic = svICRF.ToFrame(Frame.ECLIPJ2000);
 

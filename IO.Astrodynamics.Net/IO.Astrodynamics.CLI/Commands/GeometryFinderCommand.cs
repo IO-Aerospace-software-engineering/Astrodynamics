@@ -46,7 +46,7 @@ public class GeometryFinderCommand
         string format = null,
         [Option("adjust", ValueName = "value", Description = AdjustDescription)]
         string adjust = "0",
-        [Option("frame", ValueName = "frame", Description = "Frame of the coordinates: ICRF (written J2000) or a frame of the kernels")]
+        [Option("frame", ValueName = "frame", Description = "Frame of the coordinates: ICRF (or GCRF, the same axes) or a frame of the kernels")]
         string frame = "ICRF",
         [Argument(CliValues.Unexpected, Description = "Nothing: a value with spaces is quoted, everything but the objects is an option")]
         string[] unexpected = null)

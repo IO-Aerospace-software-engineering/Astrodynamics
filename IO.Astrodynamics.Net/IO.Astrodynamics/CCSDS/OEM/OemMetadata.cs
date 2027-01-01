@@ -17,7 +17,7 @@ public sealed class OemMetadata
     /// <param name="objectId">Its international designator, or <c>UNKNOWN</c> (<c>OBJECT_ID</c>).</param>
     /// <param name="centerName">The centre of the states (<c>CENTER_NAME</c>).</param>
     /// <param name="referenceFrame">Their frame (<c>REF_FRAME</c>), by its CCSDS name: <c>GCRF</c> or <c>ICRF</c> for values in
-    /// <see cref="Frames.Frame.ICRF"/>, whose <see cref="Frames.Frame.Name"/>, <c>J2000</c>, is <c>EME2000</c> in a message (#1104).</param>
+    /// <see cref="Frames.Frame.ICRF"/>; <c>J2000</c> is <c>EME2000</c> in a message (#1104).</param>
     /// <param name="timeSystem">The time system of every date of the block (<c>TIME_SYSTEM</c>).</param>
     /// <param name="startTime">The start of the time span of the block (<c>START_TIME</c>).</param>
     /// <param name="stopTime">Its end (<c>STOP_TIME</c>).</param>

@@ -29,7 +29,7 @@ var cov = Matrix.Diagonal(
 var orbit = new StateVector(
     new Vector3(r0, 0, 0),
     new Vector3(0, v0, 0),
-    earth, Time.J2000Tdb, Frame.ICRF, cov);
+    earth, Time.J2000Tdb, cov);
 ```
 
 Use a full (non-diagonal) covariance when available from orbit determination.

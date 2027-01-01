@@ -13,7 +13,7 @@ namespace IO.Astrodynamics.ConformanceRunner.Tests;
 public class FrameCatalogTests
 {
     [Theory]
-    [InlineData("ICRF", "J2000")]
+    [InlineData("ICRF", "ICRF")]
     [InlineData("ECLIPJ2000", "ECLIPJ2000")]
     [InlineData("ITRF93", "ITRF93")]
     [InlineData("IAU_EARTH", "IAU_EARTH")]

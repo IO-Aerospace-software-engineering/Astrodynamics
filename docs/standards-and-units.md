@@ -83,8 +83,8 @@ transforms as `r' = R r` and `v' = R v - (R ω) × r'`. See [Frames & Orientatio
 !!! note
     These frames are exposed as `Frame.GCRF`, `Frame.CIRS` and `Frame.TIRS`; the ITRS as `new ItrsFrame(eop)`.
 
-- `ICRF`: shared inertial frame used throughout the API, the SPICE frame `J2000`, treated as ICRF-aligned (in a CCSDS message `J2000` is EME2000, below)
-- `GCRF`: ICRS axes centred on the Earth, the same axes as `ICRF`; the name of these axes in the OPM and the OEM of an orbit about the Earth
+- `ICRF`: shared inertial axes used throughout the API, those of the SPICE frame `J2000`, treated as ICRF-aligned (in a CCSDS message `J2000` is EME2000, below)
+- `GCRF`: the name of these axes about the Earth; `Frame.GCRF` is `Frame.ICRF`, and an orbit shows the name that goes with its centre
 - `CIRS`: celestial intermediate frame, CIO-based, IAU 2006 precession with IAU 2000B nutation; built with Earth
   orientation parameters, IAU 2006/2000A with their celestial pole offsets dX, dY (`new CirsFrame(eop)`, #993)
 - `TIRS`: terrestrial intermediate frame adding Earth rotation angle to `CIRS`
@@ -95,11 +95,11 @@ These frames are useful when you need an explicit IAU Earth-orientation chain in
 ### ICRF, GCRF And EME2000
 
 SPICE treats its `J2000` frame as aligned with the ICRF, and the DE ephemerides it carries are
-ICRF-aligned. `Frame.ICRF` is that frame, and `Frame.GCRF` shares its axes: converting between them
-is the identity. The ~23 mas IAU 2006 frame bias separates the ICRF from the mean equator and
+ICRF-aligned. `Frame.ICRF` is that frame, and `Frame.GCRF` is the same object under the name these axes have
+about the Earth. The ~23 mas IAU 2006 frame bias separates the ICRF from the mean equator and
 equinox of J2000 (EME2000), about 0.8 m on a LEO position (6,778 km) and 4.7 m on a GEO position
 (42,164 km). The values a CCSDS message gives in EME2000 are turned to `Frame.ICRF` when they are read ([#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098); before
-13.4.0 the bias was ignored), and no public frame of the library is EME2000. The name `J2000` is the ICRF in the code, as in SPICE, and
+13.4.0 the bias was ignored), and no public frame of the library is EME2000. The name `J2000` is the ICRF for SPICE and for `new Frame("J2000")`, and
 EME2000 in an OPM, an OMM or an OEM, as CCSDS 502.0-B-3 defines it ([#1104](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1104)). A `MAN_REF_FRAME` given to
 `ImpulseManeuver.ToOpmManeuverParameters` is written as given over the components of the delta-V, which
 stay in the frame of the propagation that executed the impulse; the default label names that frame (#763). See [Frames & Orientation](reference/frames.md#icrf-gcrf-and-eme2000).

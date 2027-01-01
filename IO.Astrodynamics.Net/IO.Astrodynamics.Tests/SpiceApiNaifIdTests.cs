@@ -97,7 +97,8 @@ public class SpiceApiNaifIdTests
         Assert.True(SpiceApi.KnowsFrame(new Frames.Frame("iau_earth")));
         Assert.True(SpiceApi.KnowsFrame(new Frames.Frame("ECLIPJ2000")));
         Assert.False(SpiceApi.KnowsFrame(new Frames.Frame("NOT_A_FRAME_L8")));
-        Assert.False(SpiceApi.KnowsFrame(new Frames.Frame("ICRF")));
+        Assert.True(SpiceApi.KnowsFrame(new Frames.Frame("ICRF")));
+        Assert.False(SpiceApi.KnowsFrame(new Frames.Frame("EME2000")));
         Assert.False(SpiceApi.KnowsFrame(null));
     }
 }

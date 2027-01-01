@@ -169,10 +169,9 @@ public class FrameByNameTests
     }
 
     [Theory]
-    [InlineData("ICRF")]
     [InlineData("EME2000")]
-    [InlineData("icrf")]
-    public void TheNamesIcrfAndEme2000_AreOtherNames_WhoseErrorPointsToFrameIcrf(string name)
+    [InlineData("eme2000")]
+    public void TheNameEme2000_IsAnotherFrame_WhoseErrorPointsToFrameIcrf(string name)
     {
         var e = Assert.Throws<ArgumentException>(() => SpiceApi.Instance.TransformFrame(Epoch, new Frames.Frame(name), Frames.Frame.ICRF));
         AssertUnknownFrame(e, "fromFrame", name);

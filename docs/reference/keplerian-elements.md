@@ -6,8 +6,9 @@
 
 | Constructor | Description |
 |-------------|-------------|
-| `KeplerianElements(semiMajorAxis, eccentricity, inclination, ascendingNode, argumentOfPeriapsis, meanAnomaly, observer, epoch, frame)` | Create from elements, outside [the band](#the-near-parabolic-band) |
-| `KeplerianElements(..., OrbitalElementsType)` | Create with explicit element type |
+| `KeplerianElements(semiMajorAxis, eccentricity, inclination, ascendingNode, argumentOfPeriapsis, meanAnomaly, observer, epoch)` | Create osculating elements on the axes of the [ICRF](frames.md#icrf-gcrf-and-eme2000), outside [the band](#the-near-parabolic-band) |
+| `KeplerianElements(..., frame)` | The same in another frame |
+| `KeplerianElements(..., frame, OrbitalElementsType)` | Create with explicit element type |
 
 One meaning per constructor (#668, R23): the constructor takes the six elements with the mean anomaly, a parabola is
 built from its perigee radius by `Parabolic`, and elements given with their true anomaly by `FromTrueAnomaly`. Before
@@ -33,13 +34,13 @@ gives 179.94° at e = 0.9999995).
 
 | Method | Description |
 |--------|-------------|
-| `FromTrueAnomaly(semiMajorAxis, eccentricity, inclination, ascendingNode, argumentOfPeriapsis, trueAnomaly, observer, epoch, frame)` | Osculating elements of the constructor's conics whose true anomaly is ν: M(ν) from the closed-form eccentric anomaly (`OrbitalParameters.TrueAnomalyToMeanAnomaly`), `TrueAnomaly()` ν reduced to [0, 2π), the range of the true anomaly computed from M (ν as given when in it), the state and the equinoctial elements computed from ν as given (its reduction would lose up to half an ulp of 2π, which the state near an apsis or an asymptote amplifies); `ArgumentException` (`trueAnomaly`) for a ν not finite, `ArgumentOutOfRangeException` (`trueAnomaly`) for a ν of a hyperbola whose reduction to (−π, π] is on or beyond its asymptotes |
-| `Parabolic(perigeeRadius, inclination, ascendingNode, argumentOfPeriapsis, meanAnomaly, observer, epoch, frame, eccentricity = 1.0)` | Osculating elements of a parabola, or of an orbit within 1e-6 of e = 1, from its perigee radius q: a = q / (1 − e), +∞ at e = 1, the mean anomaly Barker's; `ArgumentOutOfRangeException` (`perigeeRadius`) for a q not finite and above 0, (`eccentricity`) for an e outside the band |
+| `FromTrueAnomaly(semiMajorAxis, eccentricity, inclination, ascendingNode, argumentOfPeriapsis, trueAnomaly, observer, epoch[, frame])` | Osculating elements of the constructor's conics whose true anomaly is ν: M(ν) from the closed-form eccentric anomaly (`OrbitalParameters.TrueAnomalyToMeanAnomaly`), `TrueAnomaly()` ν reduced to [0, 2π), the range of the true anomaly computed from M (ν as given when in it), the state and the equinoctial elements computed from ν as given (its reduction would lose up to half an ulp of 2π, which the state near an apsis or an asymptote amplifies); `ArgumentException` (`trueAnomaly`) for a ν not finite, `ArgumentOutOfRangeException` (`trueAnomaly`) for a ν of a hyperbola whose reduction to (−π, π] is on or beyond its asymptotes |
+| `Parabolic(perigeeRadius, inclination, ascendingNode, argumentOfPeriapsis, meanAnomaly, observer, epoch[, frame], eccentricity = 1.0)` | Osculating elements of a parabola, or of an orbit within 1e-6 of e = 1, from its perigee radius q: a = q / (1 − e), +∞ at e = 1, the mean anomaly Barker's; `ArgumentOutOfRangeException` (`perigeeRadius`) for a q not finite and above 0, (`eccentricity`) for an e outside the band |
 
 ```csharp
 // Inputs: earth (CelestialBody), epoch (Time)
-var transfer = KeplerianElements.FromTrueAnomaly(24396e3, 0.7283, 0.1, 0.2, 0.3, Constants.Deg2Rad * 30.0, earth, epoch, Frame.ICRF);
-var flyby = KeplerianElements.Parabolic(6800e3, 0.5, 0.3, 0.2, 0.0, earth, epoch, Frame.ICRF);   // a = +Infinity
+var transfer = KeplerianElements.FromTrueAnomaly(24396e3, 0.7283, 0.1, 0.2, 0.3, Constants.Deg2Rad * 30.0, earth, epoch);
+var flyby = KeplerianElements.Parabolic(6800e3, 0.5, 0.3, 0.2, 0.0, earth, epoch);   // a = +Infinity
 Console.WriteLine($"{transfer.TrueAnomaly()} rad, {transfer.MeanAnomaly()} rad; q = {flyby.PerigeeRadius()} m");
 ```
 

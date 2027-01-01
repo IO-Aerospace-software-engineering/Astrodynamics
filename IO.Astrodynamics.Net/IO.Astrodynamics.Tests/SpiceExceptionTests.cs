@@ -58,7 +58,7 @@ public class SpiceExceptionTests : IDisposable
         var error = Assert.Throws<SpiceException>(() =>
             SpiceApi.Instance.TransformFrame(BeforeTheEarthPck, IO.Astrodynamics.Frames.Frame.ICRF, IO.Astrodynamics.Frames.Frame.ITRF93));
         Assert.Equal("SPICE(FRAMEDATANOTFOUND)", error.ShortMessage);
-        Assert.StartsWith("SPICE gives no transformation from J2000 to ITRF93 at ", error.Message);
+        Assert.StartsWith("SPICE gives no transformation from ICRF to ITRF93 at ", error.Message);
         Assert.EndsWith(": " + error.LongMessage, error.Message);
     }
 

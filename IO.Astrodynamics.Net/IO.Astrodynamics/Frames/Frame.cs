@@ -13,7 +13,26 @@ public class Frame : IEquatable<Frame>
     // The provider of a frame built by name (the provider set at its construction), null for the static SPICE frames of this
     // class, which read the provider of the process at each transform (structuring choice 1 of #668)
     private readonly IDataProvider _dataProvider;
+
+    // The name of the axes of the ICRF, and the one SPICE and its kernels give them
+    private const string IcrfName = "ICRF";
+    private const string SpiceIcrfName = "J2000";
+
+    /// <summary>The name of the frame.</summary>
+    /// <remarks>
+    /// The axes of the ICRF are <c>ICRF</c>, whichever of their three names built the frame: <c>ICRF</c>, <c>GCRF</c> or SPICE's
+    /// <c>J2000</c>, in any case. About the Earth they are named GCRF: that name belongs to a position, which has a centre, and a
+    /// state or a set of elements shows it (<see cref="Body.ReferenceSystem.InertialFrameName"/>). Before 14.0.0 the name was
+    /// <c>J2000</c>, which in a CCSDS message means another frame, EME2000 (#1105).
+    /// </remarks>
     public string Name { get; }
+
+    /// <summary>
+    /// The name handed to SPICE and written in its kernels: <c>J2000</c> for the axes of the ICRF, <see cref="Name"/> for every
+    /// other frame.
+    /// </summary>
+    internal string SpiceName => Name == IcrfName ? SpiceIcrfName : Name;
+
     public int? Id { get; }
 
     // The orientation of the last epoch the frame read (LastOrientation), replaced at each read of another epoch or after a
@@ -111,20 +130,20 @@ public class Frame : IEquatable<Frame>
     }
 
     /// <summary>
-    /// International Celestial Reference Frame (ICRF), built on the SPICE frame <c>J2000</c>.
-    /// It is the pivot of every frame transformation in the library.
+    /// International Celestial Reference Frame (ICRF): the axes every orbit is in when no frame is given, and the pivot of every
+    /// frame transformation in the library.
     /// </summary>
     /// <remarks>
-    /// SPICE names this frame <c>J2000</c> and treats it as aligned with the ICRF; the DE planetary
+    /// SPICE names these axes <c>J2000</c> and treats them as aligned with the ICRF; the DE planetary
     /// ephemerides it carries are ICRF-aligned. The library follows the same convention: the ICRF has
-    /// no epoch, and <see cref="GCRF"/> shares its axes. The ~23 mas IAU 2006 frame bias separates the
+    /// no epoch, and <see cref="GCRF"/> is another name of these axes, about the Earth. The ~23 mas IAU 2006 frame bias separates the
     /// ICRF from the mean equator and equinox of J2000 (EME2000, the dynamical frame): the
     /// CCSDS messages in EME2000 are read in this frame, their values turned by the bias (0.76 m on a LEO
     /// position, 4.73 m on a GEO position; ignored before 13.4.0). No public frame of the library is EME2000.
-    /// A CCSDS message that names its frame <c>J2000</c> means EME2000, not this frame, whose name is SPICE's
+    /// A CCSDS message that names its frame <c>J2000</c> means EME2000, not this frame, which SPICE alone names so
     /// (#1104, decided by S. Guillet, 2026-12-27).
     /// </remarks>
-    public static readonly Frame ICRF = ProcessProviderFrame("J2000");
+    public static readonly Frame ICRF = ProcessProviderFrame(IcrfName);
 
     /// <summary>
     /// Ecliptic coordinate system at epoch B1950.
@@ -160,11 +179,15 @@ public class Frame : IEquatable<Frame>
     public static readonly Frame TEME = new TemeFrame();
 
     /// <summary>
-    /// Geocentric Celestial Reference Frame (GCRF), the ICRS axes centred on the Earth.
-    /// It shares the axes of <see cref="ICRF"/>: the rotation between the two is the identity.
-    /// It is the celestial end of the IAU CIO-based chain GCRF → <see cref="CIRS"/> → <see cref="TIRS"/>.
+    /// Geocentric Celestial Reference Frame (GCRF): the axes of <see cref="ICRF"/>, the same object, under their name from the
+    /// centre of the Earth. It is the celestial end of the IAU CIO-based chain GCRF → <see cref="CIRS"/> → <see cref="TIRS"/>.
     /// </summary>
-    public static readonly Frame GCRF = new GcrfFrame();
+    /// <remarks>
+    /// A frame here is a set of axes, without an origin: the centre is that of the state (#1105; a class of its own,
+    /// <c>GcrfFrame</c>, different from <see cref="ICRF"/>, before 14.0.0). The frame bias of IAU 2006 (about 23 mas) relates these axes to the mean
+    /// equator and equinox of J2000 (EME2000); it belongs to the precession-nutation of <see cref="CirsFrame"/>.
+    /// </remarks>
+    public static readonly Frame GCRF = ICRF;
 
     /// <summary>
     /// Celestial Intermediate Reference System (CIRS), CIO-based intermediate frame.
@@ -205,6 +228,11 @@ public class Frame : IEquatable<Frame>
     // The provider this frame reads: its own, or the process's for a static SPICE frame
     private IDataProvider Provider => _dataProvider ?? Configuration.Instance.DataProvider;
 
+    /// <summary>A frame by its name: one of the library, or of the loaded kernels.</summary>
+    /// <param name="name">The name; <c>ICRF</c>, <c>GCRF</c> and SPICE's <c>J2000</c>, in any case, are the axes of
+    /// <see cref="ICRF"/>.</param>
+    /// <param name="id">The NAIF identifier of the frame, null when it has none.</param>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty.</exception>
     public Frame(string name, int? id = null)
     {
         if (string.IsNullOrEmpty(name))
@@ -214,9 +242,17 @@ public class Frame : IEquatable<Frame>
 
         _dataProvider = Configuration.Instance.DataProvider;
 
-        Name = name;
+        Name = IsIcrfAxesName(name) ? IcrfName : name;
         Id = id;
         _readFromProvider = date => ReadFromProvider(Provider, date);
+    }
+
+    // Whether a name is one of the three of the axes of the ICRF, in any case, blanks around it ignored as SPICE ignores them
+    private static bool IsIcrfAxesName(string name)
+    {
+        var trimmed = name.AsSpan().Trim();
+        return trimmed.Equals(IcrfName, StringComparison.OrdinalIgnoreCase) || trimmed.Equals("GCRF", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.Equals(SpiceIcrfName, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -259,7 +295,7 @@ public class Frame : IEquatable<Frame>
     /// Before 11.0.0 each orientation read was kept, by epoch, for the life of the frame (16.5 MB after 100 000 reads of
     /// ITRF93), and the static frames live for the whole process. An orientation added to a <see cref="MemoryDataProvider"/>
     /// at the epoch of the frame's last read is read once the frame has read another epoch.
-    /// The orientation of ICRF to itself (<see cref="ICRF"/>, or a base frame named <c>J2000</c>) is the identity, (1, 0, 0, 0)
+    /// The orientation of ICRF to itself (<see cref="ICRF"/>, or a base frame of one of its names) is the identity, (1, 0, 0, 0)
     /// and a zero angular velocity, given without asking the data provider: exactly what SPICE's <c>sxform_c</c> from J2000 to
     /// J2000 gives, read at every epoch before 12.1.0, 2.4 µs of every <see cref="ToFrame"/> with ICRF at one end; a custom
     /// provider that answered ICRF otherwise is no longer asked, as for <see cref="GetRotationToICRF"/> (#971, decided by
@@ -281,8 +317,8 @@ public class Frame : IEquatable<Frame>
         return LastOrientation(epoch, _readFromProvider);
     }
 
-    // ICRF, the frame Frame.ICRF or a base frame of its SPICE name, J2000: its orientation to itself is the identity (#971)
-    private bool IsIcrf => GetType() == typeof(Frame) && Name == ICRF.Name;
+    // ICRF, the frame Frame.ICRF or a base frame of one of its names: its orientation to itself is the identity (#971)
+    private bool IsIcrf => GetType() == typeof(Frame) && Name == IcrfName;
 
     /// <summary>
     /// Whether <see cref="GetStateOrientationToIcrf(Time)"/>, with no orientation cache active, reads SPICE by the name of
@@ -478,7 +514,7 @@ public class Frame : IEquatable<Frame>
             return;
         }
 
-        if (GetType() == typeof(Frame) && Name == ICRF.Name)
+        if (IsIcrf)
         {
             rotation = Quaternion.Identity;
             angularVelocity = Vector3.Zero;
@@ -548,7 +584,7 @@ public class Frame : IEquatable<Frame>
     /// <summary>
     /// Whether <paramref name="other"/> is the same frame: a frame is its name, compared ignoring case as SPICE compares
     /// frame names (<c>namfrm_c</c>), whatever the instance or its type (#562). <c>new Frame("TEME")</c> is
-    /// <see cref="TEME"/>, <c>new Frame("gcrf")</c> is <see cref="GCRF"/>, <c>new Frame("J2000")</c> is <see cref="ICRF"/>.
+    /// <see cref="TEME"/>, and <c>new Frame("gcrf")</c> and <c>new Frame("J2000")</c> are <see cref="ICRF"/>.
     /// </summary>
     /// <remarks>
     /// <c>==</c>, <c>!=</c>, <see cref="Equals(object)"/> and <see cref="GetHashCode"/> are this relation, so that the

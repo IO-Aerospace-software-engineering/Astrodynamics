@@ -261,7 +261,7 @@ internal static class CliValues
     }
 
     /// <summary>
-    /// The frame of a name (<see cref="Helpers.ResolveFrame"/>: ICRF or J2000 is <see cref="Frame.ICRF"/>), one the library
+    /// The frame of a name (<see cref="Helpers.ResolveFrame"/>: ICRF, GCRF or J2000 is <see cref="Frame.ICRF"/>), one the library
     /// holds or SPICE knows from its built-in frames and the loaded kernels.
     /// </summary>
     internal static Frame Frame(string text, string argument)
