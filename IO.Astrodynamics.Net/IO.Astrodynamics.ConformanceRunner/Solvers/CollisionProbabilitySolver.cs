@@ -4,6 +4,7 @@ using IO.Astrodynamics.Ccsds;
 using IO.Astrodynamics.ConformanceRunner.Models;
 using IO.Astrodynamics.ConformanceRunner.Utilities;
 using IO.Astrodynamics.Math;
+using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Ssa;
 
 namespace IO.Astrodynamics.ConformanceRunner.Solvers;
@@ -18,9 +19,10 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// <remarks>
 /// <para>
 /// The Pc is <see cref="CollisionProbability.Foster2D"/> of the two states (<c>collision_probability</c>), or
-/// <see cref="CollisionProbability.FrisbeeMax"/> when one covariance is absent (<c>maximum_collision_probability</c>);
-/// <c>remediated</c> is <see cref="EncounterQualityFlags.CovarianceRemediated"/> of the encounter, whose Pc is the same
-/// bit for bit.
+/// Frisbee's maximum of the same formula when one covariance is absent (<c>maximum_collision_probability</c>, the
+/// library's internal one): the category compares the 2D formula, which the analysis of an encounter no longer gives
+/// (#1137, <see cref="CollisionProbability.Of"/>). <c>remediated</c> is
+/// <see cref="EncounterQualityFlags.CovarianceRemediated"/> of the encounter.
 /// </para>
 /// <para>
 /// The sigmas are the square roots of the eigenvalues of the framework's encounter-plane covariance
@@ -50,7 +52,7 @@ public class CollisionProbabilitySolver : ICategorySolver
         var outputs = new Dictionary<string, object>
         {
             [oneAbsent ? "maximum_collision_probability" : "collision_probability"] = SolverOutput.Of(() =>
-                (oneAbsent ? CollisionProbability.FrisbeeMax(object1, object2, hardBodyRadius) : CollisionProbability.Foster2D(object1, object2, hardBodyRadius)) ??
+                (oneAbsent ? TwoDimensionalMaximum(object1, object2, hardBodyRadius) : CollisionProbability.Foster2D(object1, object2, hardBodyRadius)) ??
                 throw new InvalidOperationException($"The framework gives no Pc for this encounter (flags {encounter.EncounterState.QualityFlags}).")),
             ["remediated"] = encounter.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.CovarianceRemediated)
         };
@@ -63,6 +65,20 @@ public class CollisionProbabilitySolver : ICategorySolver
         outputs["encounter_plane_sigma_major_km"] = Sigma(major, clip);
         outputs["encounter_plane_sigma_minor_km"] = Sigma(minor, clip);
         return outputs;
+    }
+
+    // Frisbee's maximum of the 2D Pc, the covariance of one object given
+    private static double? TwoDimensionalMaximum(StateVector object1, StateVector object2, double hardBodyRadius)
+    {
+        var known = object1.Covariance ?? object2.Covariance;
+        if (known == null)
+        {
+            return null;
+        }
+
+        var (miss, covariance) = ConjunctionAssessment.ProjectOntoEncounterPlane(object2.Position - object1.Position,
+            object2.Velocity - object1.Velocity, known.Value.SubMatrix(0, 0, 3, 3));
+        return ConjunctionAssessment.ComputeSingleCovarianceMaximumCollisionProbability(miss, covariance, hardBodyRadius);
     }
 
     // The sigma of an eigenvalue in km, or the reason it is not the eigenvalue before the clip

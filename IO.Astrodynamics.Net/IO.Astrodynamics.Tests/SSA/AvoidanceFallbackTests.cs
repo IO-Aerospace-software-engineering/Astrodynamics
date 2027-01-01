@@ -680,8 +680,10 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         // The state on the steps of the reference; its analysis samples its ephemeris, interpolated between its outputs
         double stateError = (post.ProtectedState.Position - referenceSolution.InterpolateAt(tca).position).Magnitude();
         double missError = System.Math.Abs(post.EncounterState.MissDistanceMeters - expected.EncounterState.MissDistanceMeters);
-        double pcError = System.Math.Abs(post.CollisionRisk.ProbabilityOfCollision.Value - expected.CollisionRisk.ProbabilityOfCollision.Value) /
-                         expected.CollisionRisk.ProbabilityOfCollision.Value;
+        // The 2D Pc at the two states, the greatest one with a covariance missing, which resolves their difference to
+        // rounding; the probability of the analysis is an integral over time to 1e-5
+        double pcError = System.Math.Abs(TwoDimensionalPc(post) / TwoDimensionalPc(expected) - 1.0);
+        Assert.Equal(1.0, post.ProbabilityOfCollision!.Value / expected.ProbabilityOfCollision!.Value, 2.0e-5);
         _output.WriteLine($"{(rk78 ? "RK7(8)" : "VV")} option {option.DeltaVInertial}: TCA {tcaError:E2} s, state {stateError:E2} m, " +
                           $"miss {post.EncounterState.MissDistanceMeters:F3} m ({missError:E2} m), Pc {post.CollisionRisk.ProbabilityOfCollision:E4} " +
                           $"({pcError:E2}), fuel {option.FuelCostEstimateKilograms:E4} kg");
@@ -719,6 +721,17 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         Assert.True(stateError < stateThreshold, $"{stateError:E2} m");
         Assert.True(missError < missThreshold, $"{missError:E2} m");
         Assert.True(pcError < pcThreshold, $"{pcError:E2}");
+    }
+
+    private static double TwoDimensionalPc(EncounterCase encounter)
+    {
+        var (first, second, risk) = (encounter.ProtectedState, encounter.SecondaryState, encounter.CollisionRisk);
+        var (miss, _) = ConjunctionAssessment.ProjectOntoEncounterPlane(second.Position - first.Position, second.Velocity - first.Velocity,
+            IO.Astrodynamics.Math.Matrix.Identity(3));
+        bool single = encounter.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.SingleCovarianceMaximumPcUsed);
+        return (single
+            ? ConjunctionAssessment.ComputeSingleCovarianceMaximumCollisionProbability(miss, risk.ProjectedCovariance, risk.CombinedHardBodyRadiusMeters)
+            : ConjunctionAssessment.ComputeFosterCollisionProbability(miss, risk.ProjectedCovariance, risk.CombinedHardBodyRadiusMeters))!.Value;
     }
 
     // The covariance at the TCA of the option is the initial covariance held in RTN: its RTN components with the state
