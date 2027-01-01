@@ -945,6 +945,35 @@ Known sources of the centimeter residual between IO.Astrodynamics (RK7(8)) and t
 | Time scales | The TT seconds between the instants of the window about the Earth, the forces at TT₀ + t (#501); the end read as tagged | Elapsed time `ElapsedSecs = 86400`, A1 (TT) seconds | Over the TDB seconds the library integrated before #501, the final state moved by |v|·δ, δ the change of TDB − TT over the day: 5.1 cm in LEO from 2021-03-20, most of the decimeter residuals of 001 to 003; sampling the end of the window in the wrong scale shifted it by about 18 µs, 0.14 m in LEO (before #410) | Resolved ([#501](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/501)) |
 | Integration error | RK7(8), tolerances 1e-11 (1e-13 in the runner) | PrinceDormand78, accuracy 1e-13 | The library's integration error on the GEO of the two-body cases is 8.1e-6 m over the TT length against Kepler (design of #501, §9), while 004 and 005 are 4.3 mm and 4.1 mm from GMAT over one sidereal day (the runner at 1e-13): the residual is not the library's integration, but GMAT's integration, its handling of the epochs or its constants. The 0.08 m of 004 and 005 over the TDB seconds before #501 was mostly |v|·δ | Not attributed |
 
+## Against 53 Real Encounters Of NASA
+
+NASA publishes 53 real encounters of 2020 to 2023, of Hubble, Terra, Aqua, NOAA satellites, ICESat-2 and others with
+debris or satellites, to compare the methods of a probability of collision ([CARA Analysis
+Tools](https://github.com/nasa/CARA_Analysis_Tools), commit `43f0160f`): the two states, their uncertainties, and the
+probability by several methods, a Monte Carlo of the two orbits included. `NasaEncountersTests` puts their numbers into a
+message, reads it, and computes the encounter as a user does.
+
+| Compared | Encounters | Largest gap |
+|----------|------------|-------------|
+| Miss distance, from the message | 53 | 1.1e-11 relative |
+| Relative speed, from the message | 53 | 5.8e-13 relative |
+| 2D probability, from the message, with NASA's | 53 | 1.8e-8 relative |
+| Date of the closest approach found by `AnalyzeAll`, with that of the message, which is given to the millisecond | 24 | 0.27 ms |
+| Probability found by `AnalyzeAll`, with NASA's Monte Carlo, where NASA finds the 2D method usable | 24 | 2.1 %, 22 of them in its 95 % interval |
+
+For the 29 others the 2D method itself does not hold: the library and NASA's 2D agree (1.6 % at most through `AnalyzeAll`,
+which turns the uncertainty with the orbit over the 0.3 ms that separate the date of the message from the closest
+approach), and the Monte Carlo is elsewhere, above for 26 and below for 3. What it means for a user is in
+[Encounters beyond the 2D method](../reference/conjunction-assessment.md#encounters-beyond-the-2d-method)
+([#1137](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1137)).
+
+One of the 53 messages has a negative drag coefficient, which the schema of CCSDS refuses: it is read with
+`new CcsdsReadOptions { ValidateSchema = false }` ([#1138](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1138)).
+
+The files of NASA are not in the repository, only the numbers that the test needs:
+[`tools/nasa_encounters`](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/tree/main/tools/nasa_encounters)
+downloads them, checks them and writes these numbers.
+
 ## Against the Measured Orbit of Sentinel-1
 
 The comparisons above measure the library against other software. This one measures it against a satellite:
@@ -1069,7 +1098,24 @@ that the files do not mark: all stay within 4 m of the next hour but one, 207 m 
 velocities are noisy by some mm/s while the positions stay smooth to a millimetre and the orbit goes on unchanged: no
 maneuver. No week starts from such a state (noise of the velocities under 0.001 mm/s at each start).
 
-What it does not cover: another altitude, another satellite, a week with a maneuver, and the error of a common initial
+### A Week With Two Maneuvers, And A Solar Storm
+
+Two other weeks are propagated by the tests (`Sentinel1HardWeeksTests`), with the usual drag and the space weather measured
+each day. Largest error over the 7 days, 2027-01-01:
+
+| Week | Radial | Along-track | Cross-track |
+|------|--------|-------------|-------------|
+| Sentinel-1B, from 2019-06-24, with its two burns of 26 June (8.2 and 5.3 mm/s) | 21 m | 626 m | 8 m |
+| Sentinel-1A, from 2023-11-01, the solar storm of 5 November | 25 m | 6.4 km | 5 m |
+
+- **The two burns** are those that the operator planned, each given to the library as a `DeltaVManeuver` at the middle of
+  its thrust. Without them the forecast is 729 m from the measured orbit after 3 days and 3.2 km after 7.
+- **The storm** is the worst week of the campaign. The Ap goes from 2 on 3 November to 61 on 5 November, and the air brakes
+  the satellite more than the model says with the usual drag: about 1.8 times before the storm, 2.2 times on
+  its day and 2.7 times the day after. With what was known on 2 November only the error is 6.6 km: knowing the activity
+  afterwards gives back 4 % of it.
+
+What it does not cover: another altitude, another satellite, and the error of a common initial
 state: it is of centimetres here, and one centimetre of radius or 0.01 mm/s of velocity at the start, alone, moves the
 satellite by 19 m and 18 m along-track after 7 days (3 n δr t and 3 δv t). The space weather is that of the archives,
 whose values can differ from those published on the day.

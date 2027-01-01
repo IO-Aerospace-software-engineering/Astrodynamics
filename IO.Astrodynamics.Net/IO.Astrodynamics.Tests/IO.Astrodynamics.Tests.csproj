@@ -316,7 +316,12 @@
       <Content Include="Data\OemReference\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
-      <!-- Three weeks of the measured orbit of Sentinel-1, of tools/sentinel1_reference. -->
+      <!-- The 53 real encounters that NASA publishes, of tools/nasa_encounters. -->
+      <None Remove="Data\NasaEncounters\*" />
+      <Content Include="Data\NasaEncounters\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
+      <!-- Five weeks of the measured orbit of Sentinel-1, of tools/sentinel1_reference. -->
       <None Remove="Data\Sentinel1\*" />
       <Content Include="Data\Sentinel1\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
