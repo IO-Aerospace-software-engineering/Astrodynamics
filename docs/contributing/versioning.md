@@ -73,11 +73,12 @@ Not published yet. Changes since 13.9.0: an object has an area for the air and a
 
 - **The probability of collision of a state in a frame that turns with the Earth** ([#1129](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1129)): with the state that `Cdm.ToStateVector` gives for a CDM in `ITRF`, and its covariance held in RTN, `Analyze`, `AnalyzeAll` and `Screen` gave a wrong probability with no error, 1.335e-4 for the 1.601e-4 that NASA publishes for its example, now found; the same states in ICRF, and `Cdm.ToEncounter`, were right; [Conjunction Assessment](../reference/conjunction-assessment.md).
 - **The RTN axes and the two-body motion of such a state** ([#1129](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1129)): `CreateRtnRotation`, `ToRtn`, `FromRtn`, `RotateCovarianceToRtn`, `RotateCovarianceFromRtn`, `WithRemediatedCovariance` and `ToStateVector(Time)` of a `StateVector` in a rotating frame take its inertial velocity, where they took the velocity relative to that frame (187 km off after 600 s in low orbit); a state in an inertial frame, and every numerical propagation, which takes no other, bit for bit as before; [State Vector](../reference/state-vector.md).
+- **Two propagations in different inertial frames** ([#1132](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1132)): `Analyze` and `AnalyzeAll` of two `PropagationSolution`s, one in `ECLIPJ2000` and the other in `ICRF` for example, compared their states without turning them, and `EvaluateAvoidance` did so for every protected spacecraft propagated in another frame than `ICRF`: a wrong miss distance and a probability that could be 0, with no error; both are now compared in `ICRF`, and two propagations in one frame as before, bit for bit; [Conjunction Assessment](../reference/conjunction-assessment.md).
 
 **Known limitations**
 
 - Those of [13.9.0](#1390).
-- The orbital elements of a state in a rotating frame come from its relative velocity ([#1131](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1131)), and `AnalyzeAll` on two propagations in different inertial frames mixes them ([#1132](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1132)): give the states in `Frame.ICRF`.
+- The orbital elements of a state in a rotating frame come from its relative velocity ([#1131](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1131)): give the state in `Frame.ICRF`.
 
 ### 13.9.0
 
