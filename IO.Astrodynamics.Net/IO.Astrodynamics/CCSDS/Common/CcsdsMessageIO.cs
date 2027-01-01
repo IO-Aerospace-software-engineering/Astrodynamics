@@ -24,6 +24,7 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
     private readonly Func<string, TResult> _schemaOfText;
     private readonly Func<XDocument, bool, IReadOnlyList<TMessage>> _read;
     private readonly Func<CcsdsReadOptions, Func<TMessage, TResult>> _validator;
+    private readonly Func<TMessage, TResult> _writeValidator;
     private readonly Func<TResult, bool> _isValid;
     private readonly Func<string, TResult, CcsdsFormatException> _invalid;
     private readonly Func<string, Exception, CcsdsFormatException> _parseError;
@@ -42,11 +43,12 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
     /// <param name="xmlOfKvn">The XML form of a document in the text form (KVN), which throws <see cref="KvnException"/>; null
     /// for a type this library reads and writes in XML only.</param>
     /// <param name="hasFixedDecimals">Whether the type is written with <see cref="CcsdsNumberFormat.FixedDecimals"/> too.</param>
+    /// <param name="writeValidator">The content validation before a write; null for that of a message read.</param>
     internal CcsdsMessageIO(string type, Func<string, TResult> schemaOfFile, Func<string, TResult> schemaOfText,
         Func<XDocument, bool, IReadOnlyList<TMessage>> read, Func<CcsdsReadOptions, Func<TMessage, TResult>> validator,
         Func<TResult, bool> isValid,
         Func<string, TResult, CcsdsFormatException> invalid, Func<string, Exception, CcsdsFormatException> parseError,
-        Func<TextReader, string> xmlOfKvn = null, bool hasFixedDecimals = false)
+        Func<TextReader, string> xmlOfKvn = null, bool hasFixedDecimals = false, Func<TMessage, TResult> writeValidator = null)
     {
         _type = type;
         _schemaOfFile = schemaOfFile;
@@ -58,6 +60,7 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
         _parseError = parseError;
         _xmlOfKvn = xmlOfKvn;
         _hasFixedDecimals = hasFixedDecimals;
+        _writeValidator = writeValidator;
     }
 
     /// <summary>The messages of a file: the one message (<paramref name="all"/> false) or every message.</summary>
@@ -138,7 +141,7 @@ internal sealed class CcsdsMessageIO<TMessage, TResult>
         if (!options.ValidateContent)
             return;
 
-        var result = _validator(CcsdsReadOptions.Default)(message);
+        var result = (_writeValidator ?? _validator(CcsdsReadOptions.Default))(message);
         if (!_isValid(result))
             throw _invalid($"Content validation failed before writing the {_type}.", result);
     }

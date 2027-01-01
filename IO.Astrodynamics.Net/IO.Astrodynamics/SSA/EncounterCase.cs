@@ -163,8 +163,9 @@ public sealed class EncounterCase
     /// <param name="options">Optional CDM export overrides.</param>
     /// <returns>A CDM representation of this encounter.</returns>
     /// <remarks>
-    /// <c>COLLISION_PROBABILITY_METHOD</c> is <c>FOSTER-1992</c> unless <see cref="CdmExportOptions.CollisionProbabilityMethod"/>
-    /// names another (#618).
+    /// <c>COLLISION_PROBABILITY</c> is <see cref="ProbabilityOfCollision"/>, the expected number of collisions, which a
+    /// comment of the message says, without a <c>COLLISION_PROBABILITY_METHOD</c> unless
+    /// <see cref="CdmExportOptions.CollisionProbabilityMethod"/> names one (#1137).
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// The case holds no participant states, a participant has no covariance, the encounter's Pc is the maximum of a

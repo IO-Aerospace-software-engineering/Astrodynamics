@@ -134,6 +134,12 @@ internal static class CdmExporter
             comments.Add($"Encounter quality flags: {encounterCase.EncounterState.QualityFlags}.");
         }
 
+        double? probability = encounterCase.CollisionRisk.ProbabilityOfCollision;
+        if (probability.HasValue)
+        {
+            comments.Add(ExpectedCollisionsComment);
+        }
+
         return new CdmRelativeMetadataData
         {
             Comments = comments,
@@ -153,8 +159,8 @@ internal static class CdmExporter
             StopScreenPeriodDate = options.IncludeScreeningWindow
                 ? CcsdsDate.FromInstant(encounterCase.ScreeningWindow.EndDate)
                 : null,
-            CollisionProbability = encounterCase.CollisionRisk.ProbabilityOfCollision,
-            CollisionProbabilityMethod = options.CollisionProbabilityMethod ?? FosterCollisionProbabilityMethod
+            CollisionProbability = probability,
+            CollisionProbabilityMethod = probability.HasValue ? options.CollisionProbabilityMethod : null
         };
     }
 
@@ -494,10 +500,13 @@ internal static class CdmExporter
         };
     }
 
-    // Foster and Estes (1992), the 2D Gaussian integrated over the hard-body disc, the Pc the analysis computes: FOSTER-1992
-    // in the SANA registry cdm_cpm (CCSDS 508.0-B-1 Cor. 2, annex E, E1). Before #618, FOSTER-2D, which the registry does
-    // not hold (decided by S. Guillet, 2026-11-17)
-    private const string FosterCollisionProbabilityMethod = "FOSTER-1992";
+    // The probability the analysis computes, in words: COLLISION_PROBABILITY_METHOD is optional and its values are those of
+    // the SANA registry cdm_cpm (CCSDS 508.0-B-1 Cor. 2, annex E, E1), none of which is known to name this quantity (to be
+    // verified by S. Guillet). Before #1137, the 2D probability of Foster and Estes, FOSTER-1992 (decided by S. Guillet,
+    // 2027-01-01)
+    internal const string ExpectedCollisionsComment =
+        "COLLISION_PROBABILITY is the expected number of collisions over the encounter (D. T. Hall, Expected Collision Rates for " +
+        "Tracked Satellites, 2021), not a 2D probability.";
 
     private static string CreateMessageId(EncounterCase encounterCase)
     {

@@ -22,7 +22,8 @@ namespace IO.Astrodynamics.Ccsds;
 /// <remarks>
 /// Before the third round of #668, the validators declared only a synthetic root in the namespace, which no unqualified root
 /// matched: an unqualified document was reported valid with a warning per element, nothing below its root checked.
-/// The compiled sets are built once and shared; validation only reads them.
+/// The compiled sets are built once and shared; validation only reads them. Three coefficients of the CDM are read with any
+/// sign (<see cref="CcsdsSchemaLoader.GetReadSchemaContent"/>, #1138).
 /// </remarks>
 internal static class NdmXmlStandardForms
 {
@@ -113,10 +114,10 @@ internal static class NdmXmlStandardForms
     {
         if (!unqualified)
         {
-            return CcsdsSchemaLoader.GetSchemaStream(fileName);
+            return CcsdsSchemaLoader.GetReadSchemaStream(fileName);
         }
 
-        var text = CcsdsSchemaLoader.GetSchemaContent(fileName);
+        var text = CcsdsSchemaLoader.GetReadSchemaContent(fileName);
         int first = text.IndexOf(Qualified, StringComparison.Ordinal);
         if (first < 0 || text.IndexOf(Qualified, first + 1, StringComparison.Ordinal) >= 0)
         {

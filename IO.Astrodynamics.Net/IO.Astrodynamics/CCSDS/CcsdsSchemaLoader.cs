@@ -127,6 +127,39 @@ public static class CcsdsSchemaLoader
         return stream;
     }
 
+    // The two types of the CDM's coefficients that the orbit determination of real messages gives below 0 (#1138): the
+    // schemas that check a document read take them as real numbers of any sign, and the content check gives the warning.
+    private static readonly (string FileName, string Published, string Read)[] ReadAmendments =
+    [
+        (SchemaFiles.Cdm, "<xsd:extension base=\"ndm:nonNegativeDouble\">", "<xsd:extension base=\"xsd:double\">"),
+        (SchemaFiles.Common, "<xsd:complexType name=\"wkgType\">\n   <xsd:simpleContent>\n      <xsd:extension base=\"ndm:nonNegativeDouble\">",
+            "<xsd:complexType name=\"wkgType\">\n   <xsd:simpleContent>\n      <xsd:extension base=\"xsd:double\">")
+    ];
+
+    /// <summary>
+    /// The content of a schema file as the checks of a document read take it: the published one, whose
+    /// <c>CD_AREA_OVER_MASS</c>, <c>CR_AREA_OVER_MASS</c> (<c>m2kgType</c>) and <c>SEDR</c> (<c>wkgType</c>) may be negative
+    /// (#1138). No other element of the messages read here has these types.
+    /// </summary>
+    internal static string GetReadSchemaContent(string schemaFileName)
+    {
+        string content = GetSchemaContent(schemaFileName).ReplaceLineEndings("\n");
+        foreach (var (fileName, published, read) in ReadAmendments)
+        {
+            if (fileName != schemaFileName)
+                continue;
+            int first = content.IndexOf(published, StringComparison.Ordinal);
+            if (first < 0 || content.IndexOf(published, first + 1, StringComparison.Ordinal) >= 0)
+                throw new InvalidOperationException($"The embedded schema {schemaFileName} does not hold exactly one type to read with any sign.");
+            content = content.Replace(published, read, StringComparison.Ordinal);
+        }
+
+        return content;
+    }
+
+    /// <summary><see cref="GetReadSchemaContent"/> as a stream.</summary>
+    internal static Stream GetReadSchemaStream(string schemaFileName) => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(GetReadSchemaContent(schemaFileName)));
+
     /// <summary>
     /// Reads a schema file content as string from embedded resources.
     /// </summary>
