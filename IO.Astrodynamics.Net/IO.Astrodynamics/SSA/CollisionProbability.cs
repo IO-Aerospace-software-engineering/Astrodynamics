@@ -69,7 +69,7 @@ public static class CollisionProbability
     /// The in-plane miss, the projection of the combined position covariance on the encounter plane, its eigenvalues raised
     /// to CARA's clip (1e-4 R)², and the integral of the Gaussian over the disc of the combined hard-body radius R (within
     /// 2.0e-14 of the exact integral of <c>tools/collision_probability</c>). It is kept to compare with the services that
-    /// give it: no analysis, ranking, avoidance option or document of the library uses it since 13.11.0. It can be far too
+    /// give it: no analysis, ranking, avoidance option or document of the library uses it since 14.0.0. It can be far too
     /// low, without a sign of it, when the objects come slowly together or when an uncertainty of kilometres bends with the
     /// orbit: 4.5e-23 for 1.5e-4 on one of the 53 encounters that NASA publishes (#1137).
     /// </remarks>

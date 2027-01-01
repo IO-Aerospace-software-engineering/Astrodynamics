@@ -48,7 +48,7 @@ public enum EncounterQualityFlags
     /// A slow or a long encounter, that a straight relative motion does not describe: the relative speed is below
     /// <see cref="ConjunctionAnalysisOptions.LowRelativeSpeedThresholdMetersPerSecond"/>, or the encounter arc
     /// θ = n (R + 3 σ_v) / v_rel is at or above <see cref="ConjunctionAnalysisOptions.EncounterArcThresholdRadians"/>
-    /// (#403). The probability takes the real motion since 13.11.0 (#1137) and is right there too: this flag describes the
+    /// (#403). The probability takes the real motion since 14.0.0 (#1137) and is right there too: this flag describes the
     /// encounter, and says nothing against its probability. It is removed in 14.0.0.
     /// </summary>
     LowRelativeVelocityEncounter = 1 << 5,
@@ -64,7 +64,7 @@ public enum EncounterQualityFlags
     /// past the domain where the positions stay Gaussian: its non-linearity index
     /// (<see cref="ParticipantCovariance.NonlinearityIndex"/>) exceeds
     /// <see cref="ConjunctionAnalysisOptions.NonlinearityIndexThreshold"/>. The probability takes the uncertainty in orbital
-    /// elements, which follows that bend (since 13.11.0, #1137); the sigmas and the covariance at the encounter do not.
+    /// elements, which follows that bend (since 14.0.0, #1137); the sigmas and the covariance at the encounter do not.
     /// </summary>
     NonlinearCovariancePropagation = 1 << 7,
 

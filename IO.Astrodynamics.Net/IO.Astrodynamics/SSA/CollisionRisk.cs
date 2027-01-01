@@ -42,7 +42,7 @@ public sealed class CollisionRisk
     /// Gets the probability of collision: the expected number of collisions over the approach
     /// (<see cref="CollisionProbability.Of"/>), or the greatest one (<see cref="CollisionProbability.FrisbeeMax"/>) when the
     /// covariance of one object alone is known; <see langword="null"/> when it could not be computed, an encounter to take
-    /// as unsafe (#1137: the 2D probability before 13.11.0).
+    /// as unsafe (#1137: the 2D probability before 14.0.0).
     /// </summary>
     public double? ProbabilityOfCollision { get; }
 

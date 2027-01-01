@@ -133,7 +133,7 @@ Moon, Sun, SRP, in RK7(8) and by Velocity-Verlet).
 !!! note "Change of results in 10.2.0-preview-1"
     With a propagated covariance, the miss distance and the Pc of every option change: the trajectory after the burn
     follows the full force model instead of the two-body orbit, and the protected participant has a covariance at the
-    TCA of the option, where it had none before (the single-covariance maximum Pc then applied). Cost: one RK7(8)
+    TCA of the option, where it had none before (the maximum with one covariance then applied). Cost: one RK7(8)
     propagation with the covariance per option, from its burn to the end of the window (54 options with the default
     grid).
 

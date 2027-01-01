@@ -314,7 +314,9 @@ P is the **linear** propagation of the deviations. Measured against a Monte Carl
   times the variance of P, and along one direction of the state the departure is far larger.
 
 For an encounter a day or more after the covariance epoch, the linear covariance underestimates the spread in part of
-the encounter plane. `ConjunctionAnalysisOptions.ComputeNonlinearityIndex` flags a propagation that has left what the
+the encounter plane. The probability of collision corrects much of it: it reads the covariance at the TCA as an
+uncertainty of the orbit, which bends with it, and not as a cloud in straight lines
+([The probability of collision](../reference/conjunction-assessment.md#the-probability-of-collision)). `ConjunctionAnalysisOptions.ComputeNonlinearityIndex` flags a propagation that has left what the
 linearization assumes; it is off by default, for its cost, and validated on two-body crossing encounters at high relative
 velocity only. Confirm a Pc that matters by a Monte Carlo of your own
 ([Conjunction Assessment](../reference/conjunction-assessment.md#covariance-at-tca)).

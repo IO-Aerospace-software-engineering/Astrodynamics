@@ -87,6 +87,17 @@ matrix that is not 6×6, `default(Matrix)` included, with `ArgumentException` na
 11.0.0, #668, R26). To change a term, build the record again with a changed copy:
 `with { StateCovarianceRtn = record.StateCovarianceRtn.With(row, column, value) }`.
 
+### A negative coefficient of a force
+
+`CD_AREA_OVER_MASS`, `CR_AREA_OVER_MASS` and `SEDR` are fitted by the orbit determination, which gives one below 0 where the
+tracking is short or the real force small. The NDM/XML schema refuses such a value, but real messages hold some: THEMIS A has one in
+the [encounters that NASA publishes](../guides/validation.md#against-real-encounters-of-nasa). Since 14.0.0
+([#1138](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1138)):
+
+- **Read**: the message is read, the value kept as written, and `Cdm.Validate()` gives a warning that names it.
+- **Written**: `Save` and `ToXml` refuse it with `CdmValidationException`, since the schema does.
+- **Used**: it describes no force. Do not give it to a propagation.
+
 ### Schema validation
 
 `CcsdsReadOptions.ValidateSchema` checks a document whose root, `ndm` or `cdm`, has no namespace
@@ -208,7 +219,7 @@ distance, a segment without metadata), `new CcsdsWriteOptions { ValidateContent 
 | `ProtectedStateSource`, `SecondaryStateSource` | `CdmStateSource` | The message received that the state of object 1 or object 2 comes from, [below](#where-a-state-comes-from); null, the default, writes nothing of it. Since 13.10.0 |
 | `IncludeRelativeStateVector` | `bool` | Writes the relative position and velocity in RTN (`RELATIVE_POSITION_R/T/N`, `RELATIVE_VELOCITY_R/T/N`), true by default |
 | `IncludeScreeningWindow` | `bool` | Writes the screening period of the analysis (`START_SCREEN_PERIOD`, `STOP_SCREEN_PERIOD`), true by default |
-| `CollisionProbabilityMethod` | `string` | Overrides the method name, `FOSTER-1992` by default |
+| `CollisionProbabilityMethod` | `string` | The `COLLISION_PROBABILITY_METHOD` written, as given; null, the default, writes none ([below](#the-probability-of-a-message)); it changes the name only, never the value |
 | `AllowStaleCovariance` | `bool` | Allows exporting an encounter flagged `StaleCovarianceUsed` (refused by default) |
 
 The covariance of each participant is the one the conjunction analysis used (see
@@ -338,11 +349,23 @@ not equal, the first holding the instant, though both print the same. A second 6
 `CdmParseException`. Before #616 such a date threw `CdmParseException`, the whole message lost, and `ToCdm` wrote such a
 TCA 23:59:59.5, 1 s early.
 
-Standards-compliant CDM export requires covariance for both participants, so the exported
-`COLLISION_PROBABILITY_METHOD` is `FOSTER-1992`: Foster and Estes (1992), the 2D Gaussian integrated over the
-hard-body disc, under its name in the SANA registry `cdm_cpm` (CCSDS 508.0-B-1 Cor. 2, annex E, which gives it as an
-example; [#618](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/618), decided by S. Guillet,
-2026-11-17; `FOSTER-2D`, which the registry does not hold, before 11.0.0). An encounter whose Pc is the maximum of a
+### The probability of a message
+
+`COLLISION_PROBABILITY` is the probability of the encounter, the expected number of collisions over the approach
+([The probability of collision](conjunction-assessment.md#the-probability-of-collision),
+[#1137](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1137)). A comment beside it says so, and no
+`COLLISION_PROBABILITY_METHOD` is written: the keyword is optional, its values are those of the SANA registry `cdm_cpm`
+(CCSDS 508.0-B-1 Cor. 2, annex E), and none is known to name this quantity:
+
+```text
+COLLISION_PROBABILITY is the expected number of collisions over the encounter (D. T. Hall, Expected Collision Rates for Tracked Satellites, 2021), not a 2D probability.
+```
+
+Until 13.10.0 it was the 2D probability, named `FOSTER-1992`
+([#618](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/618)). Whoever compares two messages must compare their methods first: on the same
+states, the two can differ by many orders of magnitude.
+
+Standards-compliant CDM export requires covariance for both participants. An encounter whose Pc is the maximum of a
 single covariance (`SingleCovarianceMaximumPcUsed`), which no registered value names, is refused with
 `InvalidOperationException`, whatever `CollisionProbabilityMethod` says.
 
@@ -401,7 +424,7 @@ A CDM read from a provider gives the states of its objects and the encounter it 
 | Member | Description |
 |--------|-------------|
 | `ToStateVector(CdmObjectRole)` | The state of an object at `TCA` (UTC), about the centre `ORBIT_CENTER` names (the Earth without one): `GCRF` in `Frame.ICRF` as given, `EME2000` turned to `Frame.ICRF` by the 23 mas between the two ([#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098); read as given before 13.4.0), its covariance the RTN covariance turned on that state (`RotateCovarianceFromRtn`); `ITRF` in `Frame.ITRF93`, its covariance turned on the state in ICRF, then carried into ITRF93 (`ToFrame`). An `ORBIT_CENTER` the library does not identify, an `ITRF` state about another centre than the Earth, a segment without a state or a `REF_FRAME` throw `InvalidOperationException`, a role outside the enumeration `ArgumentOutOfRangeException` |
-| `ToEncounter(combinedHardBodyRadiusMeters)` | The `EncounterCase` at `TCA` from the two states as given, in ICRF, no search (`Search` is `CloseApproachSearch.None`; decision 110 of #668, decided by S. Guillet, 2026-11-26): its Pc is `CollisionProbability.Foster2D` of the two states bit for bit (`FrisbeeMax` when one covariance is absent), its screening window `START_SCREEN_PERIOD` to `STOP_SCREEN_PERIOD`, within which an avoidance places its burns (`TCA` alone without them, so `EvaluateAvoidance` gives no option and lists every lead time in `Skipped` as `BeforeWindow`); the objects are `Spacecraft` of 100 kg on their states with transient NAIF ids, so `EvaluateAvoidance` follows their two-body orbits (`TrajectorySource.TwoBody`). The radius, which a CDM does not give, is finite and above 0, or `ArgumentOutOfRangeException` |
+| `ToEncounter(combinedHardBodyRadiusMeters)` | The `EncounterCase` at `TCA` from the two states as given, in ICRF, no search (`Search` is `CloseApproachSearch.None`; decision 110 of #668, decided by S. Guillet, 2026-11-26): its Pc is `CollisionProbability.Of` of the two states bit for bit (`FrisbeeMax` when one covariance is absent), its screening window `START_SCREEN_PERIOD` to `STOP_SCREEN_PERIOD`, within which an avoidance places its burns (`TCA` alone without them, so `EvaluateAvoidance` gives no option and lists every lead time in `Skipped` as `BeforeWindow`); the objects are `Spacecraft` of 100 kg on their states with transient NAIF ids, so `EvaluateAvoidance` follows their two-body orbits (`TrajectorySource.TwoBody`). The radius, which a CDM does not give, is finite and above 0, or `ArgumentOutOfRangeException` |
 
 `ToCdm` of such an encounter is not a re-export of the CDM read: the masses, areas and designators it writes are those
 of the transient spacecraft. The dates of the records have a `Time` accessor in UTC beside each `DateTime` one
@@ -418,7 +441,7 @@ using IO.Astrodynamics.Ssa;
 StateVector object1 = cdm.ToStateVector(CdmObjectRole.Object1);
 StateVector object2 = cdm.ToStateVector(CdmObjectRole.Object2);
 EncounterCase encounter = cdm.ToEncounter(combinedHardBodyRadiusMeters: 10.0);
-double? pc = CollisionProbability.Foster2D(object1, object2, 10.0); // encounter.ProbabilityOfCollision, bit for bit (both covariances, one REF_FRAME)
+double? pc = CollisionProbability.Of(object1, object2, 10.0); // encounter.ProbabilityOfCollision, bit for bit (both covariances, one REF_FRAME)
 Console.WriteLine(encounter);
 ```
 

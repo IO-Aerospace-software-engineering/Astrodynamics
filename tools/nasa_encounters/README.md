@@ -19,4 +19,4 @@ python3 tools/nasa_encounters/extract_cases.py /tmp/cases IO.Astrodynamics.Net/I
 Two terms of the covariances of Alfano's case 6 differ across the diagonal: the upper triangle repeats a neighbour, the lower one is taken.
 
 The files themselves are under the NASA Open Source Agreement 1.3 and are not in this repository: only numbers, names and dates are kept,
-with their source. What the results are is in `docs/guides/validation.md`, "Against 53 Real Encounters Of NASA".
+with their source. What the results are is in `docs/guides/validation.md`, "Against Real Encounters Of NASA".
