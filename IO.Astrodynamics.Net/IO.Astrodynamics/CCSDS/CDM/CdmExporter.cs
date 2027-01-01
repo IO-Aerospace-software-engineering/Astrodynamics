@@ -501,9 +501,9 @@ internal static class CdmExporter
     }
 
     // The probability the analysis computes, in words: COLLISION_PROBABILITY_METHOD is optional and its values are those of
-    // the SANA registry cdm_cpm (CCSDS 508.0-B-1 Cor. 2, annex E, E1), none of which is known to name this quantity (to be
-    // verified by S. Guillet). Before #1137, the 2D probability of Foster and Estes, FOSTER-1992 (decided by S. Guillet,
-    // 2027-01-01)
+    // the SANA registry cdm_cpm (CCSDS 508.0-B-1 Cor. 2, annex E, E1), none of which names this quantity (confirmed by
+    // S. Guillet, 2027-01-01; the nearest, COPPOLA-2012, does not take the uncertainty in orbital elements). Before #1137,
+    // the 2D probability of Foster and Estes, FOSTER-1992 (decided by S. Guillet, 2027-01-01)
     internal const string ExpectedCollisionsComment =
         "COLLISION_PROBABILITY is the expected number of collisions over the encounter (D. T. Hall, Expected Collision Rates for " +
         "Tracked Satellites, 2021), not a 2D probability.";

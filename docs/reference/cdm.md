@@ -355,7 +355,7 @@ TCA 23:59:59.5, 1 s early.
 ([The probability of collision](conjunction-assessment.md#the-probability-of-collision),
 [#1137](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1137)). A comment beside it says so, and no
 `COLLISION_PROBABILITY_METHOD` is written: the keyword is optional, its values are those of the SANA registry `cdm_cpm`
-(CCSDS 508.0-B-1 Cor. 2, annex E), and none is known to name this quantity:
+(CCSDS 508.0-B-1 Cor. 2, annex E), and none names this quantity:
 
 ```text
 COLLISION_PROBABILITY is the expected number of collisions over the encounter (D. T. Hall, Expected Collision Rates for Tracked Satellites, 2021), not a 2D probability.
