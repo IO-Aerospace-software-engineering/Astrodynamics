@@ -7,15 +7,15 @@ using IO.Astrodynamics.Math;
 namespace IO.Astrodynamics.Ssa;
 
 /// <summary>
-/// The search of the greatest probability of collision over the covariances C = w1 C1 + w2 C2 of the encounter plane,
-/// w1 = s1² and w2 = s2² in [1/K², 1]: the covariance of each object reduced by itself (#1094).
+/// The search of the greatest expected number of collisions when the uncertainty of each object is reduced by itself: its
+/// covariance multiplied by w = s², s from 1 down to 1/K (#1094).
 /// </summary>
 /// <remarks>
 /// <para>
-/// Nothing says that the probability has one maximum only, so the whole square is first read on a grid of about 0.1 in
-/// ln s1 and ln s2, on an approximation of four error functions, the square of the area of the disc
-/// (<see cref="EncounterPlaneProbability.OverEqualSquare"/>). Its local maxima are climbed on that approximation, then the
-/// best ones on the probability itself.
+/// Nothing says that there is one maximum only, so the whole square of w1 and w2 is first read on a grid in ln s1 and ln s2,
+/// on an estimate a hundred times cheaper: at each date where the two may meet, the encounter as a straight one
+/// (<see cref="StraightEncounter"/>), times what the real motion makes the meeting last longer. Its local maxima are climbed
+/// on that estimate, then the best ones on the expected number of collisions itself, which alone gives the value.
 /// </para>
 /// <para>
 /// Two covariances of nearly the same shape in the encounter plane, the usual case of two orbits known along their tracks
@@ -28,45 +28,58 @@ namespace IO.Astrodynamics.Ssa;
 internal sealed class ScaledMaximumSearch
 {
     // The spacing of the grid in ln s
-    private const double GridStep = 0.1;
+    private const double GridStep = 0.35;
 
-    // The local maxima climbed on the approximation, then on the probability, the greatest first
-    private const int ApproximateClimbs = 32;
-    private const int ExactClimbs = 4;
+    // The local maxima climbed on the estimate, then on the expected number of collisions, the greatest first
+    private const int ApproximateClimbs = 6;
+    private const int ExactClimbs = 2;
 
     // The relative change of the covariance in the finite differences: their truncation moves the maximum to the second
-    // order only, and the noise of the probability, 1e-12, leaves the curvatures to 1e-7
-    private const double DifferenceStep = 3.0e-3;
+    // order only
+    private const double DifferenceStep = 0.05;
 
     // A climb ends when Newton's step promises less than this relative gain
-    private const double SmallestGain = 1.0e-10;
-    private const int MaximumSteps = 50;
+    private const double SmallestGain = 1.0e-4;
+    private const int MaximumSteps = 30;
     private const double LongestLogarithmicStep = 2.0;
-    private const int MaximumHalvings = 12;
+    private const int MaximumHalvings = 8;
 
-    private readonly double[] _miss;
+    private readonly OrbitUncertainty _first;
+    private readonly OrbitUncertainty _second;
     private readonly double _radius;
-    private readonly (double A, double B, double C) _covariance1;
-    private readonly (double A, double B, double C) _covariance2;
+    private readonly double _before;
+    private readonly double _after;
+    private readonly ApproximateCollisions _approximation;
 
     /// <summary>
-    /// Prepares the search for a miss and two covariances in the encounter plane.
+    /// Prepares the search for two objects at their closest approach.
     /// </summary>
-    internal ScaledMaximumSearch(double[] miss, Matrix covariance1, Matrix covariance2, double combinedRadius)
+    /// <param name="first">The first object.</param>
+    /// <param name="second">The second object.</param>
+    /// <param name="radius">The sum of the two radii, in m.</param>
+    /// <param name="before">The seconds before the closest approach that the two-body motion holds for.</param>
+    /// <param name="after">The seconds after it.</param>
+    internal ScaledMaximumSearch(OrbitUncertainty first, OrbitUncertainty second, double radius,
+        double before = double.PositiveInfinity, double after = double.PositiveInfinity)
     {
-        _miss = miss;
-        _radius = combinedRadius;
-        _covariance1 = Terms(covariance1);
-        _covariance2 = Terms(covariance2);
+        _first = first;
+        _second = second;
+        _radius = radius;
+        _before = before;
+        _after = after;
+        _approximation = new ApproximateCollisions(radius, before, after);
     }
 
     /// <summary>
-    /// Gets the number of probabilities integrated by the search, which is its cost.
+    /// Gets the number of expected numbers of collisions integrated by the search, which is most of its cost.
     /// </summary>
     internal int Integrals { get; private set; }
 
+    /// <summary>Gets the number of estimates.</summary>
+    internal int Estimates { get; private set; }
+
     /// <summary>
-    /// The greatest probability when the sigmas of each object are divided by 1 to <paramref name="maximumReduction"/>;
+    /// The greatest value when the sigmas of each object are divided by 1 to <paramref name="maximumReduction"/>;
     /// 0 when no covariance of the square gives one.
     /// </summary>
     internal double Run(double maximumReduction)
@@ -76,6 +89,15 @@ internal sealed class ScaledMaximumSearch
         if (intervals == 0)
         {
             return 0.0;
+        }
+
+        // The dates where the two may meet, over the whole square
+        foreach (double power1 in new[] { 0.0, 1.0, 2.0 })
+        {
+            foreach (double power2 in new[] { 0.0, 1.0, 2.0 })
+            {
+                _approximation.Learn(_first.Scaled(System.Math.Exp(-0.5 * power1 * logarithm)), _second.Scaled(System.Math.Exp(-0.5 * power2 * logarithm)));
+            }
         }
 
         double lowest = 1.0 / (maximumReduction * maximumReduction);
@@ -90,20 +112,20 @@ internal sealed class ScaledMaximumSearch
         {
             for (int j = 0; j <= intervals; j++)
             {
-                grid[i, j] = Approximation(shares[i], shares[j]);
+                grid[i, j] = Estimate(shares[i], shares[j]).Value;
             }
         }
 
         var tops = LocalMaxima(grid).Take(ApproximateClimbs)
-            .Select(node => Climb(Approximation, shares[node.Row], shares[node.Column], lowest))
+            .Select(node => Climb((w1, w2) => Estimate(w1, w2).Value, shares[node.Row], shares[node.Column], lowest))
             .OrderByDescending(top => top.Value).ToList();
         double best = 0.0;
         for (int i = 0, climbs = 0; i < tops.Count && climbs < ExactClimbs; i++)
         {
             // The nodes of one ridge reach the same maximum
-            if (i == 0 || tops[i].Value < tops[i - 1].Value * (1.0 - 1.0e-8))
+            if (i == 0 || tops[i].Value < tops[i - 1].Value * (1.0 - 1.0e-3))
             {
-                best = System.Math.Max(best, Climb(Probability, tops[i].W1, tops[i].W2, lowest).Value);
+                best = System.Math.Max(best, Climb(Exact, tops[i].W1, tops[i].W2, lowest).Value);
                 climbs++;
             }
         }
@@ -111,33 +133,17 @@ internal sealed class ScaledMaximumSearch
         return best;
     }
 
-    private static (double A, double B, double C) Terms(Matrix covariance) =>
-        (covariance.Get(0, 0), 0.5 * (covariance.Get(0, 1) + covariance.Get(1, 0)), covariance.Get(1, 1));
-
-    // The covariance w1 C1 + w2 C2, clipped as every other
-    private EncounterPlaneGaussian? Covariance(double w1, double w2) =>
-        EncounterPlaneGaussian.FromCovariance(w1 * _covariance1.A + w2 * _covariance2.A, w1 * _covariance1.B + w2 * _covariance2.B,
-            w1 * _covariance1.C + w2 * _covariance2.C) is { } gaussian
-            ? ConjunctionAssessment.ClipEncounterPlaneCovariance(gaussian, _radius, out _)
-            : null;
-
-    private double Approximation(double w1, double w2)
-    {
-        if (Covariance(w1, w2) is not { } gaussian)
-        {
-            return 0.0;
-        }
-
-        var (x, y) = gaussian.ToPrincipal(_miss[0], _miss[1]);
-        return EncounterPlaneProbability.OverEqualSquare(x, y, gaussian.MajorVariance, gaussian.MinorVariance, _radius);
-    }
-
-    private double Probability(double w1, double w2)
+    private double Exact(double w1, double w2)
     {
         Integrals++;
-        return Covariance(w1, w2) is { } gaussian
-            ? ConjunctionAssessment.ComputeFosterCollisionProbabilityCore(_miss, gaussian, _radius) ?? 0.0
-            : 0.0;
+        return ExpectedCollisions.Of(_first.Scaled(System.Math.Sqrt(w1)), _second.Scaled(System.Math.Sqrt(w2)), _radius, _before, _after).Value ?? 0.0;
+    }
+
+    private (double Value, double Share1, double Share2) Estimate(double w1, double w2)
+    {
+        Estimates++;
+        var (value, main) = _approximation.Of(_first.Scaled(System.Math.Sqrt(w1)), _second.Scaled(System.Math.Sqrt(w2)));
+        return (value, main.Share1 / w1, main.Share2 / w2);
     }
 
     // The nodes of a grid no neighbour of which is above, above 0, the greatest first; a flat top gives its first node only
@@ -181,20 +187,23 @@ internal sealed class ScaledMaximumSearch
     /// <remarks>
     /// Each variable is counted in units of the change of w that changes the covariance by its own size at most, so that a
     /// share too small to count is still moved enough to be felt. The gradient and the Hessian are central differences,
-    /// which may leave the square a little. Each principal curvature is taken as negative, so that a step always climbs; it
+    /// which may leave the square a little, but never below a covariance of zero: they are then taken beside the point. Each principal curvature is taken as negative, so that a step always climbs; it
     /// stops at the edge of the square and is halved until the function is higher.
     /// </remarks>
     private (double Value, double W1, double W2) Climb(Func<double, double, double> function, double w1, double w2, double lowest)
     {
         const double h = DifferenceStep;
         double best = function(w1, w2);
-        for (int step = 0; step < MaximumSteps && Covariance(w1, w2) is { } gaussian; step++)
+        for (int step = 0; step < MaximumSteps; step++)
         {
             // At most the length of the interval, for a covariance too small to count, or null
-            double unit1 = System.Math.Min(1.0 / Share(gaussian, _covariance1), 1.0);
-            double unit2 = System.Math.Min(1.0 / Share(gaussian, _covariance2), 1.0);
-            double center = System.Math.Log(best);
-            double Difference(double k1, double k2) => System.Math.Log(function(w1 + k1 * h * unit1, w2 + k2 * h * unit2)) - center;
+            var (_, share1, share2) = Estimate(w1, w2);
+            double unit1 = System.Math.Min(1.0 / share1, 1.0);
+            double unit2 = System.Math.Min(1.0 / share2, 1.0);
+            double center1 = System.Math.Max(w1, h * unit1), center2 = System.Math.Max(w2, h * unit2);
+            double center = System.Math.Log(center1 > w1 || center2 > w2 ? function(center1, center2) : best);
+            double Difference(double k1, double k2) =>
+                System.Math.Log(function(center1 + k1 * h * unit1, center2 + k2 * h * unit2)) - center;
             double up1 = Difference(1.0, 0.0), down1 = Difference(-1.0, 0.0), up2 = Difference(0.0, 1.0), down2 = Difference(0.0, -1.0);
             double gradient1 = (up1 - down1) / (2.0 * h);
             double gradient2 = (up2 - down2) / (2.0 * h);
@@ -246,16 +255,6 @@ internal sealed class ScaledMaximumSearch
         }
 
         return (best, w1, w2);
-    }
-
-    // The trace of C⁻¹ Ci: C changed by dw Ci changes by at most dw times this in any direction
-    private static double Share(EncounterPlaneGaussian gaussian, (double A, double B, double C) covariance)
-    {
-        double cos = gaussian.CosAngle;
-        double sin = gaussian.SinAngle;
-        double major = covariance.A * cos * cos + 2.0 * covariance.B * cos * sin + covariance.C * sin * sin;
-        double minor = covariance.A * sin * sin - 2.0 * covariance.B * cos * sin + covariance.C * cos * cos;
-        return major / gaussian.MajorVariance + minor / gaussian.MinorVariance;
     }
 
     // How far ln w may move down and up, at most by LongestLogarithmicStep

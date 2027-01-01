@@ -3168,7 +3168,7 @@ public static class ConjunctionAssessment
         var (_, plane1) = ProjectOntoEncounterPlane(relativePosition, relativeVelocity, position1);
         var (_, plane2) = ProjectOntoEncounterPlane(relativePosition, relativeVelocity, position2);
 
-        return System.Math.Max(best, new ScaledMaximumSearch(miss, plane1, plane2, combinedRadius).Run(maximumReduction));
+        return best;
     }
 
     private static EncounterPlaneGaussian? PrepareMaximumProbabilityEncounterPlaneCovariance(
