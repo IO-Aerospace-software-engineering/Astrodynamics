@@ -38,9 +38,10 @@ import org.orekit.utils.TimeStampedPVCoordinates;
 
 /**
  * The orbits of orbits.txt carried 1, 3 and 7 days back and forwards by Orekit, the constants and models those of the
- * library. Usage: BackwardReference data-directory orbits.txt orbit forces shadow tolerance, forces holding T (Sun and
+ * library. Usage: BackwardReference data-directory orbits.txt orbit forces shadow tolerance [ratio], forces holding T (Sun and
  * Moon), S (solar radiation pressure) and D (drag), or "-" for the field alone; shadow "sphere" (the Earth of the
- * library's shadow, of its equatorial radius) or "ellipsoid"; tolerance the position tolerance in m. One line a date:
+ * library's shadow, of its equatorial radius) or "ellipsoid"; tolerance the position tolerance in m; ratio the area that
+ * receives the radiation over that of the drag, 1 by default. One line a date:
  * orbit forces days x y z vx vy vz (m, m/s, ICRF axes).
  */
 public final class BackwardReference {
@@ -65,8 +66,10 @@ public final class BackwardReference {
         String forces = args[3];
         load(new File(args[0]));
         double[] orbit = orbit(args[1], orbitName);
+        double ratio = args.length > 6 ? Double.parseDouble(args[6]) : 1.0;
         for (int direction : new int[] {-1, 1}) {
-            NumericalPropagator propagator = propagator(new File(args[0]), forces, args[4], area(orbit), Double.parseDouble(args[5]));
+            NumericalPropagator propagator = propagator(new File(args[0]), forces, args[4], area(orbit), ratio * area(orbit),
+                Double.parseDouble(args[5]));
             propagator.setInitialState(new SpacecraftState(new CartesianOrbit(state(orbit), gcrf(), epoch(), EARTH_GM), MASS));
             for (int days : new int[] {1, 3, 7}) {
                 PVCoordinates end = propagator.propagate(epoch().shiftedBy(direction * days * 86400.0)).getPVCoordinates(gcrf());
@@ -113,6 +116,12 @@ public final class BackwardReference {
     /** A propagator with the forces asked, without its initial state. */
     static NumericalPropagator propagator(File data, String forces, String shadowShape, double area, double tolerance)
         throws Exception {
+        return propagator(data, forces, shadowShape, area, area, tolerance);
+    }
+
+    /** The same with an area for the drag and another one for the radiation. */
+    static NumericalPropagator propagator(File data, String forces, String shadowShape, double dragArea, double radiationArea,
+        double tolerance) throws Exception {
         Frame gcrf = gcrf();
         Frame itrf = FramesFactory.getITRF(IERSConventions.IERS_2010, false);
         OneAxisEllipsoid earth = new OneAxisEllipsoid(EARTH_RADIUS, 1.0 - EARTH_POLAR_RADIUS / EARTH_RADIUS, itrf);
@@ -137,12 +146,12 @@ public final class BackwardReference {
         if (forces.contains("D")) {
             // The library reads the mean solar time of the model; Orekit's default is the apparent one
             propagator.addForceModel(new DragForce(new NRLMSISE00(new ConstantWeather(), sun, earth)
-                .withLocalSolarTimeMode(NRLMSISE00.LocalSolarTimeMode.MEAN), new IsotropicDrag(area, DRAG_COEFFICIENT)));
+                .withLocalSolarTimeMode(NRLMSISE00.LocalSolarTimeMode.MEAN), new IsotropicDrag(dragArea, DRAG_COEFFICIENT)));
         }
 
         if (forces.contains("S")) {
             propagator.addForceModel(new SolarRadiationPressure(1.0, SUN_LUMINOSITY / (4.0 * Math.PI * LIGHT_SPEED), sun,
-                shadow, new IsotropicRadiationSingleCoefficient(area, REFLECTIVITY)));
+                shadow, new IsotropicRadiationSingleCoefficient(radiationArea, REFLECTIVITY)));
         }
 
         return propagator;

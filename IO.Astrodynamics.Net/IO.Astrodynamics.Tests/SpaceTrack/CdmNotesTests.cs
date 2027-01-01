@@ -50,6 +50,26 @@ public class CdmNotesTests
         Assert.Null(notes.CombinedHardBodyRadiusMeters);
     }
 
+    // The radius of the disc of the area, by hand: √(400/π) = 11.2838 m
+    [Theory]
+    [InlineData("AREA_PC = 400 [m**2]", 11.283791670955125)]
+    [InlineData("AREA_PC = 3.0 [m**2]", 0.9772050238058398)]
+    [InlineData("AREA_PC = 78.53981633974483 [m**2]", null)]
+    [InlineData("AREA_PC = 78.5 [m**2]", null)]
+    [InlineData("AREA_PC = 28.27 [m**2]", null)]
+    [InlineData("AREA_PC = 3.14 [m**2]", null)]
+    [InlineData("AREA_PC = 0 [m**2]", null)]
+    [InlineData("", null)]
+    public void TheAreaOfTheObject_GivesARadius_UnlessItIsAUsualOne(string area, double? expected)
+    {
+        var notes = Notes("Exclusion Volume Radius = 5.0 [m]", text => text.Replace("AREA_PC = 5.2 [m**2]\n", area.Length == 0 ? "" : area + "\n"));
+        Assert.Equal(expected.HasValue, notes.Object1.CollisionAreaRadiusMeters.HasValue);
+        Assert.Equal(expected ?? 0.0, notes.Object1.CollisionAreaRadiusMeters ?? 0.0, 1e-12);
+
+        // It takes the place of no radius that is said
+        Assert.Equal((5.0, RadiusSource.Service), (notes.Object1.HardBodyRadiusMeters, notes.Object1.HardBodyRadiusSource));
+    }
+
     [Fact]
     public void TheRadiusOfTheTwoTogether_IsNotThatOfAnObject()
     {

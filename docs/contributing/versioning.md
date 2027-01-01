@@ -55,6 +55,24 @@ Current version information and release notes since 8.0. Breaking changes are ca
 
 ## Release Notes
 
+### 13.10.0
+
+Not published yet. Changes since 13.9.0: an object has an area for the air and another for the Sun. No result changes for a spacecraft given one area, and no public member is removed or renamed.
+
+**Added**
+
+- **An area for the radiation** (decided by S. Guillet, 2026-12-31): `new Spacecraft(…, solarRadiationArea: …)` and `Spacecraft.SolarRadiationArea`, for the solar radiation pressure, the albedo and the thermal radiation, the drag keeping `SectionalArea`; `SectionalArea` by default, bit for bit; checked against GMAT and Orekit on four orbits; [The area of each force](../reference/force-models.md#the-area-of-each-force).
+- **The radius of the area of an alert**: `CdmObjectNotes.CollisionAreaRadiusMeters`, from `AREA_PC`, for an object whose radius no comment gives; [Files and alerts of space-track.org](../reference/space-track.md).
+
+**Changed**
+
+- **An OPM with two different areas gives a spacecraft** ([#805](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/805)): `Opm.ToSpacecraft` takes `DRAG_AREA` for the drag and `SOLAR_RAD_AREA` for the radiation, where two different values threw `InvalidOperationException`; one alone still serves both; [OPM](../reference/opm.md#conversion).
+- **The messages written give each area under its keyword**: `SOLAR_RAD_AREA` of an OPM, `AREA_SRP`, `CR_AREA_OVER_MASS` and the `CSRP_*` rows of a CDM are from `SolarRadiationArea`; [CDM](../reference/cdm.md#mass-and-area-to-mass-ratios).
+
+**Known limitations**
+
+- Those of [13.9.0](#1390).
+
 ### 13.9.0
 
 Published on 2026-12-31. Changes since 13.8.1: the files that an operator sends to space-track.org, and the text form (KVN) of the OPM. No result changes, no message is written otherwise without the new options, and no public member is removed or renamed; the CLI has no other change than its version.

@@ -22,12 +22,13 @@ var detailed = new Spacecraft(-1002, "MySat2", 500.0, orbit,
 |-----------|---------|-------------|
 | `maxOperatingMass` | `double.MaxValue` | Maximum operating mass (kg): informational, checked against the dry mass only, never against the fuel and the payloads |
 | `clock` | Auto-created | A new `Clock` named `"{name}_CLK"`, 65536 ticks per second (the resolution of the CK the library writes) |
-| `sectionalArea` | `1.0` | Mean sectional area (m2), drag and solar radiation pressure |
+| `sectionalArea` | `1.0` | Mean sectional area (m2) that meets the air, for the drag, and the radiation too unless `solarRadiationArea` is given |
 | `dragCoefficient` | `2.2` | Drag coefficient Cd (free-molecular flow) |
 | `cosparId` | `null` | COSPAR international designator, written to the OPM |
 | `solarRadiationCoefficient` | `1.0` | Solar radiation pressure coefficient Cr, typically 1.0 to 2.0 |
 | `bodyFront`, `bodyRight`, `bodyUp` | +Y, +X, +Z | The body axes of the spacecraft |
 | `hardBodyRadius` | `0.0` | Hard-body radius (m) of the conjunction analysis |
+| `solarRadiationArea` | `null` | Mean area (m2) that receives the radiation of the Sun and that of the bodies; `null` for `sectionalArea` (13.10.0) |
 
 Since 11.0.0 (decisions 70 and 71 of #668, decided by S. Guillet, 2026-11-23) the initial orbit is the fourth
 parameter and the maximum operating mass and the clock are optional; before, `(naifId, name, mass,
@@ -48,7 +49,7 @@ spacecraft of different ids built at once on several threads with one clock, one
 
 The physical values are finite and in their ranges, or the constructor throws `ArgumentOutOfRangeException` naming the
 parameter ([#800](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/800), decision 75 of #668,
-decided by S. Guillet, 2026-11-23): `mass` not negative, `maxOperatingMass` at least `mass`, `sectionalArea` above
+decided by S. Guillet, 2026-11-23): `mass` not negative, `maxOperatingMass` at least `mass`, `sectionalArea` and `solarRadiationArea` above
 0, `dragCoefficient`, `solarRadiationCoefficient` and `hardBodyRadius` not negative. The kernel-backed constructor runs the same
 checks, before it reads the kernels. Before 11.0.0 a NaN passed the comparisons (a NaN of positive sign the area and
 the drag coefficient too), an infinity passed them, a negative mass threw `ArgumentException` naming no parameter, and
@@ -69,10 +70,11 @@ var lro = new Spacecraft(naifId: -85, name: "LRO",
 | `mass` | `0.0` | Dry mass (kg) |
 | `maxOperatingMass` | `double.MaxValue` | Maximum operating mass (kg) |
 | `clock` | Auto-created | A new `Clock` named `"{name}_CLK"`, 256 ticks per second (as before 11.0.0) |
-| `sectionalArea` | `1.0` | Mean sectional area (m2) |
+| `sectionalArea` | `1.0` | Mean sectional area (m2), for the drag, and the radiation too unless `solarRadiationArea` is given |
 | `dragCoefficient` | `2.2` | Drag coefficient |
 | `solarRadiationCoefficient` | `1.0` | Solar radiation pressure coefficient |
 | `centerOfMotion` | the Earth | Centre of the initial orbital parameters (`InitialOrbitalParameters.Observer`), which the conjunction analysis takes as its observer when the spacecraft is protected |
+| `solarRadiationArea` | `null` | Mean area (m2) that receives the radiation; `null` for `sectionalArea` (13.10.0) |
 
 The initial orbital parameters are the state at `epoch` relative to `centerOfMotion`, the Earth by default (#620; the
 Solar System barycentre before 11.0.0): pass `new Barycenter(0)`, or the body the spacecraft orbits, otherwise. The
@@ -97,7 +99,8 @@ reads the frame of its own id.
 | `NaifId` | NAIF ID, in [-2147483, -1] |
 | `DryOperatingMass` | Mass without fuel (kg): finite and not negative |
 | `MaxOperatingMass` | Maximum operating mass (kg): informational, finite and at least the dry mass, checked against the dry mass only (`MaximumOperatingMass` before 11.0.0) |
-| `SectionalArea` | Cross-sectional area for drag and SRP (m2): finite and above 0 |
+| `SectionalArea` | Cross-sectional area for the drag (m2): finite and above 0 |
+| `SolarRadiationArea` | Area for the solar radiation pressure, the albedo and the thermal radiation (m2): finite and above 0, `SectionalArea` unless the constructor is given another ([The area of each force](force-models.md#the-area-of-each-force)) |
 | `DragCoefficient` | Cd (default 2.2): finite and not negative |
 | `SolarRadiationCoefficient` | Cr (default 1.0): typically 1.0 to 2.0; finite and not negative |
 | `CosparId` | COSPAR international designator |

@@ -816,16 +816,16 @@ namespace IO.Astrodynamics.Tests.CCSDS.OPM
         }
 
         /// <summary>
-        /// #805, decision 112 of #668 (decided by S. Guillet, 2026-11-26): a Spacecraft has one sectional area, for drag and
-        /// radiation pressure alike, so SOLAR_RAD_AREA alone gives it, and with DRAG_AREA equal values give it; before
-        /// 11.0.0 SOLAR_RAD_AREA was never read (1 m² for an OPM holding it alone).
+        /// DRAG_AREA is the area of the drag and SOLAR_RAD_AREA that of the radiation; one given alone serves both (decided by
+        /// S. Guillet, 2026-12-31). Before 13.10.0 two different values threw (#805).
         /// </summary>
         [Theory]
-        [InlineData(null, 12.5, 12.5)]
-        [InlineData(12.5, null, 12.5)]
-        [InlineData(12.5, 12.5, 12.5)]
-        [InlineData(null, null, 1.0)]
-        public void ToSpacecraft_OneArea_IsTheSectionalArea(double? dragArea, double? solarRadArea, double expected)
+        [InlineData(null, 12.5, 12.5, 12.5)]
+        [InlineData(12.5, null, 12.5, 12.5)]
+        [InlineData(12.5, 12.5, 12.5, 12.5)]
+        [InlineData(12.5, 20.0, 12.5, 20.0)]
+        [InlineData(null, null, 1.0, 1.0)]
+        public void ToSpacecraft_TakesTheAreaOfEachForce(double? dragArea, double? solarRadArea, double expectedDrag, double expectedRadiation)
         {
             var stateVector = new OpmStateVector(_testEpoch, 6778.137, 0.0, 0.0, 0.0, 7.5, 0.0);
             var data = new OpmData(stateVector, mass: 100.0, solarRadiationPressureArea: solarRadArea, dragArea: dragArea);
@@ -833,31 +833,11 @@ namespace IO.Astrodynamics.Tests.CCSDS.OPM
 
             var spacecraft = opm.ToSpacecraft(-1000, observer: new CelestialBody(PlanetsAndMoons.Earth));
 
-            Assert.Equal(expected, spacecraft.SectionalArea);
-        }
+            Assert.Equal((expectedDrag, expectedRadiation), (spacecraft.SectionalArea, spacecraft.SolarRadiationArea));
 
-        /// <summary>
-        /// #805, decision 112 of #668: DRAG_AREA and SOLAR_RAD_AREA of different values throw, naming both keywords and their
-        /// values and pointing to ToStateVector and the Spacecraft constructor; before 11.0.0 DRAG_AREA was taken and
-        /// SOLAR_RAD_AREA dropped without a word.
-        /// </summary>
-        [Fact]
-        public void ToSpacecraft_TwoDifferentAreas_Throws()
-        {
-            var stateVector = new OpmStateVector(_testEpoch, 6778.137, 0.0, 0.0, 0.0, 7.5, 0.0);
-            var data = new OpmData(stateVector, mass: 100.0, solarRadiationPressureArea: 20.0, dragArea: 12.5);
-            var opm = new Opm(CcsdsHeader.CreateDefault(), new OpmMetadata("SAT", "2024-001A", "EARTH", "ICRF", "UTC"), data);
-            var clock = new Clock("SAT_CLK", 256);
-
-            var ex = Assert.Throws<InvalidOperationException>(() =>
-                opm.ToSpacecraft(-1000, clock: clock, observer: new CelestialBody(PlanetsAndMoons.Earth)));
-
-            Assert.Contains("DRAG_AREA", ex.Message);
-            Assert.Contains("SOLAR_RAD_AREA", ex.Message);
-            Assert.Contains("12.5", ex.Message);
-            Assert.Contains("20", ex.Message);
-            Assert.Contains("ToStateVector", ex.Message);
-            Assert.Null(clock.Spacecraft);
+            // Written again, each area is under its own keyword
+            var again = Opm.Parse(spacecraft.ToOpm().ToXml()).Data;
+            Assert.Equal((expectedDrag, expectedRadiation), (again.DragArea, again.SolarRadiationPressureArea));
         }
 
         /// <summary>

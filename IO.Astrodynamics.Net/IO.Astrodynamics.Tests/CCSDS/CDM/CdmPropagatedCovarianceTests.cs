@@ -103,11 +103,11 @@ public class CdmPropagatedCovarianceTests : IClassFixture<CdmPropagatedCovarianc
     {
         // Arrange: both participants propagated without the covariance; the analysis replays them with the process noise
         // and Cd and Cr as consider parameters. The protected one is also propagated with the covariance, the reference.
-        var protectedCraft = ReferenceSpacecraft(-6301, _case.ProtectedStart);
+        var protectedCraft = TwoAreas(-6301, _case.ProtectedStart);
         var secondaryCraft = ReferenceSpacecraft(-6302, _case.SecondaryStart);
         _case.Propagate(protectedCraft);
         _case.Propagate(secondaryCraft);
-        var reference = _case.Propagate(ReferenceSpacecraft(-6303, _case.ProtectedStart), CdmPropagatedCovarianceCase.Options);
+        var reference = _case.Propagate(TwoAreas(-6303, _case.ProtectedStart), CdmPropagatedCovarianceCase.Options);
         var encounter = ConjunctionAssessment.Analyze(protectedCraft, secondaryCraft,
             CdmPropagatedCovarianceCase.AnalysisWindow,
             new ConjunctionAnalysisOptions { CovariancePropagation = CdmPropagatedCovarianceCase.Options });
@@ -160,10 +160,11 @@ public class CdmPropagatedCovarianceTests : IClassFixture<CdmPropagatedCovarianc
         Assert.Equal(new[] { ForceParameter.DragCoefficient, ForceParameter.ReflectivityCoefficient },
             reference.ExtendedCovarianceParameters);
         double areaOverMass = protectedCraft.SectionalArea / protectedCraft.GetTotalMass();
+        double radiationAreaOverMass = RadiationArea / protectedCraft.GetTotalMass();
         var state = encounter.ProtectedState;
         var protectedMatrix = cdm.Segments[0].Data.CovarianceMatrix;
         var expectedDrag = Row(state, extended, 6, areaOverMass);
-        var expectedSrp = Row(state, extended, 7, areaOverMass);
+        var expectedSrp = Row(state, extended, 7, radiationAreaOverMass);
         var actualDrag = new[]
         {
             protectedMatrix.CdrgR.Value, protectedMatrix.CdrgT.Value, protectedMatrix.CdrgN.Value,
@@ -180,8 +181,14 @@ public class CdmPropagatedCovarianceTests : IClassFixture<CdmPropagatedCovarianc
         Assert.True(dragError < 1e-12, $"{dragError:E2}");
         Assert.True(srpError < 1e-12, $"{srpError:E2}");
         Assert.Equal(0.2 * 0.2 * areaOverMass * areaOverMass, protectedMatrix.CdrgDrg.Value, 1e-15);
-        Assert.Equal(0.1 * 0.1 * areaOverMass * areaOverMass, protectedMatrix.CsrpSrp.Value, 1e-15);
+        Assert.Equal(0.1 * 0.1 * radiationAreaOverMass * radiationAreaOverMass, protectedMatrix.CsrpSrp.Value, 1e-15);
         Assert.Equal(0.0, protectedMatrix.CsrpDrg);
+
+        // Each area under its own keyword, each ratio with its own area
+        var parameters = reread.Segments[0].Data.AdditionalParameters;
+        Assert.Equal((protectedCraft.SectionalArea, RadiationArea), (parameters.AreaDragSquareMeters, parameters.AreaSrpSquareMeters));
+        Assert.Equal(protectedCraft.DragCoefficient * areaOverMass, parameters.CdAreaOverMass.Value, 1e-15);
+        Assert.Equal(protectedCraft.SolarRadiationCoefficient * radiationAreaOverMass, parameters.CrAreaOverMass.Value, 1e-15);
 
         // The force model actually used and the process noise
         var metadata = cdm.Segments[0].Metadata;
@@ -307,6 +314,16 @@ public class CdmPropagatedCovarianceTests : IClassFixture<CdmPropagatedCovarianc
 
     private static Spacecraft ReferenceSpacecraft(int naifId, StateVector start) =>
         IO.Astrodynamics.Tests.Propagators.Variational.ReferenceCase.NewSpacecraft(naifId, start);
+
+    private const double RadiationArea = 27.0;
+
+    // The reference spacecraft, with an area of its own for the radiation
+    private static Spacecraft TwoAreas(int naifId, StateVector start)
+    {
+        var one = ReferenceSpacecraft(naifId, start);
+        return new Spacecraft(naifId, one.Name, one.Mass, start, sectionalArea: one.SectionalArea, dragCoefficient: one.DragCoefficient,
+            solarRadiationCoefficient: one.SolarRadiationCoefficient, solarRadiationArea: RadiationArea);
+    }
 
     // Row k of the extended covariance, cov(x, C), rotated to the RTN frame of the state (a pure rotation of the position
     // and velocity parts) and scaled by A/m

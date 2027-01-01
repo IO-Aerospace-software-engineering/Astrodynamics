@@ -248,6 +248,9 @@ Inferred metadata, which `ProtectedParticipantMetadata` and `SecondaryParticipan
 
 ### Mass and area-to-mass ratios
 
+`AREA_DRG` and the ratio of the drag are from the `SectionalArea` of the spacecraft, `AREA_SRP` and that of the radiation from its
+`SolarRadiationArea` ([The area of each force](force-models.md#the-area-of-each-force); one area for both before 13.10.0).
+
 `MASS` is the total mass of the spacecraft at TCA, and `CD_AREA_OVER_MASS` and `CR_AREA_OVER_MASS` are divided by it
 ([#1100](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1100)): of a propagated spacecraft, the mass its
 propagation has there, less the fuel of the burns done by TCA, a burn at TCA included. Without a propagation that covers TCA
@@ -261,8 +264,8 @@ For a participant whose covariance was propagated (`CovarianceSource.Propagated`
 - `COVARIANCE_METHOD` is `CALCULATED`;
 - with consider parameters, the rows `CDRG_*` and `CSRP_*` come from the extended covariance at TCA. The CDM
   parameters are Cd·A/m and Cr·A/m (CCSDS 508.0-B-1), so each cross term cov(x, C) is rotated to RTN as the state block
-  (a pure rotation) and multiplied by A/m, and `CDRG_DRG`, `CSRP_SRP` are σ² (A/m)². A is the sectional area of the
-  spacecraft, m its total mass at TCA. Cd and Cr are independent consider parameters: `CSRP_DRG` is 0 when both are;
+  (a pure rotation) and multiplied by A/m, and `CDRG_DRG`, `CSRP_SRP` are σ² (A/m)². A is the area of the force,
+  `SectionalArea` for Cd and `SolarRadiationArea` for Cr, m the total mass at TCA. Cd and Cr are independent consider parameters: `CSRP_DRG` is 0 when both are;
 - `GRAVITY_MODEL` (`EGM2008: nD nO` for the Earth's harmonics to degree and order n evaluated with the constants of
   EGM2008, its default; `GEOPOTENTIAL: nD nO` for harmonics evaluated with other constants, given to
   `GeopotentialModelParameters` or those of another body; `POINT-MASS: 0D 0O` otherwise, the form `name: nD nO` that some readers, Orekit among them, require; `POINT MASS` before 13.4.0), `ATMOSPHERIC_MODEL` (`NRLMSISE-00`,

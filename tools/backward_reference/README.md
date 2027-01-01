@@ -14,7 +14,7 @@ carried 1, 3 and 7 days back and forwards by GMAT R2026a and by Orekit 13.1.9, a
 | `BackwardReference.java` | The Orekit runs, Dormand-Prince 8(5,3), with the constants of the library |
 | `JoinedReference.java` | The Orekit runs with a burn 12 hours before the date of the state, the covariance and the risk (below) |
 | `compare.py` | The distances between two sets of states |
-| `Data/BackwardReference/` | The states of the references: `gmat.txt`, `orekit-sphere.txt`, and with the burn `burn-gmat.txt`, `burn-orekit.txt` |
+| `Data/BackwardReference/` | The states of the references: `gmat.txt`, `orekit-sphere.txt`, and with the burn `burn-gmat.txt`, `burn-orekit.txt`, and with two areas `areas-gmat.txt`, `areas-orekit.txt` |
 | `results/` | The states of the library (`library.txt`, RK7(8) at 1e-12) and of Orekit with its own shadow (`orekit-ellipsoid.txt`) |
 
 GMAT is installed as `tools/gmat_reference/README.md` says. Orekit 13.1.9 and Hipparchus 4.0.3 (core, geometry, ode, fitting,
@@ -60,6 +60,27 @@ Library against Orekit, the shadow of a spherical Earth (`sphere`), its position
   9 cm both ways. Orekit needs a tight tolerance there: at 1e-6 m, 6.6 m and 11.7 m of its own.
 - **The metres with drag** are Orekit's density, not the direction: with the same inputs, GMAT agrees within 0.7 m at 420 km and
   9 cm at 700 km.
+
+## Two areas
+
+The references of `Spacecraft.SolarRadiationArea` (13.10.0): the same orbits with the forces `TSD`, the object showing the Sun three times the
+area that it shows the air (`SRPArea` and `DragArea` of GMAT, an `IsotropicRadiationSingleCoefficient` and an `IsotropicDrag` of their own in Orekit).
+
+```bash
+python3 -I tools/backward_reference/gmat_backward.py <GMAT> <scratch> areas > areas-gmat.txt
+java -cp "<jars>/*:<classes>" BackwardReference <data> <tests>/Data/BackwardReference/orbits.txt LEO420 TSD sphere 1e-8 3
+```
+
+| Reference | Orbit | −1 d | +1 d | −3 d | +3 d | −7 d | +7 d |
+|---|---|---|---|---|---|---|---|
+| Library against GMAT | LEO 420 km | 0.003 | 0.023 | 0.127 | 0.134 | 0.746 | 0.585 |
+| | SSO 700 km | 0.002 | 0.011 | 0.021 | 0.038 | 0.084 | 0.084 |
+| | GEO | 0.003 | 0.029 | 0.054 | 0.077 | 0.028 | 0.153 |
+| | HEO | 0.005 | 0.010 | 0.036 | 0.038 | 0.111 | 0.050 |
+| Library against Orekit | GEO | 0.000 | 0.000 | 0.000 | 0.000 | 0.003 | 0.002 |
+
+With one area in the place of two, GMAT is 26 to 217 m away after 7 days at 420 km, 188 to 244 m at 700 km, 2.7 to 2.9 km on the
+geostationary orbit and 1.0 to 1.35 km on the eccentric one. Orekit against GMAT is as with one area: its own density leaves the metres where there is drag.
 
 ## A state inside the window
 

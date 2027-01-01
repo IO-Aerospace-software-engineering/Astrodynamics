@@ -22,6 +22,9 @@ public sealed class CdmObjectNotes
     // The radii the service uses when it knows none (NASA, volume 2)
     private static readonly double[] UsualRadii = [5.0, 3.0, 1.0];
 
+    // An area is written with few digits: 78.5 m² for the disc of 5 m gives 4.9988 m
+    private const double UsualRadiusRounding = 0.005;
+
     internal CdmObjectNotes(CdmSegment segment, DateTime tcaUtc)
     {
         var data = segment.Data;
@@ -33,6 +36,7 @@ public sealed class CdmObjectNotes
 
         OperatorHardBodyRadiusMeters = CdmCommentReader.Radius(Comments, "Operator Hard Body Radius");
         ServiceRadiusMeters = CdmCommentReader.Radius(Comments, "Exclusion Volume Radius");
+        CollisionAreaRadiusMeters = RadiusOf(data?.AdditionalParameters?.AreaPcSquareMeters);
         DensityForecastUncertainty = CdmCommentReader.Number(Comments, null, "DCP Density Forecast Uncertainty");
         DensitySensitivityPosition = CdmCommentReader.Vector(Comments, "m", "DCP Sensitivity Vector RTN Pos", "DCP Sensitivity Vector Position");
         DensitySensitivityVelocity = CdmCommentReader.Vector(Comments, "m/s", "DCP Sensitivity Vector RTN Vel", "DCP Sensitivity Vector Velocity");
@@ -62,6 +66,15 @@ public sealed class CdmObjectNotes
     /// not know (5, 3 or 1 m) rather than the size of this one; false for the radius of an operator.</summary>
     public bool IsUsualServiceRadius => HardBodyRadiusSource == RadiusSource.Service && UsualRadii.Contains(HardBodyRadiusMeters!.Value);
 
+    /// <summary>The radius in m of the disc that has the area of the object, √(<c>AREA_PC</c>/π); null when the message gives no
+    /// area, or 0, and when it gives back one of the values of <see cref="IsUsualServiceRadius"/>, within 5 mm.</summary>
+    /// <remarks>
+    /// <c>AREA_PC</c> is a field of the standard, the actual area of the object (CCSDS 508.0-B-1, annex E), where
+    /// <see cref="HardBodyRadiusMeters"/> comes from the comments: the two need not agree, and an object longer than wide goes past
+    /// the disc of its area. It is there for an object whose radius nobody gives.
+    /// </remarks>
+    public double? CollisionAreaRadiusMeters { get; }
+
     /// <summary>The relative uncertainty (one sigma) of the forecast density of the air on the orbit of the object,
     /// <c>DCP Density Forecast Uncertainty</c>; null when it is not given.</summary>
     /// <remarks>The library reads it and the two sensitivities; its probabilities do not use them.</remarks>
@@ -78,6 +91,17 @@ public sealed class CdmObjectNotes
     /// <summary>The limits that the observations of the object pass, by the fields of the CDM; a field it does not hold passes
     /// none.</summary>
     public TrackingIssues TrackingIssues { get; }
+
+    private static double? RadiusOf(double? area)
+    {
+        if (area is not > 0.0)
+        {
+            return null;
+        }
+
+        double radius = System.Math.Sqrt(area.Value / System.Math.PI);
+        return UsualRadii.Any(usual => System.Math.Abs(radius - usual) < UsualRadiusRounding) ? null : radius;
+    }
 
     private static TrackingIssues FindIssues(CdmOdParameters? observations, ObjectType? type, DateTime tcaUtc)
     {

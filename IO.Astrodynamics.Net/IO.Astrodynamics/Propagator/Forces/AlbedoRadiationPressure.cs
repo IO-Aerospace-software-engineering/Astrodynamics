@@ -104,7 +104,7 @@ public class AlbedoRadiationPressure : ForceBase
         if (lambertianVisibility <= 0.0) return Vector3.Zero;
 
         // Area/mass ratio (dynamic mass)
-        double areaMassRatio = _spacecraft.SectionalArea / context.TotalMass;
+        double areaMassRatio = _spacecraft.SolarRadiationArea / context.TotalMass;
 
         // Full acceleration magnitude:
         // a = (L_sun / (4*pi*c)) * alpha * Cr * (A/m) * (2/(3*pi)) * (R_body/r_sun)^2 * [(pi-phi)*cos(phi)+sin(phi)] / r_sc^2

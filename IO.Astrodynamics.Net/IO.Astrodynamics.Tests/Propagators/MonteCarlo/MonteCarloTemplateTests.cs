@@ -55,7 +55,7 @@ public class MonteCarloTemplateTests
     /// <summary>
     /// A template of 1000 kg dry, two tanks of 600 and 400 kg, an engine, a payload of 200 kg and, when asked, a child of
     /// 300 kg dry with a tank of 50 kg; its maximum operating mass, 1500 kg, below its total mass (informational, checked
-    /// against the dry mass only); 10 m², Cd 2.2, Cr 1.5, its own body axes, a hard-body radius and a COSPAR id.
+    /// against the dry mass only); 10 m², 25 m² for the radiation, Cd 2.2, Cr 1.5, its own body axes, a hard-body radius and a COSPAR id.
     /// </summary>
     private static Spacecraft Template(int id, bool withChild, out Engine engine)
     {
@@ -63,7 +63,8 @@ public class MonteCarloTemplateTests
         var template = new Spacecraft(id, $"MCT{-id}", 1000.0,
             Orbit(earth, Matrix.Diagonal(100.0, 100.0, 100.0, 1e-2, 1e-2, 1e-2)), 1500.0,
             new Clock($"mctclk{-id}", 65536), sectionalArea: 10.0, dragCoefficient: 2.2, cosparId: CosparId,
-            solarRadiationCoefficient: 1.5, bodyFront: Front, bodyRight: Right, bodyUp: Up, hardBodyRadius: HardBodyRadius);
+            solarRadiationCoefficient: 1.5, bodyFront: Front, bodyRight: Right, bodyUp: Up, hardBodyRadius: HardBodyRadius,
+            solarRadiationArea: 25.0);
         var tank = template.AddFuelTank(new FuelTank($"mctft{-id}a", 600.0, 600.0));
         template.AddFuelTank(new FuelTank($"mctft{-id}b", 400.0, 400.0));
         engine = template.AddEngine(new Engine($"mcteng{-id}", 300.0, 10.0, tank));
@@ -204,6 +205,7 @@ public class MonteCarloTemplateTests
         Assert.Empty(spacecraft.Maneuvers);
         Assert.Null(spacecraft.Child);
         Assert.Equal(template.SectionalArea, spacecraft.SectionalArea);
+        Assert.Equal(25.0, spacecraft.SolarRadiationArea);
         Assert.Equal(template.DragCoefficient, spacecraft.DragCoefficient);
         Assert.Equal(template.SolarRadiationCoefficient, spacecraft.SolarRadiationCoefficient);
         Assert.Equal(Front, spacecraft.BodyFront);

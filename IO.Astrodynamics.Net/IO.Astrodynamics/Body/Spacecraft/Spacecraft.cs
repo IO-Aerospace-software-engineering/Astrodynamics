@@ -193,7 +193,23 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// </summary>
         public double MaxOperatingMass { get; }
         public SpacecraftFrame Frame { get; }
+
+        /// <summary>
+        /// The mean area that the air meets, m²: that of the drag, and of the radiation too unless <see cref="SolarRadiationArea"/>
+        /// was given.
+        /// </summary>
         public double SectionalArea { get; }
+
+        /// <summary>
+        /// The mean area that receives the radiation, m²: that of the solar radiation pressure, and of the albedo and the thermal
+        /// radiation of a body. <see cref="SectionalArea"/> unless another one was given.
+        /// </summary>
+        /// <remarks>
+        /// A satellite whose panels follow the Sun shows it more area than it shows the air. An OPM gives the two apart,
+        /// <c>DRAG_AREA</c> and <c>SOLAR_RAD_AREA</c>, and so does a CDM, <c>AREA_DRG</c> and <c>AREA_SRP</c>.
+        /// </remarks>
+        public double SolarRadiationArea { get; }
+
         public double DragCoefficient { get; }
 
         /// <summary>
@@ -251,7 +267,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <param name="clock">The onboard clock, by default a new clock named Name + "_CLK" at 65536 ticks per second (the
         /// resolution of the CK, <see cref="SpacecraftFrame"/>); not attached to a spacecraft of another NAIF id (#676).
         /// Before 11.0.0 it was required, a null clock throwing <see cref="ArgumentNullException"/>.</param>
-        /// <param name="sectionalArea">Mean sectional area (used for both drag and solar radiation pressure), m²</param>
+        /// <param name="sectionalArea">Mean sectional area, m²: that of the drag, and of the radiation without <paramref name="solarRadiationArea"/></param>
         /// <param name="dragCoefficient">Drag coefficient (Cd), default 2.2 for satellites in free-molecular flow</param>
         /// <param name="cosparId">COSPAR international designator (e.g., "1998-067A")</param>
         /// <param name="solarRadiationCoefficient">Solar radiation pressure coefficient (Cr), default 1.0: typically 1.0 to
@@ -260,10 +276,11 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <param name="bodyRight">Instance body right axis (default: +X). Finite and non-zero; must be orthogonal to bodyFront and bodyUp.</param>
         /// <param name="bodyUp">Instance body up axis (default: +Z). Finite and non-zero; must be orthogonal to bodyFront and bodyRight.</param>
         /// <param name="hardBodyRadius">Hard-body radius in meters for conjunction assessment, finite and not negative (default 0.0, none): the radius of the spacecraft as a secondary object too (#683)</param>
+        /// <param name="solarRadiationArea">Mean area that receives the radiation, m², finite and above 0; null, the default, for <paramref name="sectionalArea"/></param>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="naifId"/> is not in [-2147483, -1]
         /// (#676), or, naming it, a value is not finite or out of its range (#800, decision 75 of #668, decided by
         /// S. Guillet, 2026-11-23): <paramref name="mass"/> not negative, <paramref name="maxOperatingMass"/> at least
-        /// <paramref name="mass"/>, <paramref name="sectionalArea"/> above 0, <paramref name="dragCoefficient"/>,
+        /// <paramref name="mass"/>, <paramref name="sectionalArea"/> and <paramref name="solarRadiationArea"/> above 0, <paramref name="dragCoefficient"/>,
         /// <paramref name="solarRadiationCoefficient"/> and <paramref name="hardBodyRadius"/> not negative.</exception>
         /// <exception cref="ArgumentException">Thrown when body axes are not orthogonal or not right-handed, when a body axis
         /// has a magnitude of 0 (the exception names it, #680) or a component that is not finite (the exception names it,
@@ -272,8 +289,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
         public Spacecraft(int naifId, string name, double mass, OrbitalParameters.OrbitalParameters initialOrbitalParameters,
             double maxOperatingMass = double.MaxValue, Clock clock = null, double sectionalArea = 1.0, double dragCoefficient = 2.2,
             string cosparId = null, double solarRadiationCoefficient = 1.0, Vector3? bodyFront = null, Vector3? bodyRight = null,
-            Vector3? bodyUp = null, double hardBodyRadius = 0.0) : base(
-            naifId, name, CheckedPhysicalProperties(mass, maxOperatingMass, sectionalArea, dragCoefficient, solarRadiationCoefficient, hardBodyRadius),
+            Vector3? bodyUp = null, double hardBodyRadius = 0.0, double? solarRadiationArea = null) : base(
+            naifId, name, CheckedPhysicalProperties(mass, maxOperatingMass, sectionalArea, dragCoefficient, solarRadiationCoefficient, hardBodyRadius, solarRadiationArea),
             initialOrbitalParameters)
         {
             if (naifId >= 0) throw new ArgumentOutOfRangeException(nameof(naifId));
@@ -283,6 +300,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
             Clock.CheckAttachableTo(naifId, name);
             Frame = new SpacecraftFrame(this);
             SectionalArea = sectionalArea;
+            SolarRadiationArea = solarRadiationArea ?? sectionalArea;
             DragCoefficient = dragCoefficient;
             CosparId = cosparId;
             SolarRadiationCoefficient = solarRadiationCoefficient;
@@ -323,7 +341,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// (<c>maximumOperatingMass</c> before 11.0.0, decision 71 of #668)</param>
         /// <param name="clock">Onboard clock (defaults to a new clock named Name + "_CLK" at 256 ticks per second, as before
         /// 11.0.0); not attached to a spacecraft of another NAIF id (#676)</param>
-        /// <param name="sectionalArea">Mean sectional area in m²</param>
+        /// <param name="sectionalArea">Mean sectional area in m²: that of the drag, and of the radiation without <paramref name="solarRadiationArea"/></param>
         /// <param name="dragCoefficient">Drag coefficient (Cd) (<c>dragCoeff</c> before 11.0.0)</param>
         /// <param name="cosparId">COSPAR international designator</param>
         /// <param name="solarRadiationCoefficient">Solar radiation pressure coefficient (Cr) (<c>solarRadiationCoeff</c>
@@ -331,13 +349,14 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// <param name="hardBodyRadius">Hard-body radius in meters for conjunction assessment, finite and not negative (default 0.0, none): the radius of the spacecraft as a secondary object too (#683)</param>
         /// <param name="centerOfMotion">The centre of the initial orbital parameters, the Earth when null; the Solar System
         /// barycentre, or any body the loaded kernels chain to, may be given.</param>
+        /// <param name="solarRadiationArea">Mean area that receives the radiation, m², finite and above 0; null, the default, for <paramref name="sectionalArea"/></param>
         /// <exception cref="InvalidOperationException">The loaded kernels give no state of the spacecraft relative to
         /// <paramref name="centerOfMotion"/> at <paramref name="epoch"/> (#454).</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="naifId"/> is not in [-2147483, -1]
         /// (#676), or, naming it, a value is not finite or out of its range, checked before the kernels are read, as by the
         /// other constructor (#800, decision 75 of #668, decided by S. Guillet, 2026-11-23; before, only the hard-body
         /// radius, #683): <paramref name="mass"/> not negative, <paramref name="maxOperatingMass"/> at least
-        /// <paramref name="mass"/>, <paramref name="sectionalArea"/> above 0, <paramref name="dragCoefficient"/>,
+        /// <paramref name="mass"/>, <paramref name="sectionalArea"/> and <paramref name="solarRadiationArea"/> above 0, <paramref name="dragCoefficient"/>,
         /// <paramref name="solarRadiationCoefficient"/> and <paramref name="hardBodyRadius"/> not negative.</exception>
         /// <exception cref="ArgumentException"><paramref name="clock"/> is attached to a spacecraft of another NAIF id
         /// (#676).</exception>
@@ -350,8 +369,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
             Time? epoch = null, double mass = 0.0, double maxOperatingMass = double.MaxValue,
             Clock clock = null, double sectionalArea = 1.0, double dragCoefficient = 2.2,
             string cosparId = null, double solarRadiationCoefficient = 1.0, double hardBodyRadius = 0.0,
-            CelestialItem centerOfMotion = null)
-            : base(naifId, name, CheckedPhysicalProperties(mass, maxOperatingMass, sectionalArea, dragCoefficient, solarRadiationCoefficient, hardBodyRadius),
+            CelestialItem centerOfMotion = null, double? solarRadiationArea = null)
+            : base(naifId, name, CheckedPhysicalProperties(mass, maxOperatingMass, sectionalArea, dragCoefficient, solarRadiationCoefficient, hardBodyRadius, solarRadiationArea),
                 ReadKernelInitialState(naifId, name, epoch ?? TimeSystem.Time.J2000Tdb, centerOfMotion, clock))
         {
             _isFromKernel = true;
@@ -359,6 +378,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
             Clock = clock ?? new Clock(name + "_CLK", 256);
             Frame = new SpacecraftFrame(this);
             SectionalArea = sectionalArea;
+            SolarRadiationArea = solarRadiationArea ?? sectionalArea;
             DragCoefficient = dragCoefficient;
             CosparId = cosparId;
             SolarRadiationCoefficient = solarRadiationCoefficient;
@@ -395,7 +415,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
         // runs before the base's own check of the mass and before the kernel-backed constructor reads the kernels. Returns
         // the mass
         private static double CheckedPhysicalProperties(double mass, double maxOperatingMass, double sectionalArea,
-            double dragCoefficient, double solarRadiationCoefficient, double hardBodyRadius)
+            double dragCoefficient, double solarRadiationCoefficient, double hardBodyRadius, double? solarRadiationArea)
         {
             if (!double.IsFinite(mass) || mass < 0.0)
             {
@@ -411,6 +431,11 @@ namespace IO.Astrodynamics.Body.Spacecraft
             if (!double.IsFinite(sectionalArea) || sectionalArea <= 0.0)
             {
                 throw new ArgumentOutOfRangeException(nameof(sectionalArea), sectionalArea, "The sectional area must be finite and above 0.");
+            }
+
+            if (solarRadiationArea is { } radiationArea && (!double.IsFinite(radiationArea) || radiationArea <= 0.0))
+            {
+                throw new ArgumentOutOfRangeException(nameof(solarRadiationArea), radiationArea, "The solar radiation area must be finite and above 0.");
             }
 
             if (!double.IsFinite(dragCoefficient) || dragCoefficient < 0.0)
@@ -1054,7 +1079,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
         // A spacecraft of the physical model of this one for a run that executes no plan, the runs of a Monte Carlo
         // campaign (#795) and the avoidance trials of the conjunction analysis: the given mass as its dry mass, without
-        // tanks, engines, payloads, instruments, child or plan, the area, body axes, hard-body radius and COSPAR id of
+        // tanks, engines, payloads, instruments, child or plan, the areas, body axes, hard-body radius and COSPAR id of
         // this one and the coefficients given; its maximum operating mass, informational, raised to the mass when below it
         internal Spacecraft CloneAsMassModel(int naifId, string name, StateVector initialState, double mass, Clock clock,
             double dragCoefficient, double reflectivityCoefficient)
@@ -1073,7 +1098,8 @@ namespace IO.Astrodynamics.Body.Spacecraft
                 BodyFront,
                 BodyRight,
                 BodyUp,
-                HardBodyRadius);
+                HardBodyRadius,
+                SolarRadiationArea);
         }
 
         /// <summary>
@@ -2667,7 +2693,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
                 stateVector: opmStateVector,
                 keplerianElements: keplerianElements,
                 mass: includeSpacecraftParameters ? GetTotalMass() + laterFuel : null,
-                solarRadiationPressureArea: includeSpacecraftParameters ? SectionalArea : null,
+                solarRadiationPressureArea: includeSpacecraftParameters ? SolarRadiationArea : null,
                 solarRadiationCoefficient: includeSpacecraftParameters ? SolarRadiationCoefficient : null,
                 dragArea: includeSpacecraftParameters ? SectionalArea : null,
                 dragCoefficient: includeSpacecraftParameters ? DragCoefficient : null,
