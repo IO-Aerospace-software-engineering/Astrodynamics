@@ -139,7 +139,8 @@ public static class CollisionProbability
     /// above 0.</param>
     /// <param name="maximumReduction">The greatest factor the sigmas of an object are divided by, from 1 to 1e6 (1000 by
     /// default).</param>
-    /// <returns>The probability, never below <see cref="Of"/>; null when it is null.</returns>
+    /// <returns>The probability, never below <see cref="Of"/>; null when it is null, or when a value that the search compares
+    /// could not be computed.</returns>
     /// <remarks>
     /// A low probability with large covariances says that the positions are badly known, not that the objects are far from
     /// each other (the dilution region): it grows as the orbits are determined better. This value close to the probability

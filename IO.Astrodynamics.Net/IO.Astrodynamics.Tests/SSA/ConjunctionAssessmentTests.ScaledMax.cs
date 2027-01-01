@@ -82,7 +82,7 @@ public partial class ConjunctionAssessmentTests
             double maximum = search.Run(row.GetProperty("reduction").GetDouble())!.Value;
 
             Assert.True(RelativeError(maximum, row.GetProperty("maximum").GetProperty("pc")) <= ScaledMaxBound);
-            Assert.InRange(search.Integrals, 1, 200);
+            Assert.InRange(search.Surveys + search.Integrals, 1, 200);
         }
     }
 
@@ -127,6 +127,19 @@ public partial class ConjunctionAssessmentTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void ScaledMax_SigmasOfTheSizeOfTheDisc_FindsTheGreatestOfTwoMaxima()
+    {
+        // #1122: the shape of the disc counts, and the search stopped at another maximum, 0.4575. The reference is that of both searches of
+        // tools/collision_probability/scaled_maximum_reference.py, at sigmas divided by 2.54 and by 1000
+        var (s1, s2) = InThePlane(-9.854, 3.042, new Matrix(new[,] { { 272.0, 33.9 }, { 33.9, 4.23 } }), new Matrix(new[,] { { 265.0, 161.0 }, { 161.0, 97.9 } }));
+        var search = Search((s1, s2), 10.0);
+
+        double maximum = search.Run(1000.0)!.Value;
+
+        Assert.InRange(maximum / 0.47662446732575413, 1.0 - 1.0e-6, 1.0 + 1.0e-6);
     }
 
     [Fact]
