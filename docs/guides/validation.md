@@ -954,8 +954,9 @@ where the next one is at least 6.9 days later, make 286 weeks. Each is propagate
 result is compared with the measured orbit up to its end. No such week is left out, the storms of the active Sun
 included.
 
-The forces are EGM2008 to degree 70, the Moon and the Sun, NRLMSISE-00 and the solar radiation pressure, the measured
-states turned from the ITRF with the [parameters of the
+The forces are EGM2008 to degree 70 with [the tides of the solid
+Earth](../reference/force-models.md#the-tides-of-the-earth), relativity, the Moon and the Sun, NRLMSISE-00 and the solar
+radiation pressure (the tides and relativity since 14.0.0), the measured states turned from the ITRF with the [parameters of the
 IERS](../reference/frames.md#the-body-fixed-frame-of-the-earth). Each run is a forecast: its space weather is that of
 the day before the start, held fixed for 7 days. The drag is the usual one (6.2 m², Cd 2.2, one set of values for both
 satellites and all the years), or that one times the factor that fitted the week without a maneuver before, as an
@@ -965,24 +966,24 @@ Along-track error of the forecast, the largest over the orbit that ends on that 
 
 | Drag | 1 day | 3 days | 5 days | 7 days | 90 % of the weeks, 7 days | Largest, 7 days |
 |------|-------|--------|--------|--------|---------------------------|-----------------|
-| Usual (286 weeks) | 20 m | 54 m | 153 m | 310 m | 764 m | 7.3 km |
-| Fitted on the week before (284 weeks) | 23 m | 63 m | 107 m | 175 m | 605 m | 4.5 km |
+| Usual (286 weeks) | 12 m | 83 m | 223 m | 419 m | 844 m | 7.4 km |
+| Fitted on the week before (284 weeks) | 8 m | 33 m | 80 m | 151 m | 520 m | 4.3 km |
 
-The other two directions stay under 50 m on every week: after 7 days the radial error has a median of 17 m and a
-largest value of 27 m, the cross-track error 28 m and 49 m.
+The other two directions stay under 30 m on every week: after 7 days the radial error has a median of 17 m and a
+largest value of 27 m, the cross-track error 3 m and 12 m.
 
 The error follows the Sun, because it comes from the density of the atmosphere. Along-track after 7 days, median and
 largest:
 
 | Year | Weeks | Usual drag | Fitted drag | Fitted drag, largest |
 |------|-------|------------|-------------|----------------------|
-| 2017 | 53 | 387 m | 249 m | 620 m |
-| 2018 | 52 | 285 m | 154 m | 572 m |
-| 2019 | 44 | 184 m | 128 m | 364 m |
-| 2020 | 53 | 272 m | 132 m | 792 m |
-| 2021 | 51 | 388 m | 218 m | 974 m |
-| 2022 | 20 | 893 m | 460 m | 2.2 km |
-| 2023 and January 2024 | 13 | 1.7 km | 1.4 km | 4.5 km |
+| 2017 | 53 | 469 m | 193 m | 738 m |
+| 2018 | 52 | 375 m | 110 m | 370 m |
+| 2019 | 44 | 276 m | 85 m | 269 m |
+| 2020 | 53 | 339 m | 121 m | 528 m |
+| 2021 | 51 | 496 m | 196 m | 947 m |
+| 2022 | 20 | 1.0 km | 447 m | 2.0 km |
+| 2023 and January 2024 | 13 | 1.8 km | 1.3 km | 4.3 km |
 
 What the campaign says of the choices of a propagation:
 
@@ -990,13 +991,12 @@ What the campaign says of the choices of a propagation:
   Ap 4), the median after 7 days is 3.2 km; with the values of the day before, held fixed, 310 m; with those observed
   each day, which nobody knows at the start, 292 m. Give the model [the space weather of each
   day](../reference/force-models.md#the-space-weather-of-each-day): the table below.
-- **Fit the drag when a past orbit is known.** The usual drag was too small on 261 of the 286 weeks: the factor that
-  fits a week has a median of 1.36 and lies between 0.94 and 1.87 on 90 % of them. The campaign cannot tell the area
+- **Fit the drag when a past orbit is known.** The usual drag was too small on all the 286 weeks: the factor that
+  fits a week has a median of 1.52 and lies between 1.24 and 2.18 on 90 % of them. The campaign cannot tell the area
   and Cd of the satellite from the density of the model. The fitted drag gave a smaller error than the usual one on
-  218 of the 284 weeks. The factor also takes a part of the forces that the library [does not
-  model](#the-gm-of-the-earth-on-the-measured-orbit).
-- **What is not fitted.** The cross-track error is mostly the solid Earth tides, which the library does not model:
-  the median of another independent reference tool with them is 3 m after 7 days, 29 m without them. The radial error is not attributed here.
+  256 of the 284 weeks.
+- **What is not fitted.** The tides of the solid Earth took the cross-track error from 28 m to 3 m after 7 days
+  ([below](#the-tides-and-relativity-on-the-measured-orbit)). The radial error is not attributed here.
 
 Since 13.7.0 a `SpaceWeatherTable` gives the model the values measured each day, then a rule for the days to come. The
 same 286 weeks with the usual drag, along-track after 7 days:
@@ -1022,28 +1022,46 @@ stays within 0.31 m of the library radially, 0.08 m cross-track and 61 m along-t
 median: the two agree far better with one another than either does with the satellite. With the
 rule of the table, written again in its own code, it stays as close: 62 m at most along-track, 19 m at the median.
 
+### The Tides And Relativity On The Measured Orbit
+
+Since 14.0.0 the gravity model of the Earth computes [the tides of the solid
+Earth](../reference/force-models.md#the-tides-of-the-earth), and [the relativistic
+correction](../reference/force-models.md#relativisticcorrection) can be asked; the runs above have both. The same weeks without them, median
+error after 1, 3, 5 and 7 days:
+
+| Direction | Drag | Without tides nor relativity | With them |
+|-----------|------|------------------------------|-----------|
+| Cross-track | Usual | 5, 15, 23, 28 m | 0.7, 1.7, 2.7, 3.5 m |
+| Along-track | Fitted on the week before | 23, 63, 107, 175 m | 8, 33, 80, 151 m |
+| Along-track | Usual | 20, 54, 153, 310 m | 12, 83, 223, 419 m |
+| Radial | Usual | 2, 7, 12, 17 m | 2, 7, 12, 17 m |
+
+- **The cross-track error is divided by 8**: it was the tides.
+- **Along the track the forecast of an operator who fits the drag is better at every date**, three times after a day.
+- **With the usual drag it is worse after 3 days and more.** This drag is too small for this satellite, and the missing forces, whose error had
+  the other sign, hid a part of it. What is left now is mostly the drag, which grows as the square of the time: fit it, or give the
+  area and the coefficient of the satellite.
+
+The factor that fits a week says the same: it goes from 0.96 to 1.87 on 90 % of the weeks without these forces, whose part it took,
+and from 1.24 to 2.18 with them, less spread for its size.
+
 ### The GM Of The Earth On The Measured Orbit
 
 Since 14.0.0 the Earth has [the GM of a geocentric orbit](../reference/celestial-bodies.md#the-gm-of-a-body), the TT
 value of the IERS Conventions, where it had that of the kernels, a TDB value 1.5e-8 smaller. The measured orbit tells
 which one is right, because an error of GM moves the satellite along its orbit in proportion to the time, and one of the
-drag as its square: both are fitted to the along-track error of each of the same 48 weeks, with the space weather observed
+drag as its square: both are fitted to the along-track error of one week out of six (48 weeks), with the space weather observed
 each day. The part in proportion to the time, mean of the weeks and its standard error:
 
 | Forces | GM of the kernels (before 14.0.0) | GM of a geocentric orbit |
 |--------|-----------------------------------|--------------------------|
-| Those above, the solid Earth tides and relativity, in the other reference tool | −18.8 ± 1.2 m a day | +0.6 ± 1.2 m a day |
-| Those above, in the library | −2.7 ± 3.0 m a day | +16.8 ± 3.0 m a day |
+| Those above, in the library | @KERNEL@ m a day | +0.3 ± 1.1 m a day |
+| Those above, in the other reference tool | −18.8 ± 1.2 m a day | +0.6 ± 1.2 m a day |
+| Without the tides nor relativity, in the library | −2.7 ± 3.0 m a day | +16.8 ± 3.0 m a day |
 
 With every force that counts at this level, the satellite follows the GM of a geocentric orbit, and that of the kernels
-is 15 standard errors away. The library alone shows the contrary, because it models neither the solid tides nor
-relativity: what they are worth on this orbit, about 16 m a day, nearly cancelled the former error of GM. That error is
-gone and the missing forces remain, to be added.
-
-On the whole campaign the change is a gain over several days and a small loss at their start. With the usual drag the
-median is 20 m instead of 16 m after 1 day, 54 m instead of 96 m after 3 and 310 m instead of 443 m after 7. With the
-drag fitted on the week before, whose factor took a part of the former error, it is 23 m instead of 15 m after 1 day, 63 m
-instead of 55 m after 3 and 175 m instead of 200 m after 7. The radial and the cross-track errors do not change.
+is 15 standard errors away. Without the tides nor relativity, as before 14.0.0, the contrary seemed true: what they are worth on
+this orbit, about 16 m a day, nearly cancelled the error of GM. Two errors hid one another.
 
 Each of the 48,000 hours or so of these weeks was also propagated from its own measured state, to look for a maneuver
 that the files do not mark: all stay within 4 m of the next hour but one, 207 m on 2022-10-10, where the published

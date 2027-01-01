@@ -25,10 +25,10 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// <c>tools/sentinel1_reference</c>; its figures and its method are in <c>docs/guides/validation.md</c>.
 /// </summary>
 /// <remarks>
-/// The bounds of the along-track error are about 1.1 times what was measured, set again with the GM of a geocentric orbit (#1136,
-/// 2027-01-01): it moves each of these orbits by about 20 m a day, five of the six errors below are smaller and the sixth, the fitted drag
-/// of 2019, goes from about 100 m to 122 m, the drag of its factor having been fitted with the former GM. The solid tides and relativity,
-/// which the library does not model, pull the other way.
+/// The bounds are about 1.1 times what was measured, set again with the tides of the solid Earth and relativity (#1136, 2027-01-01).
+/// The cross-track error, which was mostly the missing tides, falls from 29 m, 28 m and 18 m to 9 m, 2 m and 11 m. Along the track, the
+/// usual drag is too small for this satellite, and the missing forces hid a part of it: its error grows, and that of the drag fitted on the
+/// week before, with the same forces, is the one that tells the quality of the forecast.
 /// </remarks>
 [Collection(nameof(EarthOrientationCollection))]
 [Trait("Category", "Validation")]
@@ -42,9 +42,9 @@ public class Sentinel1MeasuredOrbitTests(ITestOutputHelper output)
     /// <param name="usual">The bound of the along-track error with the usual drag, m, and <paramref name="tuned"/> with the drag of the week before.</param>
     /// <param name="radial">The bound of the radial error and <paramref name="crossTrack"/> that of the cross-track error, m, with both.</param>
     [Theory]
-    [InlineData("S1B_2019-06-26", 67.9, 70.8, 3, 1.679, 290.0, 135.0, 24.0, 33.0)]
-    [InlineData("S1A_2021-09-29", 88.9, 81.2, 9, 1.435, 480.0, 50.0, 6.0, 31.0)]
-    [InlineData("S1A_2023-06-07", 171.8, 152.3, 5, 1.152, 1820.0, 1010.0, 23.0, 21.0)]
+    [InlineData("S1B_2019-06-26", 67.9, 70.8, 3, 1.953, 540.0, 83.0, 23.5, 10.5)]
+    [InlineData("S1A_2021-09-29", 88.9, 81.2, 9, 1.378, 750.0, 370.0, 6.0, 2.6)]
+    [InlineData("S1A_2023-06-07", 171.8, 152.3, 5, 1.145, 1950.0, 1175.0, 23.0, 11.6)]
     public void SevenDaysFromAMeasuredState(string week, double f107, double f107A, double ap, double dragFactor, double usual, double tuned, double radial,
         double crossTrack)
     {
@@ -69,9 +69,9 @@ public class Sentinel1MeasuredOrbitTests(ITestOutputHelper output)
 
     /// <summary>The usual drag, with the space weather known two days after the start, then the rule of <see cref="SpaceWeatherTable"/>.</summary>
     [Theory]
-    [InlineData("S1B_2019-06-26", 285.0)]
-    [InlineData("S1A_2021-09-29", 345.0)]
-    [InlineData("S1A_2023-06-07", 1010.0)]
+    [InlineData("S1B_2019-06-26", 540.0)]
+    [InlineData("S1A_2021-09-29", 615.0)]
+    [InlineData("S1A_2023-06-07", 1140.0)]
     public void SevenDaysWithTheSpaceWeatherOfEachDay(string week, double bound)
     {
         TestKernels.EnsureSolarSystem();
@@ -97,6 +97,7 @@ public class Sentinel1MeasuredOrbitTests(ITestOutputHelper output)
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
             Geopotential = GeopotentialModelParameters.Egm2008(70),
             ThirdBodies = [new CelestialBody(301), new CelestialBody(10)],
+            RelativisticCorrection = true,
             SolarRadiationPressure = true,
             AtmosphericDrag = true,
             Atmosphere = atmosphere

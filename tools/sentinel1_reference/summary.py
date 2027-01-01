@@ -35,7 +35,7 @@ def table(title, selected, cases, axis="along-track"):
         rows = np.array([row for row in (after(name, case, axis) for name in selected) if row])
         if len(rows):
             cells = [f"{np.median(rows[:, d - 1]):8.0f} /{np.percentile(rows[:, d - 1], 90):6.0f} /{rows[:, d - 1].max():6.0f}" for d in (1, 3, 5, 7)]
-            print(f"  {case:10s} {len(rows):4d} weeks " + " |".join(cells))
+            print(f"  {case:11s} {len(rows):4d} weeks " + " |".join(cells))
 
 
 CASES = ("observed", "departure", "table", "table48", "tuned", "nominal", "nodrag")
@@ -57,10 +57,11 @@ k = np.array([float(factors[name]) for name in names])
 print(f"\nfactor of the usual drag that fits a week: median {np.median(k):.2f}, 5 % to 95 % {np.percentile(k, 5):.2f} to {np.percentile(k, 95):.2f}, "
       f"smallest {k.min():.2f}, largest {k.max():.2f}")
 
-compared = [name for name in names if (root / "errors" / f"{name}_tides.txt").exists()]
+compared = [name for name in names if (root / "errors" / f"{name}_tides-rel.txt").exists()]
 if compared:
-    for case, ours_case, label in (("orekit", "observed", "Orekit with the same forces"), ("tides", "observed", "Orekit with the solid tides"),
-                                   ("orekit48", "table48", "Orekit with the same forces and the rule of the table")):
+    for case, ours_case, label in (("tides-rel", "observed", "Orekit with the same forces"),
+                                   ("orekit", "notides", "Orekit and the library without tides nor relativity"),
+                                   ("tides-rel48", "table48", "Orekit with the same forces and the rule of the table")):
         gaps = []
         for name in compared:
             if not (root / "errors" / f"{name}_{case}.txt").exists():
@@ -73,7 +74,7 @@ if compared:
         print(f"\n{label}, {len(gaps)} weeks: largest difference with the library over the week, radial / along-track / cross-track, m: "
               f"median {' / '.join(f'{v:.2f}' for v in np.median(gaps, 0))}, largest {' / '.join(f'{v:.2f}' for v in gaps.max(0))}")
     for axis in AXES:
-        table("The weeks run by Orekit", compared, ("observed", "orekit", "tides"), axis)
+        table("The weeks run by Orekit", compared, ("notides", "orekit", "observed", "tides-rel"), axis)
 
 # The GM of the Earth: an error of GM moves the satellite along its orbit in proportion to the time, one of the drag as its square
 fitted = []
