@@ -12,7 +12,7 @@ namespace IO.Astrodynamics.Ccsds;
 
 /// <summary>
 /// The force model of an RK7(8) propagation in the words of the CDM metadata (CCSDS 508.0-B-1, §3.3:
-/// <c>GRAVITY_MODEL</c>, <c>ATMOSPHERIC_MODEL</c>, <c>N_BODY_PERTURBATIONS</c>, <c>SOLAR_RAD_PRESSURE</c>), from the
+/// <c>GRAVITY_MODEL</c>, <c>ATMOSPHERIC_MODEL</c>, <c>N_BODY_PERTURBATIONS</c>, <c>SOLAR_RAD_PRESSURE</c>, <c>EARTH_TIDES</c>), from the
 /// forces the propagation actually used (step 10, E5), and <c>INTRACK_THRUST</c>, which it never models (#684).
 /// </summary>
 /// <param name="GravityModel">The gravity of the central body: <c>EGM2008: nD nO</c> for the harmonics of EGM2008 to
@@ -22,8 +22,10 @@ namespace IO.Astrodynamics.Ccsds;
 /// <param name="AtmosphericModel">The atmosphere of the drag, <c>NONE</c> without drag.</param>
 /// <param name="NBodyPerturbations">The third bodies, comma-separated, <c>NONE</c> without any.</param>
 /// <param name="SolarRadiationPressure">Whether solar radiation pressure was modeled.</param>
+/// <param name="EarthTides">Whether the tides of the solid Earth were modeled: those of the gravity model of the Earth (the
+/// ocean tides never are).</param>
 internal sealed record CdmForceModel(string GravityModel, string AtmosphericModel, string NBodyPerturbations,
-    bool SolarRadiationPressure)
+    bool SolarRadiationPressure, bool EarthTides)
 {
     /// <summary>
     /// Whether in-track thrust modeling was used (CCSDS 508.0-B-1 Cor. 2, Table 3-3, <c>INTRACK_THRUST</c>): never, the
@@ -70,7 +72,8 @@ internal sealed record CdmForceModel(string GravityModel, string AtmosphericMode
         }
 
         return new CdmForceModel(gravity, atmosphere, bodies.Count > 0 ? string.Join(", ", bodies) : "NONE",
-            forces.OfType<SolarRadiationPressure>().Any());
+            forces.OfType<SolarRadiationPressure>().Any(),
+            central?.Field is GeopotentialGravitationalField { HasTides: true });
     }
 
     private static string AtmosphereName(IAtmosphericModel model) => model switch

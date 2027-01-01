@@ -530,7 +530,7 @@ public class RK78IntegratorTests
         // Verify RK78 works with drag and SRP via CentralBodyPropagator API
         var epoch = new TimeSystem.Time(2025, 6, 1, 12, 0, 0, TimeScale.UTC);
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch,
-            GeopotentialModelParameters.Egm2008(10),
+            GeopotentialModelParameters.Egm2008(10).WithoutTides(),
             new EarthStandardAtmosphere());
 
         Clock clk = new Clock("My clock", 256);
@@ -585,7 +585,7 @@ public class RK78IntegratorTests
         var utcEpoch = new TimeSystem.Time(2025, 8, 25, 11, 55, 44, TimeScale.UTC);
 
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, utcEpoch,
-            GeopotentialModelParameters.Egm2008(10));
+            GeopotentialModelParameters.Egm2008(10).WithoutTides());
 
         var orbit = new StateVector(
             new Vector3(5442162.5926801835, -4068949.8468206248, -13456.851447751518),
@@ -631,7 +631,7 @@ public class RK78IntegratorTests
         var utcEpoch = new TimeSystem.Time(2026, 2, 9, 10, 22, 58, 958, TimeScale.UTC);
 
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, utcEpoch,
-            GeopotentialModelParameters.Egm2008(70));
+            GeopotentialModelParameters.Egm2008(70).WithoutTides());
 
         var orbit = new StateVector(
             new Vector3(19283848.018390323, 37944390.563573960, -328553.51550521),
@@ -677,7 +677,7 @@ public class RK78IntegratorTests
         var utcEpoch = new TimeSystem.Time(2025, 6, 1, 10, 30, 0, TimeScale.UTC);
 
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, utcEpoch,
-            GeopotentialModelParameters.Egm2008(10));
+            GeopotentialModelParameters.Egm2008(10).WithoutTides());
 
         var orbit = new StateVector(
             new Vector3(972.5206216644625, -260.5861151976055, 6999.012213235124) * 1000.0,

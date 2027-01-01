@@ -116,7 +116,8 @@ var earthWithGeo = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, epoch,
     GeopotentialModelParameters.Egm2008(10));
 ```
 
-The second argument to `GeopotentialModelParameters` is the maximum degree of the spherical harmonic expansion. Higher degrees are more accurate but slower. Degree 10 is a good balance for LEO; degree 70 is available for precision work.
+The argument of `Egm2008` is the maximum degree of the spherical harmonic expansion. Higher degrees are more accurate but slower. Degree 10 is a good balance for LEO; degree 70 is available for precision work. The model computes [the tides of the solid
+Earth](../reference/force-models.md#the-tides-of-the-earth) too.
 
 ### Atmospheric Drag and Solar Radiation Pressure
 

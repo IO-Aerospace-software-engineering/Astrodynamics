@@ -159,7 +159,7 @@ public class GmatConformancePropagatorTests
     private static double[] Propagate(GmatCase gmatCase, GravitationalParameter? gm, bool verlet)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, gmatCase.Epoch,
-            GeopotentialModelParameters.Egm2008(gmatCase.Degree), gravitationalParameter: gm);
+            GeopotentialModelParameters.Egm2008(gmatCase.Degree).WithoutTides(), gravitationalParameter: gm);
         var orbit = new StateVector(gmatCase.Position, gmatCase.Velocity, earth, gmatCase.Epoch, Frames.Frame.ICRF);
         var spacecraft = new Spacecraft(-1001, "GMAT_CONFORMANCE", 1000.0, orbit, 10000.0, new Clock("clock", 256));
         var window = new Window(gmatCase.Epoch, gmatCase.Epoch.AddDays(1));

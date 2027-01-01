@@ -379,7 +379,7 @@ sentences are the tool's.
 it writes over the window every `--step`, 60 s by default (the step of their accuracy alone, the grid of the window as
 given, its end appended; the output step of the propagation before 12.0.0, #955 C10), a drag coefficient of 2.2, and with `--drag` NRLMSISE-00 at nominal space weather for the Earth; Mars takes its
 standard atmosphere (its thermosphere at the default solar input, F10.7 130 and Mars at its semi-major axis, #431), and the drag about another centre is refused. The Earth carries EGM2008 to `--degree` (10 by
-default, 100 at most). It writes the kernels of the spacecraft, NAIF identifier `--naif-id` (required, from -2147483 to
+default, 100 at most), with [the tides of the solid Earth](force-models.md#the-tides-of-the-earth) since 14.0.0. It writes the kernels of the spacecraft, NAIF identifier `--naif-id` (required, from -2147483 to
 -1, the library's range of a spacecraft; -1000 before
 [#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031), whatever the spacecraft), and a
 Cosmographia scenario in `--output`, and writes what it wrote ([What propagate writes](#what-propagate-writes)). `--integrator vv --step 1s --cd 0.3` gives the settings of the

@@ -642,7 +642,7 @@ public abstract class CelestialItem : ILocalizable, IEquatable<CelestialItem>
         // in the seconds of the system of the body
         return new GeopotentialGravitationalField(parameters.ModelReader, parameters.GeopotentialDegree,
             parameters.GravitationalParameter.In(ReferenceSystem.TimeArgumentOf(this).Scale).Value, parameters.ReferenceRadius, gm,
-            parameters.ModelName, parameters.Frame);
+            parameters.ModelName, parameters.Frame, parameters.HasTides ? parameters.TideSystem : null);
     }
 
     /// <summary>

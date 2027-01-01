@@ -133,6 +133,10 @@ public partial class CentralBodyPropagator : PropagatorBase
         var forces = BuildCentralBodyForces(centralBody, bodies, spacecraft, options.AtmosphericDrag,
             options.SolarRadiationPressure, centralBody.CreatePropagationField(runGeopotential), runAtmosphere);
         AddRadiationForces(forces, centralBody, spacecraft, options);
+        if (options.RelativisticCorrection)
+        {
+            forces.Add(new RelativisticCorrection(centralBody));
+        }
 
         var integrator = options.Integrator.CreateIntegrator();
         // The epoch the covariance is propagated from
@@ -841,12 +845,27 @@ public partial class CentralBodyPropagator : PropagatorBase
         CelestialItem[] celestialBodies, ILocalizable observer, Frame frame, PropagationCacheScope caches,
         PropagationEphemerisCache earlier)
     {
-        if (celestialBodies.Length == 0) return null;
+        bool tides = forces.Any(force => force is GravitationalAcceleration { Field: GeopotentialGravitationalField { HasTides: true } });
+        if (celestialBodies.Length == 0 && !tides) return null;
 
         var entries = new List<(CelestialItem, Aberration)>();
         foreach (var body in celestialBodies)
         {
             entries.Add((body, Aberration.None));
+        }
+
+        if (tides)
+        {
+            // The Moon and the Sun raise the tides of the Earth whatever the third bodies (14.0.0)
+            foreach (var body in new[] { PlanetsAndMoons.MoonBody, Stars.SunBody })
+            {
+                if (celestialBodies.All(listed => listed.NaifId != body.NaifId))
+                {
+                    entries.Add((body, Aberration.None));
+                    GeopotentialGravitationalField.TideRaiserFromProvider(body, observer, tdbWindow.StartDate, frame);
+                    GeopotentialGravitationalField.TideRaiserFromProvider(body, observer, tdbWindow.EndDate, frame);
+                }
+            }
         }
 
         var cache = caches != null

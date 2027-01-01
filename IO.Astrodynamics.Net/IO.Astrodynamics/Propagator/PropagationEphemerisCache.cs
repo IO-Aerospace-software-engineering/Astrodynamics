@@ -67,6 +67,9 @@ internal sealed class PropagationEphemerisCache
     /// </summary>
     internal PropagationEphemerisCache Earlier { get; init; }
 
+    /// <summary>The origin of the positions of the cache.</summary>
+    internal ILocalizable Observer => _observer;
+
     /// <summary>
     /// Create a propagation ephemeris cache for the given bodies over the specified time window, in ICRF.
     /// </summary>

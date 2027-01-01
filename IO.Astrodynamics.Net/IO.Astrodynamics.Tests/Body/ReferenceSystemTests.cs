@@ -402,6 +402,7 @@ public class ReferenceSystemTests
         {
             ["CelestialBody.cs"] = "its Earth-fixed frame, its datum and its default atmosphere",
             ["Cdm.cs"] = "an ITRF state is about the Earth",
+            ["GeopotentialModelParameters.cs"] = "a gravity model of the Earth says whether its file holds the permanent tide",
             ["Omm.cs"] = "a TLE is an orbit of the Earth",
             ["OrbitalParameters.cs"] = "a TLE is an orbit of the Earth",
             ["SolarTimes.cs"] = "the mean solar time is defined for the Earth",

@@ -78,6 +78,9 @@ public sealed class ItrsFrame : Frame
         return LastOrientation(epoch, ComputeOrientation);
     }
 
+    /// <summary>The Earth orientation parameters of the frame, which give the pole; null for <see cref="NullEop"/>, which has none.</summary>
+    internal IEarthOrientationParameters MeasuredParameters => IauChain.IsConventional(_eop) ? _eop : null;
+
     private StateOrientation ComputeOrientation(Time date)
     {
         // The parameters of the epoch, read once (#993); TIRS -> ICRF, UT1 from them, the IERS conventional rotation

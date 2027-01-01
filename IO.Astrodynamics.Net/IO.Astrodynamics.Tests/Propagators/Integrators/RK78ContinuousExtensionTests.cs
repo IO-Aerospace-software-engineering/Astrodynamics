@@ -337,7 +337,7 @@ public class RK78ContinuousExtensionTests
     public void AtAnImpulse_TheReadIsTheStateTheRunRestartedFrom()
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch,
-            GeopotentialModelParameters.Egm2008(10));
+            GeopotentialModelParameters.Egm2008(10).WithoutTides());
         var orbit = new KeplerianElements(7078137.0, 0.001, 0.9, 0.5, 0.7, 0.2, earth, Epoch, Frames.Frame.ICRF).ToStateVector();
         var spacecraft = new Spacecraft(NextId(), "IMPULSE961", 100.0, orbit, sectionalArea: 10.0);
         var tank = spacecraft.AddFuelTank(new FuelTank("T961", 100.0, 50.0));
@@ -381,7 +381,7 @@ public class RK78ContinuousExtensionTests
     // The cases of M2 of the design of #961 over `hours`
     private static PropagationSolution Propagate(string name, double tolerance, double hours)
     {
-        var geopotential = GeopotentialModelParameters.Egm2008(10);
+        var geopotential = GeopotentialModelParameters.Egm2008(10).WithoutTides();
         bool dragAndSrp = name == "LEO drag+SRP";
         var earth = dragAndSrp
             ? new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, geopotential,

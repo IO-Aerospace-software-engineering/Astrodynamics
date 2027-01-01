@@ -414,6 +414,8 @@ internal static class CdmExporter
             // force-model keywords: YES or NO from the forces of the propagation of a covariance this library propagated,
             // omitted otherwise (YES from a reflectivity coefficient above 0, a capability, before)
             SolarRadPressure = forceModel?.SolarRadiationPressure,
+            // Whether solid Earth and ocean tides were used for the OD: YES with the tides of the gravity model of the Earth
+            EarthTides = forceModel?.EarthTides,
             // Whether in-track thrust modeling was used for the OD (CCSDS 508.0-B-1 Cor. 2, Table 3-3), not the capability
             // MANEUVERABLE states: NO for a covariance this library propagated, whose force model holds no thrust; omitted
             // otherwise, the library running no OD (#684, decided by S. Guillet, 2026-11-13: YES for a spacecraft with an

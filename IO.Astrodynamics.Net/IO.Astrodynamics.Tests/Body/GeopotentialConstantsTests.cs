@@ -59,7 +59,7 @@ public class GeopotentialConstantsTests
         Assert.Equal(Egm2008Radius, egm2008.ReferenceRadius);
         Assert.Equal(399, egm2008.BodyNaifId);
         Assert.Null(egm2008.Frame);
-        Assert.Equal("ITRF93", byPath.Frame.Name);
+        Assert.Null(byPath.Frame);
         foreach (var earth in earths)
         {
             var field = FieldOf(earth);

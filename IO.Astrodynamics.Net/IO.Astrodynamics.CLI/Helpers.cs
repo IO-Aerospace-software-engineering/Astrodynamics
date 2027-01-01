@@ -12,6 +12,7 @@ using IO.Astrodynamics.Coordinates;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Physics;
 using IO.Astrodynamics.Atmosphere;
 using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.Surface;
@@ -441,9 +442,10 @@ public class Helpers
     }
 
     /// <summary>The embedded EGM2008 model of the Earth to <paramref name="degree"/>, read from a fresh stream: its own constants, in the
-    /// body-fixed frame of the Earth of the command (the ITRS with <c>--eop</c>).</summary>
+    /// body-fixed frame of the Earth of the command (the ITRS with <c>--eop</c>), the tides computed.</summary>
     internal static GeopotentialModelParameters EarthGeopotential(ushort degree) =>
-        new(typeof(PropagateCommand).Assembly.GetManifestResourceStream("IO.Astrodynamics.CLI.Data.EGM2008_to100_TideFree.txt"), degree,
-            PlanetsAndMoons.Earth, PlanetsAndMoons.EarthBody.Frame, GeopotentialModelParameters.Egm2008(0).GravitationalParameter,
+        GeopotentialModelParameters.ForEarth(
+            typeof(PropagateCommand).Assembly.GetManifestResourceStream("IO.Astrodynamics.CLI.Data.EGM2008_to100_TideFree.txt"), degree,
+            TideSystem.TideFree, GeopotentialModelParameters.Egm2008(0).GravitationalParameter,
             GeopotentialModelParameters.Egm2008(0).ReferenceRadius);
 }

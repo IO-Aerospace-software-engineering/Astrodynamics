@@ -108,6 +108,13 @@ public sealed record PropagationOptions
     /// </summary>
     public bool ThermalRadiationPressure { get; init; }
 
+    /// <summary>
+    /// Whether the relativistic correction of the central body takes part, false by default: the Schwarzschild term
+    /// (<see cref="Forces.RelativisticCorrection"/>), 2.6 m along the track after a day at 400 km, for an orbit wanted to a few
+    /// metres over days.
+    /// </summary>
+    public bool RelativisticCorrection { get; init; }
+
     // The parameters of the forces a run of these settings builds, the columns of Ψ when its variational equations are
     // enabled (#923): Cd with atmospheric drag, Cr with a radiation force (BuildCentralBodyForces, AddRadiationForces of
     // CentralBodyPropagator, which add these forces when asked or throw)

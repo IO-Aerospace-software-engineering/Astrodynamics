@@ -270,8 +270,9 @@ For a participant whose covariance was propagated (`CovarianceSource.Propagated`
 - `GRAVITY_MODEL` (`EGM2008: nD nO` for the Earth's harmonics to degree and order n of
   `GeopotentialModelParameters.Egm2008`; `GEOPOTENTIAL: nD nO` for a model read from a file or a stream; `POINT-MASS: 0D 0O` otherwise, the form `name: nD nO` that some readers require; `POINT MASS` before 13.4.0), `ATMOSPHERIC_MODEL` (`NRLMSISE-00`,
   `US STANDARD ATMOSPHERE 1976`, `MARS STANDARD ATMOSPHERE`, `NONE` without drag), `N_BODY_PERTURBATIONS` (the third
-  bodies, `NONE` without any) and `SOLAR_RAD_PRESSURE` (`YES` or `NO`, whatever the `SolarRadiationCoefficient` of the
-  spacecraft) describe the forces the propagation actually used. The library
+  bodies, `NONE` without any), `SOLAR_RAD_PRESSURE` (`YES` or `NO`, whatever the `SolarRadiationCoefficient` of the
+  spacecraft) and, since 14.0.0, `EARTH_TIDES` (`YES` with [the tides of the Earth](force-models.md#the-tides-of-the-earth), those of the
+  solid Earth, `NO` otherwise) describe the forces the propagation actually used. The library
   does not know the name of a model whose constants are given; set it through `ProtectedParticipantMetadata` or
   `SecondaryParticipantMetadata` (`GravityModel = "EGM-96: 36D 36O"`), which take precedence;
 - `INTRACK_THRUST` is `NO`, whatever the engines of the spacecraft: the forces of the propagation hold no thrust model.

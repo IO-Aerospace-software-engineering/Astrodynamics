@@ -10,6 +10,7 @@ using IO.Astrodynamics.ConformanceRunner.Solvers;
 using IO.Astrodynamics.ConformanceRunner.Utilities;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
+using IO.Astrodynamics.Physics;
 using IO.Astrodynamics.Propagator;
 using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.TimeSystem;
@@ -553,8 +554,11 @@ public class PropagationCaseTests
         var body = (CelestialBody)propagationCase.Bodies.Single();
         var state = propagationCase.Spacecraft.InitialOrbitalParameters.ToStateVector();
         var expected = new CelestialBody(body.NaifId, Frames.Frame.ICRF, state.Epoch,
-            new GeopotentialModelParameters(Path.Combine(data, model), 20, body, new Frames.Frame(frame),
-                new GravitationalParameter(gm, centralBody == "Earth" ? TimeScale.TT : TimeScale.TDB), radius),
+            centralBody == "Earth"
+                ? GeopotentialModelParameters.ForEarth(Path.Combine(data, model), 20, TideSystem.TideFree,
+                    new GravitationalParameter(gm, TimeScale.TT), radius).WithoutTides()
+                : new GeopotentialModelParameters(Path.Combine(data, model), 20, body, new Frames.Frame(frame),
+                    new GravitationalParameter(gm, TimeScale.TDB), radius),
             gravitationalParameter: new GravitationalParameter(gm, centralBody == "Earth" ? TimeScale.TT : TimeScale.TDB));
         Assert.Equal(expected.EvaluateGravitationalAcceleration(state), body.EvaluateGravitationalAcceleration(state));
         Assert.Equal(new[] { model }, GeopotentialFieldCatalog.Fields.Where(f => f.BodyNaifId == body.NaifId).Select(f => f.Model));

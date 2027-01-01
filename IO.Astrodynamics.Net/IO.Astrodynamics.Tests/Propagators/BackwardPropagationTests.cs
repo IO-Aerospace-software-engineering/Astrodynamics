@@ -59,7 +59,7 @@ public class BackwardPropagationTests
     // Every force of an Earth orbit
     private static PropagationOptions EveryForce(double tolerance = 1e-12) => Tight(tolerance) with
     {
-        Geopotential = GeopotentialModelParameters.Egm2008(8),
+        Geopotential = GeopotentialModelParameters.Egm2008(8).WithoutTides(),
         ThirdBodies = [new CelestialBody(PlanetsAndMoons.Moon), new CelestialBody(Stars.Sun)],
         AtmosphericDrag = true, SolarRadiationPressure = true
     };
@@ -131,6 +131,7 @@ public class BackwardPropagationTests
     /// </summary>
     [Theory]
     [InlineData("earth", 7e-3)]
+    [InlineData("tides and relativity", 7e-3)]
     [InlineData("moon", 3e-4)]
     [InlineData("mars", 1e-4)]
     [InlineData("ssb", 0.2)]
@@ -144,6 +145,10 @@ public class BackwardPropagationTests
         var (state, options) = name switch
         {
             "earth" => (Leo(Epoch), EveryForce()),
+            "tides and relativity" => (Leo(Epoch), EveryForce() with
+            {
+                Geopotential = GeopotentialModelParameters.Egm2008(8), RelativisticCorrection = true
+            }),
             "moon" => (new StateVector(new Vector3(1900000.0, 0.0, 0.0), new Vector3(0.0, 1000.0, 1200.0), moon, Epoch,
                 Frames.Frame.ICRF), Tight() with { ThirdBodies = [earth], SolarRadiationPressure = true }),
             "mars" => (new StateVector(new Vector3(3800000.0, 0.0, 0.0), new Vector3(0.0, 2000.0, 2700.0),

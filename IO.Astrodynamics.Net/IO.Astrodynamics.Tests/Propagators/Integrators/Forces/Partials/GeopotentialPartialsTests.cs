@@ -31,7 +31,7 @@ public sealed class GeopotentialPartialsBodies
         foreach (int degree in new[] { 2, 10, 70 })
         {
             Earths[degree] = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, PartialsTestCases.Epoch,
-                GeopotentialModelParameters.Egm2008(degree));
+                GeopotentialModelParameters.Egm2008(degree).WithoutTides());
         }
 
         // Above 70 the file of the model followed by explicit zero rows: a degree above its file throws (#689)
@@ -45,7 +45,7 @@ public sealed class GeopotentialPartialsBodies
         foreach (int degree in new[] { 2, 10, 70 })
         {
             GivenGmEarths[degree] = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF,
-                PartialsTestCases.Epoch, GeopotentialModelParameters.Egm2008(degree),
+                PartialsTestCases.Epoch, GeopotentialModelParameters.Egm2008(degree).WithoutTides(),
                 gravitationalParameter: IO.Astrodynamics.Tests.TestHelpers.EarthKernelGm);
         }
     }

@@ -33,7 +33,7 @@
 |-------------|-------------|
 | `CelestialBody(NaifObject naifObject)` | Create from NAIF object |
 | `CelestialBody(NaifObject, Frame, Time, GeopotentialModelParameters)` | Create with geopotential |
-| `GeopotentialModelParameters.Egm2008(degree)`, `GeopotentialModelParameters(path, degree, body, frame, gravitationalParameter, referenceRadius)`, and the same with a `Stream` instead of the path | The gravity model of one body: EGM2008 for the Earth, embedded in the library to degree 70, or a model file with its body, its axes and its constants (14.0.0); refused on another body; see [Force Models](force-models.md#geopotential-model-parameters). A value, which builds any number of bodies and propagations, on any thread (#674) |
+| `GeopotentialModelParameters.Egm2008(degree)`, `GeopotentialModelParameters.ForEarth(path, degree, tideSystem, gravitationalParameter, referenceRadius)`, `GeopotentialModelParameters(path, degree, body, frame, gravitationalParameter, referenceRadius)`, and the same with a `Stream` instead of the path | The gravity model of one body: EGM2008 for the Earth, embedded in the library to degree 70, another model of the Earth with `ForEarth`, both with [the tides](force-models.md#the-tides-of-the-earth), or a model file of another body with its axes and its constants (14.0.0); refused on another body; see [Force Models](force-models.md#geopotential-model-parameters). A value, which builds any number of bodies and propagations, on any thread (#674) |
 | `CelestialBody(NaifObject, geopotentialModelParameters = null, atmosphericModel = null, albedo = 0, thermalEffectiveTemperature = 0, thermalEmissivity = 0, gravitationalParameter = null)` | Create with a geopotential, an atmosphere, radiation properties and a gravitational parameter of your own (named arguments, e.g. `albedo: 0.3`); without one, the one of its system; see [The GM of a body](#the-gm-of-a-body) |
 
 A body built from its identifier (`new CelestialBody(id)`, `CelestialItem.Create(id)`) reads its constants from the
@@ -180,7 +180,7 @@ Console.WriteLine(earth.ReferenceSystem.GravitationalParameter);                
 Before 14.0.0 the Earth took the GM of the kernels, a TDB value, with TT seconds: 1.5e-8 too small, a drift along the orbit
 of about 20 m a day in LEO, 10 m for GPS and 8 m in GEO. The position and the velocity of a state given do not change; its
 semi-major axis does, by 0.1 m in LEO and 0.6 m in GEO. Against the measured orbit of Sentinel-1, a run with the solid tides and
-relativity, which the library does not model, has no drift left with the TT value and 19 m a day with that of the kernels
+relativity has no drift left with the TT value and 19 m a day with that of the kernels
 ([Validation](../guides/validation.md#the-gm-of-the-earth-on-the-measured-orbit)).
 
 Two bodies of one identifier and of different GMs are two models. An orbit about one is refused where the other is the

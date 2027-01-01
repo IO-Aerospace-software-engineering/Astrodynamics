@@ -57,9 +57,12 @@ public class GravitationalAcceleration : ForceBase
     public override Vector3 Apply(StateVector stateVector)
     {
         var state = RelativeToBodyFromCache(stateVector);
-        return _field == null
+        var tidalField = BeginTides();
+        var acceleration = _field == null
             ? CelestialItem.EvaluateGravitationalAcceleration(state)
             : CelestialItem.EvaluateGravitationalAcceleration(state, _field);
+        EndTides(tidalField);
+        return acceleration;
     }
 
     internal override bool DependsOnVelocity => false;
@@ -87,10 +90,34 @@ public class GravitationalAcceleration : ForceBase
     private protected override void AccumulateStatePartialsCore(StateVector stateVector,
         in ForceEvaluationContext context, Span<double> dadr, Span<double> dadv)
     {
-        if (!CelestialItem.TryAccumulateGravitationalPositionPartials(RelativeToBodyFromCache(stateVector), dadr,
-                PartialsDegree, Field))
+        var tidalField = BeginTides();
+        bool analytic = CelestialItem.TryAccumulateGravitationalPositionPartials(RelativeToBodyFromCache(stateVector), dadr,
+            PartialsDegree, Field);
+        EndTides(tidalField);
+        if (!analytic)
         {
             base.AccumulateStatePartialsCore(stateVector, context, dadr, dadv);
+        }
+    }
+
+    // The Moon and the Sun of the tides are read from the ephemeris cache of this force during an evaluation, and from the
+    // data provider by an evaluation of the field outside a force
+    private GeopotentialGravitationalField BeginTides()
+    {
+        if (Field is not GeopotentialGravitationalField { HasTides: true } field)
+        {
+            return null;
+        }
+
+        field.TideBodies = EphemerisCache;
+        return field;
+    }
+
+    private static void EndTides(GeopotentialGravitationalField field)
+    {
+        if (field != null)
+        {
+            field.TideBodies = null;
         }
     }
 

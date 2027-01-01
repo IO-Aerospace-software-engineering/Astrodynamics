@@ -31,7 +31,8 @@ var options = new PropagationOptions
     AtmosphericDrag = true,
     SolarRadiationPressure = true,
     AlbedoRadiationPressure = true,
-    ThermalRadiationPressure = true
+    ThermalRadiationPressure = true,
+    RelativisticCorrection = true
 };
 
 var solution = spacecraft.Propagate(window, options);
@@ -49,7 +50,8 @@ The options support the following perturbations:
 
 | Setting | Force Model |
 |--------|-------------|
-| *(automatic)* | Central-body gravity, with its geopotential when the body has one (or `Geopotential`) |
+| *(automatic)* | Central-body gravity, with its geopotential when the body has one (or `Geopotential`), and [the tides of the Earth](../reference/force-models.md#the-tides-of-the-earth) with a model of the Earth |
+| `RelativisticCorrection` | The [relativistic correction](../reference/force-models.md#relativisticcorrection) to this gravity, 2 to 3 m a day in low orbit |
 | `ThirdBodies` | Third-body perturbation |
 | `AtmosphericDrag` | Atmospheric drag of the central body's atmosphere (or `Atmosphere`, for instance NRLMSISE-00 with [the space weather of each day](../reference/force-models.md#the-space-weather-of-each-day)) |
 | `SolarRadiationPressure` | Direct solar radiation pressure |

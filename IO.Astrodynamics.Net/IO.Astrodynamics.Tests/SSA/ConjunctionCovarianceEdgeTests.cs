@@ -562,6 +562,26 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
             Body.GeopotentialTestModels.OfMoon(4, TestHelpers.MoonAtJ2000.GM, 1737400.0))));
     }
 
+    /// <summary>EARTH_TIDES says whether the gravity model of the Earth has its tides, NO for another body.</summary>
+    [Fact]
+    public void CdmForceModel_SaysWhetherTheTidesWereComputed()
+    {
+        // Arrange
+        var epoch = ConjunctionCovarianceCase.Start;
+        bool TidesOf(NaifObject body, GeopotentialModelParameters model)
+        {
+            var central = new CelestialBody(body, Frames.Frame.ICRF, epoch, model);
+            return CdmForceModel.From(new PropagationDynamics(new ForceBase[] { new GravitationalAcceleration(central) }, central,
+                Frames.Frame.ICRF, epoch, null, null, null, null)).EarthTides;
+        }
+
+        // Act, assert
+        Assert.True(TidesOf(PlanetsAndMoons.Earth, GeopotentialModelParameters.Egm2008(8)));
+        Assert.False(TidesOf(PlanetsAndMoons.Earth, GeopotentialModelParameters.Egm2008(8).WithoutTides()));
+        Assert.False(TidesOf(PlanetsAndMoons.Earth, null));
+        Assert.False(TidesOf(PlanetsAndMoons.Moon, Body.GeopotentialTestModels.OfMoon(4, TestHelpers.MoonAtJ2000.GM, 1737400.0)));
+    }
+
     private sealed class TestAtmosphere : IAtmosphericModel
     {
         public double GetTemperature(IAtmosphericContext context) => 0.0;

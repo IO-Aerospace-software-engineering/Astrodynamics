@@ -331,6 +331,11 @@
       <Content Include="Data\BackwardReference\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <!-- The states and the coefficients of tools/solid_tide_reference, for the tides of the Earth and relativity (#1136). -->
+      <None Remove="Data\SolidTideReference\*" />
+      <Content Include="Data\SolidTideReference\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
       <!-- GMAT and ERFA states of tools/teme_reference, for the managed TEME frame (#451). -->
       <None Remove="Data\TemeReference\*" />
       <Content Include="Data\TemeReference\*">

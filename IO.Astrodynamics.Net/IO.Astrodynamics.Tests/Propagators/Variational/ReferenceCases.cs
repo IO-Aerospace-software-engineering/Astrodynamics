@@ -442,7 +442,7 @@ public sealed class ReferenceCases
 
     private static CelestialBody Earth(ushort degree, bool atmosphere)
     {
-        var geopotential = GeopotentialModelParameters.Egm2008(degree);
+        var geopotential = GeopotentialModelParameters.Egm2008(degree).WithoutTides();
         return atmosphere
             ? new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Epoch, geopotential,
                 new Nrlmsise00Model(SpaceWeather.Nominal), gravitationalParameter: TestHelpers.EarthKernelGm)

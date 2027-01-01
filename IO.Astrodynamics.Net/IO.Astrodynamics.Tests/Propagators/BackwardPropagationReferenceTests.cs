@@ -142,7 +142,7 @@ public class BackwardPropagationReferenceTests
     internal static PropagationOptions Options(string forces, double tolerance) => new()
     {
         Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance },
-        Geopotential = GeopotentialModelParameters.Egm2008(10),
+        Geopotential = GeopotentialModelParameters.Egm2008(10).WithoutTides(),
         ThirdBodies = [new CelestialBody(PlanetsAndMoons.Moon), new CelestialBody(Stars.Sun)],
         SolarRadiationPressure = forces.Contains('S'),
         AtmosphericDrag = forces.Contains('D')

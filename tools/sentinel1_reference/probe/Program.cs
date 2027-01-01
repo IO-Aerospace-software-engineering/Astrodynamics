@@ -8,6 +8,7 @@
 //                                                              the day before the start ("table"), and two days later ("table48")
 //   kernel <kernels> <finals2000A.all> <space weather> <dir>   one week out of six with the observed space weather and the GM of the Earth that
 //                                                              the library had before 14.0.0 ("kernel"), against "observed"
+//   notides <kernels> <finals2000A.all> <space weather> <dir>  the same weeks without the tides of the Earth nor relativity ("notides")
 using System.Globalization;
 using IO.Astrodynamics;
 using IO.Astrodynamics.Atmosphere;
@@ -83,6 +84,12 @@ if (args[0] == "kernel")
     return;
 }
 
+if (args[0] == "notides")
+{
+    Parallel.ForEach(weeks.Where((_, i) => i % 6 == 0), parallel, week => Errors(week, "notides", Measured(week), weather.Observed(), cd));
+    return;
+}
+
 // The drag that fits a week, as a factor of the usual one: the least squares of the along-track error, linear in the drag
 var factors = new double[weeks.Length];
 Parallel.For(0, weeks.Length, parallel, i =>
@@ -128,7 +135,8 @@ PropagationSolution Propagate(StateVector start, Time end, IAtmosphericModel atm
     return spacecraft.Propagate(new Window(start.Epoch, end), new PropagationOptions
     {
         Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance },
-        Geopotential = GeopotentialModelParameters.Egm2008(degree),
+        Geopotential = args[0] == "notides" ? GeopotentialModelParameters.Egm2008(degree).WithoutTides() : GeopotentialModelParameters.Egm2008(degree),
+        RelativisticCorrection = args[0] != "notides",
         ThirdBodies = [moon, sun],
         SolarRadiationPressure = true,
         AtmosphericDrag = atmosphere != null,
