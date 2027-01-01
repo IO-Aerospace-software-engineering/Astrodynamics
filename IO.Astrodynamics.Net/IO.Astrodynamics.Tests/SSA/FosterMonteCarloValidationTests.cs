@@ -19,14 +19,15 @@ using Vector3 = IO.Astrodynamics.Math.Vector3;
 namespace IO.Astrodynamics.Tests.SSA;
 
 /// <summary>
-/// The probability of collision of Foster with the propagated covariance against a Monte Carlo of the probability, the
-/// measurement that sets the threshold of the non-linearity index (step 10, the guard decided on 2026-10-16).
+/// The probability of collision with the propagated covariance, that of the library (#1137) and Foster's, against a Monte
+/// Carlo of the probability, the measurement that sets the threshold of the non-linearity index (step 10, the guard
+/// decided on 2026-10-16, with Foster's, which was then that of the library).
 /// </summary>
 /// <remarks>
 /// <para>
 /// Two-body encounters of the case of <see cref="ConjunctionCovarianceCase"/>, the TCA 6 h, 24 h and 72 h after the
 /// initial states, with a realistic initial covariance (σ 100 m and 0.1 m/s on each RTN axis) and a large one (1 km and
-/// 1 m/s). Foster: the analysis with the covariance propagated by the variational equations of RK7(8), combined
+/// 1 m/s). The probabilities: the analysis with the covariance propagated by the variational equations of RK7(8), combined
 /// hard-body radius 500 m. Monte Carlo: N pairs of initial states drawn from the two initial covariances (fixed seed),
 /// each propagated exactly in the two-body problem to the TCA (<see cref="OrbitalParameters.OrbitalParameters.AtEpoch"/>,
 /// independent of the RK7(8)), to its own closest approach near the TCA (the epoch moved twice by the time to the closest
@@ -34,7 +35,7 @@ namespace IO.Astrodynamics.Tests.SSA;
 /// combined radius.
 /// </para>
 /// <para>
-/// Agreement: Foster within the 99 % Clopper–Pearson interval of the Monte Carlo (C. J. Clopper, E. S. Pearson, <i>The
+/// Agreement: the probability of the library within the 99 % Clopper–Pearson interval of the Monte Carlo (C. J. Clopper, E. S. Pearson, <i>The
 /// use of confidence or fiducial limits illustrated in the case of the binomial</i>, Biometrika 26, 1934; the interval
 /// from the quantiles of the beta distribution; confirmed by S. Guillet, 2026-10-18).
 /// </para>
@@ -90,22 +91,23 @@ public partial class FosterMonteCarloValidationTests : IClassFixture<Conjunction
         var encounter = ConjunctionAssessment.Analyze(protectedCraft, secondaryCraft,
             new TimeSystem.Window(tca.AddMinutes(-20.0), tca.AddMinutes(20.0)),
             new ConjunctionAnalysisOptions { SecondaryHardBodyRadiusMeters = CombinedRadius, ComputeNonlinearityIndex = true });
-        double foster = encounter.CollisionRisk.ProbabilityOfCollision!.Value;
+        double value = encounter.CollisionRisk.ProbabilityOfCollision!.Value;
+        double foster = TwoDimensionalProbability.Of(encounter);
         double nu = System.Math.Max(encounter.EncounterState.ProtectedCovariance.NonlinearityIndex!.Value,
             encounter.EncounterState.SecondaryCovariance.NonlinearityIndex!.Value);
         long hits = MonteCarloHits(protectedStart, secondaryStart, encounter.EncounterState.Epoch, samples);
         var (low, high) = ClopperPearson(hits, samples, 0.01);
         double monteCarlo = (double)hits / samples;
-        bool agrees = foster >= low && foster <= high;
+        bool agrees = value >= low && value <= high;
 
         // Assert: the measurement, published (the threshold of the index is set from it)
-        _output.WriteLine($"{hours} h, P0 × {scale}²: ν {nu:E3}; Foster {foster:E4}; Monte Carlo {monteCarlo:E4} " +
+        _output.WriteLine($"{hours} h, P0 × {scale}²: ν {nu:E3}; probability {value:E4}; Foster {foster:E4}; Monte Carlo {monteCarlo:E4} " +
                           $"({hits} hits of {samples}, 99 % [{low:E4}, {high:E4}]); {(agrees ? "agrees" : "departs")}; " +
                           $"miss {encounter.EncounterState.MissDistanceMeters:F1} m, σ in-track {encounter.CollisionRisk.InTrackSigmaMeters:F0} m");
         Assert.True(hits > 0);
         if (nu <= ConjunctionAnalysisOptions.DefaultNonlinearityIndexThreshold)
         {
-            Assert.True(agrees, $"ν {nu:E3} below the threshold, Foster {foster:E4} outside [{low:E4}, {high:E4}]");
+            Assert.True(agrees, $"ν {nu:E3} below the threshold, {value:E4} outside [{low:E4}, {high:E4}]");
         }
     }
 

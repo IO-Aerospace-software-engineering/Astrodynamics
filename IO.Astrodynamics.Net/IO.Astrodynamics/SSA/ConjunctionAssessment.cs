@@ -2855,11 +2855,6 @@ public static class ConjunctionAssessment
             new EncounterCovarianceResolver(secondarySpacecraft, null, null, tca), CloseApproachSearch.None);
     }
 
-    // The covariance a state carries, given at the encounter, as EncounterCovariance.Resolve takes it
-    private static EncounterCovariance GivenCovariance(StateVector state) => state.Covariance is { } covariance
-        ? new EncounterCovariance(covariance, TimeSpan.Zero, CovarianceSource.ProvidedAtEncounter)
-        : new EncounterCovariance(null, null, CovarianceSource.None);
-
     // The state retained by the encounter case carries the covariance the analysis used when it was propagated, so that
     // the CDM exports what the probability used; the other states are left as the source gave them
     private static StateVector WithCovarianceUsed(StateVector state, EncounterCovariance covariance)

@@ -23,7 +23,7 @@ namespace IO.Astrodynamics.Tests.SSA;
 /// </summary>
 /// <remarks>
 /// <c>Data/NasaEncounters</c> has the numbers, <c>tools/nasa_encounters</c> writes them; the messages are written here around these numbers. The
-/// figures are in <c>docs/guides/validation.md</c>, "Against 53 Real Encounters of NASA".
+/// figures are in <c>docs/guides/validation.md</c>, "Against Real Encounters Of NASA".
 /// </remarks>
 public class NasaEncountersTests
 {

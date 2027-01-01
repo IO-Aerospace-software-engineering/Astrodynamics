@@ -9,8 +9,8 @@ namespace IO.Astrodynamics.Ssa;
 /// velocity at the closest approach, which go along the orbit in universal variables, or straight on without a known gravity.
 /// </summary>
 /// <remarks>
-/// The derivatives are those of R. H. Battin, <i>An Introduction to the Mathematics and Methods of Astrodynamics</i>, revised
-/// edition, 1999, section 9.7, to be verified by S. Guillet; the tests compare them with differences of the motion.
+/// The derivatives are those of the two-body solution in universal variables, in closed form; the tests compare them with
+/// differences of the motion.
 /// </remarks>
 internal sealed class CartesianUncertainty : OrbitUncertainty
 {
