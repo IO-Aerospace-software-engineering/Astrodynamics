@@ -11,6 +11,8 @@ namespace IO.Astrodynamics.OrbitalParameters
     /// </summary>
     /// <remarks>
     /// This class extends `OrbitalParameters` and implements `IEquatable&#60;StateVector&#62;`.
+    /// The orbital elements of a state in a rotating frame (an Earth-fixed or body-fixed frame) are those of the same state in
+    /// ICRF: its velocity is relative to that frame, on whose axes no conic describes the motion (#1131).
     /// </remarks>
     public class StateVector : OrbitalParameters, IEquatable<StateVector>
     {
@@ -31,7 +33,22 @@ namespace IO.Astrodynamics.OrbitalParameters
         {
             base.ResetCache();
             _inverse = null;
+            _inertial = null;
         }
+
+        // The state on inertial axes the orbital elements are those of (#1131): this state in an inertial frame
+        private StateVector _inertial;
+        private StateVector Inertial => _inertial ??= OnInertialAxes();
+
+        // Whether the frame rotates relative to the ICRF, so that the velocity is not the inertial one of the conic (#1131)
+        private bool IsInRotatingFrame => !ReferenceEquals(Inertial, this);
+
+        // A vector of the inertial state, turned on the axes of the rotating frame of this state
+        private Vector3 OnOwnAxes(in Vector3 inertialVector) =>
+            inertialVector.Rotate(Frame.ToFrame(Inertial.Frame, Epoch).Rotation.Conjugate());
+
+        private protected override (Vector3 Position, Vector3 Velocity) ConicState() =>
+            (Position, IsInRotatingFrame ? OnOwnAxes(Inertial.Velocity) : Velocity);
 
         /// <summary>
         /// For 0.5 ≤ e ≤ 2 the perigee radius of a state is h²/(μ (1 + e)), as within 1e-6 of e = 1 (#758): its
@@ -186,6 +203,11 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// stay Barker's.</remarks>
         public override double SemiMajorAxis()
         {
+            if (IsInRotatingFrame)
+            {
+                return Inertial.SemiMajorAxis();
+            }
+
             if (_semiMajorAxis.HasValue)
             {
                 return _semiMajorAxis.Value;
@@ -205,6 +227,11 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// <returns></returns>
         public override double Eccentricity()
         {
+            if (IsInRotatingFrame)
+            {
+                return Inertial.Eccentricity();
+            }
+
             _eccentricity ??= EccentricityVector().Magnitude();
             return _eccentricity.Value;
         }
@@ -224,6 +251,11 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// or the centre), or not finite: it has no orbit plane (#687).</exception>
         public override double Inclination()
         {
+            if (IsInRotatingFrame)
+            {
+                return Inertial.Inclination();
+            }
+
             if (!_inclination.HasValue)
             {
                 ThrowIfRectilinear(NoOrbitPlane);
@@ -257,6 +289,11 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// or the centre), or not finite: it has no orbit plane (#687).</exception>
         public override double AscendingNode()
         {
+            if (IsInRotatingFrame)
+            {
+                return Inertial.AscendingNode();
+            }
+
             if (_ascendingNode.HasValue)
             {
                 return _ascendingNode.Value;
@@ -277,6 +314,41 @@ namespace IO.Astrodynamics.OrbitalParameters
         }
 
         /// <summary>
+        /// The vector to the ascending node, on the axes of <see cref="OrbitalParameters.Frame"/>.
+        /// </summary>
+        /// <returns>The vector to the node; for a state in a rotating frame, the node on the equator of the ICRF, as
+        /// <see cref="AscendingNode"/>, on the axes of that frame (#1131).</returns>
+        /// <exception cref="InvalidOperationException">The state is rectilinear or not finite: it has no orbit plane
+        /// (#687).</exception>
+        public override Vector3 AscendingNodeVector() =>
+            IsInRotatingFrame ? OnOwnAxes(Inertial.AscendingNodeVector()) : base.AscendingNodeVector();
+
+        /// <inheritdoc/>
+        /// <returns>The elements: those of the state in ICRF, labelled <see cref="Frames.Frame.ICRF"/>, for a state in a
+        /// rotating frame (an Earth-fixed or body-fixed frame), where no conic describes the motion (#1131).</returns>
+        public override KeplerianElements ToKeplerianElements() =>
+            IsInRotatingFrame ? Inertial.ToKeplerianElements() : base.ToKeplerianElements();
+
+        /// <inheritdoc/>
+        /// <returns>The elements at <paramref name="epoch"/>: those of the state in ICRF, labelled
+        /// <see cref="Frames.Frame.ICRF"/>, for a state in a rotating frame (#1131).</returns>
+        public override KeplerianElements ToKeplerianElements(Time epoch) =>
+            IsInRotatingFrame ? Inertial.ToKeplerianElements(epoch) : base.ToKeplerianElements(epoch);
+
+        /// <inheritdoc/>
+        /// <returns>The elements: those of the state in ICRF, labelled <see cref="Frames.Frame.ICRF"/>, for a state in a
+        /// rotating frame (#1131).</returns>
+        public override EquinoctialElements ToEquinoctial() =>
+            IsInRotatingFrame ? Inertial.ToEquinoctial() : base.ToEquinoctial();
+
+        /// <inheritdoc/>
+        /// <returns>The elements at <paramref name="epoch"/>: those of the state in ICRF, labelled
+        /// <see cref="Frames.Frame.ICRF"/>, for a state in a rotating frame (#1131); <see cref="ToStateVector(Time)"/>
+        /// gives the state in the frame of this one.</returns>
+        public override OrbitalParameters AtEpoch(Time epoch) =>
+            IsInRotatingFrame ? Inertial.AtEpoch(epoch) : base.AtEpoch(epoch);
+
+        /// <summary>
         /// Calculates the argument of periapsis.
         /// </summary>
         /// <returns></returns>
@@ -284,6 +356,11 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// or the centre), or not finite: it has no orbit plane (#687).</exception>
         public override double ArgumentOfPeriapsis()
         {
+            if (IsInRotatingFrame)
+            {
+                return Inertial.ArgumentOfPeriapsis();
+            }
+
             if (_periapsisArgument.HasValue)
             {
                 return _periapsisArgument.Value;
@@ -322,6 +399,11 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// zero and its anomaly counts from a node it does not have, or not finite (#687).</exception>
         public override double MeanAnomaly()
         {
+            if (IsInRotatingFrame)
+            {
+                return Inertial.MeanAnomaly();
+            }
+
             double ea = EccentricAnomaly(TrueAnomaly());
 
             // Kepler's equation in the forms that do not cancel near the periapsis at e → 1 (#484)
@@ -358,6 +440,11 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// zero and its anomaly counts from a node it does not have, or not finite (#687).</exception>
         public override double TrueAnomaly()
         {
+            if (IsInRotatingFrame)
+            {
+                return Inertial.TrueAnomaly();
+            }
+
             if (_trueAnomaly.HasValue)
             {
                 return _trueAnomaly.Value;
@@ -590,7 +677,7 @@ namespace IO.Astrodynamics.OrbitalParameters
         /// </summary>
         /// <returns>This state, or this state in <see cref="Frames.Frame.ICRF"/>.</returns>
         internal StateVector OnInertialAxes() =>
-            Propagator.PropagatorBase.IsInertialPropagationFrame(Frame) ||
+            Propagator.PropagatorBase.IsInertialPropagationFrame(Frame) || SpiceApi.IsTeme(Frame) ||
             Frame.GetStateOrientationToIcrf(Epoch).AngularVelocity == Vector3.Zero ? this : ToFrame(Frames.Frame.ICRF);
 
         /// <summary>

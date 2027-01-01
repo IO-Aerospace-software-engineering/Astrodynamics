@@ -2652,9 +2652,10 @@ namespace IO.Astrodynamics.Body.Spacecraft
             // Create state vector DTO (converts m to km, m/s to km/s)
             var opmStateVector = OpmStateVector.FromStateVector(stateVector);
 
-            // Create optional Keplerian elements
+            // Create optional Keplerian elements: none for a state in a rotating frame, whose elements are in ICRF, not in the
+            // REF_FRAME of the message (#1131)
             OpmKeplerianElements keplerianElements = null;
-            if (includeKeplerianElements)
+            if (includeKeplerianElements && ReferenceEquals(stateVector.OnInertialAxes(), stateVector))
             {
                 // km, degrees (each angle in [0, 360), angleRange of NDM/XML 4.0.0, #708) and km³/s², with the true anomaly
                 keplerianElements = OpmKeplerianElements.FromKeplerianElements(stateVector.ToKeplerianElements());

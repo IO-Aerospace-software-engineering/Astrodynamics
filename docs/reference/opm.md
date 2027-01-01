@@ -362,6 +362,9 @@ lot L7). Its `ReferenceFrame` chooses [the name of the frame](#the-name-of-the-f
 
 Before 11.0.0 a propagated spacecraft wrote the motion of its initial orbit with the mass and every maneuver after the
 propagation: 1 212 km and 1 137 m/s off the propagated state one burn later. Every argument is optional, so name the ones you pass (`epoch: epoch`). The spacecraft needs a `CosparId` (`InvalidOperationException` otherwise).
+The Keplerian elements of an orbit given in a rotating frame (ITRF93, ...) are not written, unless `ReferenceFrame` asks for
+the axes of the ICRF: they are in ICRF, and the message names one frame, `REF_FRAME` ([#1131](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1131);
+before 13.10.0, elements of the relative velocity were written).
 The Keplerian elements are those of `OpmKeplerianElements.FromKeplerianElements` with the true anomaly, each angle
 written as its value in [0, 360), inside the schema's [-360, 360). `FromKeplerianElements` writes 0 for an angle of
 2π, which the [0, 2π) normalization of `KeplerianElements` gave for a negative angle below half the ulp of 2π, where it

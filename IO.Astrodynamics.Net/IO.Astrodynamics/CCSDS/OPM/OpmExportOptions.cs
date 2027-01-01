@@ -25,6 +25,8 @@ public sealed record OpmExportOptions
     public CcsdsReferenceFrame? ReferenceFrame { get; init; }
 
     /// <summary>Whether the optional Keplerian elements of the state are written; true by default.</summary>
+    /// <remarks>None are written for a state in a rotating frame (ITRF93, ...), whose elements are in ICRF, not in the frame
+    /// the message names (#1131): ask for these axes by <see cref="ReferenceFrame"/>.</remarks>
     public bool IncludeKeplerianElements { get; init; } = true;
 
     /// <summary>Whether the spacecraft parameters (mass, areas, drag and radiation coefficients) are written; true by

@@ -194,6 +194,17 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
     #endregion
 
     /// <summary>
+    /// The position and the inertial velocity the conic is computed from, on the axes of <see cref="Frame"/>: those of
+    /// <see cref="ToStateVector()"/>, but for a <see cref="StateVector"/> in a rotating frame, whose velocity is relative to
+    /// that frame (#1131).
+    /// </summary>
+    private protected virtual (Vector3 Position, Vector3 Velocity) ConicState()
+    {
+        var sv = ToStateVector();
+        return (sv.Position, sv.Velocity);
+    }
+
+    /// <summary>
     /// Get eccentric vector
     /// </summary>
     /// <returns></returns>
@@ -204,8 +215,8 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
             return _eccentricVector.Value;
         }
 
-        var sv = ToStateVector();
-        _eccentricVector = (sv.Velocity.Cross(SpecificAngularMomentum()) / Observer.GM) - sv.Position.NormalizeOrZero();
+        var (position, velocity) = ConicState();
+        _eccentricVector = (velocity.Cross(SpecificAngularMomentum()) / Observer.GM) - position.NormalizeOrZero();
         return _eccentricVector.Value;
     }
 
@@ -258,8 +269,8 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
             return _specificAngularMomentum!.Value;
         }
 
-        var sv = ToStateVector();
-        _specificAngularMomentum = sv.Position.Cross(sv.Velocity);
+        var (position, velocity) = ConicState();
+        _specificAngularMomentum = position.Cross(velocity);
         return _specificAngularMomentum.Value;
     }
 
@@ -274,8 +285,8 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
             return _specificOrbitalEnergy!.Value;
         }
 
-        var sv = ToStateVector();
-        _specificOrbitalEnergy = System.Math.Pow(sv.Velocity.Magnitude(), 2.0) / 2.0 - (Observer.GM / sv.Position.Magnitude());
+        var (position, velocity) = ConicState();
+        _specificOrbitalEnergy = System.Math.Pow(velocity.Magnitude(), 2.0) / 2.0 - (Observer.GM / position.Magnitude());
         return _specificOrbitalEnergy.Value;
     }
 

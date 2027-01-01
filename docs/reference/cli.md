@@ -127,6 +127,9 @@ sentences of [a state the kernels do not cover](#a-state-the-kernels-do-not-cove
   writes the states ([#863](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/863), decided
   by S. Guillet, 2026-12-05: before, the converter wrote Keplerian elements about Elara as a state of zero velocity
   with exit code 0, and the elements relative to a Lagrange point ended with the library's error, exit code 1).
+  Elements asked in a rotating frame (`--target-frame ITRF93 --as keplerian`, `ephemeris --frame ITRF93 --as keplerian`)
+  are those of the orbit in ICRF, and their row says so (`J2000`), since no conic describes the motion on axes that turn
+  ([#1131](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1131): before 13.10.0, elements of the velocity relative to the Earth).
 - **Values.** A number in invariant culture, a dot as decimal separator and no thousands separator, finite, in SI units and
   radians, or followed by a unit of its dimension: `km` for a length, `km/s` for a speed, `deg` for an angle
   (`400000km`, `7.5km/s`, `51.6deg`); `m`, `m/s`, `rad`, `kg` and `m2` are read too. A bare number is in metres, metres
