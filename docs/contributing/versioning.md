@@ -86,6 +86,8 @@ Not published yet. Changes since 13.10.0: a body holds in one object the axes, t
 **Known limitations**
 
 - Those of [13.10.0](#13100).
+- The 2D probability of collision can be far too low for an encounter several kilometres away, without a warning: seen by comparing the library with the 53 real encounters that NASA publishes ([#1137](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1137), [Encounters beyond the 2D method](../reference/conjunction-assessment.md#encounters-beyond-the-2d-method), [Against 53 Real Encounters Of NASA](../guides/validation.md#against-53-real-encounters-of-nasa)).
+- A conjunction message with a negative drag coefficient, as a real one can have, is refused by the default checks: read it with `ValidateSchema = false` ([#1138](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1138)).
 - The solid tides of the Earth and relativity are not modelled: about 17 m a day along the orbit of Sentinel-1, which the former GM of the Earth partly hid; [Validation](../guides/validation.md#the-gm-of-the-earth-on-the-measured-orbit).
 
 ### 13.10.0

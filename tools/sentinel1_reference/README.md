@@ -7,7 +7,8 @@ figures and what they mean are in `docs/guides/validation.md`, "Against the Meas
 - `orbits.py`: `download` reads the precise orbits of the Copernicus POD service (`AUX_POEORB`, 5 cm) from their public copy on AWS and
   keeps a state every 10 minutes; `weeks` finds the weeks without a maneuver, from the mark the files give to each state
   (`DEGRADED-MANOEUVRE`); `starts` checks the published velocities where each week starts; `excerpt` writes a week of the test and `weather` its
-  space weather, `Data/Sentinel1` of `IO.Astrodynamics.Tests`.
+  space weather, `Data/Sentinel1` of `IO.Astrodynamics.Tests`. The week of two maneuvers (S1B, 2019-06-24) is not in the list of `weeks`,
+  which keeps those without: its line, `S1B 2019-06-24T23:00:02 2019-07-01T23:00:02`, is added to `weeks.txt` by hand before `excerpt`.
 - `probe/`: `run` propagates each week with the library, in five cases, `table` in two others and `kernel` one week out of six in the last (below); `marks` propagates each hour of each week from its own
   measured state, where a maneuver that the files do not mark would show.
 - `orekit/`: Orekit 13.1.9 with the same forces on one week out of six, then with the solid Earth tides, which the library does not have,

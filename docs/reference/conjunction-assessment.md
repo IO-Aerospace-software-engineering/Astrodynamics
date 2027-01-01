@@ -188,7 +188,30 @@ threshold. The flag does not change the
 probability; confirm a Pc that matters by a Monte Carlo. The sagitta of the along-track spread (a pass up to one
 in-track sigma ahead, a sagitta up to 23 times the radial σ) moves Foster by at most 3.5 %, and drag with EGM2008 8×8 at
 72 h (400 km, Cd considered or not) agrees to ±7 % at R = 1000 m (±15 % at 300 m): within the operational band of
-10 % that the validation asserts, |Foster/MC − 1| ≤ 10 % wherever the flag is not raised.
+10 % that the validation asserts, |Foster/MC − 1| ≤ 10 % wherever the flag is not raised, for passes within a few
+kilometres. It does not hold for the far encounters below.
+
+### Encounters beyond the 2D method
+
+The 2D method takes the uncertainty as straight and the encounter as held in one plane. When the miss is of several
+kilometres along the orbit and the uncertainty is long in that direction, neither is true: the uncertainty follows the
+bend of the orbit, and the objects can meet at another date than the closest approach of their mean orbits. It also
+happens at high relative speed, and the library does not warn of it yet
+([#1137](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1137)).
+
+On the [53 real encounters that NASA publishes](../guides/validation.md#against-53-real-encounters-of-nasa), the
+library gives NASA's 2D probability everywhere, and that probability is the one of NASA's Monte Carlo for 24 of them
+only. It is too low for 26 and too high for 3:
+
+| Encounter | Miss | Relative speed | 2D, the library and NASA | Monte Carlo of NASA |
+|---|---|---|---|---|
+| WorldView-2 and a Fengyun 1C debris | 7.2 km | 54 m/s | 4.5e-23 | 1.5e-4 |
+| GPM and a Fregat debris | 21.6 km | 3,150 m/s | 2.9e-7 | 3.4e-5 |
+| WorldView-1 and a Cosmos 1408 debris | 8.9 km | 15,162 m/s | 9.4e-5 | 1.44e-4 |
+| GPM and a Breeze-M tank | 36.9 km | 10,110 m/s | 2.4e-5 | 3.9e-7 |
+
+So a low probability of an encounter several kilometres away does not say that the risk is low: confirm it by a Monte
+Carlo when it matters.
 
 ## ConjunctionAssessment Methods
 
