@@ -487,6 +487,9 @@ public sealed record CdmAdditionalParameters
 
     private readonly double? _cdAreaOverMass;
 
+    /// <summary><c>CD_AREA_OVER_MASS</c> in m²/kg. A message read can hold a value below 0, which the orbit determination gives
+    /// where it cannot tell the force: a warning of <see cref="Cdm.Validate"/>. Such a value describes no force and must not
+    /// be given to a propagation; a message with one is not written (#1138).</summary>
     public double? CdAreaOverMass
     {
         get => _cdAreaOverMass;
@@ -495,6 +498,9 @@ public sealed record CdmAdditionalParameters
 
     private readonly double? _crAreaOverMass;
 
+    /// <summary><c>CR_AREA_OVER_MASS</c> in m²/kg. A message read can hold a value below 0, which the orbit determination gives
+    /// where it cannot tell the force: a warning of <see cref="Cdm.Validate"/>. Such a value describes no force and must not
+    /// be given to a propagation; a message with one is not written (#1138).</summary>
     public double? CrAreaOverMass
     {
         get => _crAreaOverMass;
@@ -511,6 +517,9 @@ public sealed record CdmAdditionalParameters
 
     private readonly double? _sedrWattsPerKilogram;
 
+    /// <summary><c>SEDR</c> in W/kg. A message read can hold a value below 0, which the orbit determination gives
+    /// where it cannot tell the force: a warning of <see cref="Cdm.Validate"/>. Such a value describes no force and must not
+    /// be given to a propagation; a message with one is not written (#1138).</summary>
     public double? SedrWattsPerKilogram
     {
         get => _sedrWattsPerKilogram;
@@ -851,9 +860,10 @@ public sealed record CdmExportOptions
     public bool IncludeScreeningWindow { get; init; } = true;
 
     /// <summary>
-    /// The <c>COLLISION_PROBABILITY_METHOD</c> written, as given; null for the method the analysis computes, Foster and Estes
-    /// (1992), <c>FOSTER-1992</c> in the SANA registry <c>cdm_cpm</c> (CCSDS 508.0-B-1 Cor. 2, annex E; <c>FOSTER-2D</c>,
-    /// which the registry does not hold, before #618).
+    /// The <c>COLLISION_PROBABILITY_METHOD</c> written, as given; null, the default, writes none. The probability of the
+    /// analysis is the expected number of collisions, which a comment of the message names: no value of the SANA registry
+    /// <c>cdm_cpm</c> names it, and the keyword is optional (CCSDS 508.0-B-1 Cor. 2). Before 14.0.0 the 2D
+    /// probability, <c>FOSTER-1992</c> (#1137). Naming a method changes its name only, never the value.
     /// </summary>
     public string? CollisionProbabilityMethod { get; init; }
 

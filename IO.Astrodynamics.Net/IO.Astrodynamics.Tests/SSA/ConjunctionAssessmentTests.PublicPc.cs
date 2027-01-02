@@ -1,6 +1,7 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using IO.Astrodynamics.Body;
@@ -14,16 +15,15 @@ using Xunit;
 namespace IO.Astrodynamics.Tests.SSA;
 
 /// <summary>
-/// The public probability of collision (R19 of #668, lot L7): <see cref="CollisionProbability.Foster2D"/> and
-/// <see cref="CollisionProbability.FrisbeeMax"/> on the seven designed encounters of
-/// <c>tools/collision_probability</c> (mpmath), and <see cref="Cdm.ToEncounter"/>, the encounter at the TCA of a CDM
-/// from its states as given, its Pc that of <see cref="CollisionProbability.Foster2D"/> bit for bit (decision 110 of
-/// #668, decided by S. Guillet, 2026-11-26).
+/// The public probability of collision (R19 of #668, lot L7; #1137): <see cref="CollisionProbability.Of"/>,
+/// <see cref="CollisionProbability.FrisbeeMax"/> and the 2D formula <see cref="CollisionProbability.Foster2D"/> on the seven
+/// designed encounters of <c>tools/collision_probability</c> (mpmath), and <see cref="Cdm.ToEncounter"/>, the encounter at
+/// the TCA of a CDM from its states as given, its probability that of <see cref="CollisionProbability.Of"/> bit for bit.
 /// </summary>
 public partial class ConjunctionAssessmentTests
 {
     [Fact]
-    public void Foster2DAndFrisbeeMax_DesignedEncounters_AreTheInternalPcAndMatchTheExactPc()
+    public void Foster2D_DesignedEncounters_IsTheInternalIntegralAndMatchesTheExactPc()
     {
         var earth = CreateEarth();
         var tca = TimeSystem.Time.J2000Tdb;
@@ -34,29 +34,77 @@ public partial class ConjunctionAssessmentTests
             var exact = encounter.GetProperty("exact");
             var s1 = new StateVector(r1, v1, earth, tca, Frames.Frame.ICRF, c1 is { } p1 ? BuildStateCovarianceFromPosition(p1) : null);
             var s2 = new StateVector(r2, v2, earth, tca, Frames.Frame.ICRF, c2 is { } p2 ? BuildStateCovarianceFromPosition(p2) : null);
-            var combined = c1 is null ? c2 : c2 is null ? c1 : Add(c1.Value, c2.Value);
-            var (miss2D, cov2D) = ConjunctionAssessment.ProjectOntoEncounterPlane(r2 - r1, v2 - v1, combined!.Value);
 
             // Act
-            bool maximum = exact.GetProperty("maximum").GetBoolean();
-            var pc = maximum
-                ? CollisionProbability.FrisbeeMax(s1, s2, hardBodyRadius)
-                : CollisionProbability.Foster2D(s1, s2, hardBodyRadius);
+            var pc = CollisionProbability.Foster2D(s1, s2, hardBodyRadius);
 
-            // Assert: the internal integral bit for bit, within its bound of the exact Pc; the other method refuses
-            var expected = maximum
-                ? ConjunctionAssessment.ComputeSingleCovarianceMaximumCollisionProbability(miss2D, cov2D, hardBodyRadius)
-                : ConjunctionAssessment.ComputeFosterCollisionProbability(miss2D, cov2D, hardBodyRadius);
-            Assert.Equal(expected, pc);
+            // Assert: the internal integral bit for bit, within its bound of the exact Pc; none with a covariance missing
+            if (exact.GetProperty("maximum").GetBoolean())
+            {
+                Assert.Null(pc);
+                continue;
+            }
+
+            var (miss2D, cov2D) = ConjunctionAssessment.ProjectOntoEncounterPlane(r2 - r1, v2 - v1, Add(c1!.Value, c2!.Value));
+            Assert.Equal(ConjunctionAssessment.ComputeFosterCollisionProbability(miss2D, cov2D, hardBodyRadius), pc);
             Assert.True(RelativeError(pc!.Value, exact.GetProperty("pc")) <= DesignedEncounterPcBound);
+        }
+    }
+
+    [Fact]
+    public void OfAndFrisbeeMax_DesignedEncountersWithoutGravity_MatchTheExactPc()
+    {
+        // Two objects that nothing bends pass each other in a straight line: the 2D value is then the right one (#1137)
+        foreach (var encounter in CollisionProbabilityReference.Value.RootElement.GetProperty("encounters").EnumerateArray())
+        {
+            // Arrange
+            var (r1, v1, c1, r2, v2, c2, hardBodyRadius) = ReadEncounter(encounter, 1000.0);
+            var s1 = new StateVector(r1, v1, WithoutGravity.Value, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF, c1 is { } p1 ? BuildStateCovarianceFromPosition(p1) : null);
+            var s2 = new StateVector(r2, v2, WithoutGravity.Value, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF, c2 is { } p2 ? BuildStateCovarianceFromPosition(p2) : null);
+
+            // Act
+            bool maximum = encounter.GetProperty("exact").GetProperty("maximum").GetBoolean();
+            var pc = maximum ? CollisionProbability.FrisbeeMax(s1, s2, hardBodyRadius) : CollisionProbability.Of(s1, s2, hardBodyRadius);
+
+            // Assert: each method refuses the input of the other
+            AssertStraightEncounterPc(encounter, pc!.Value);
             if (maximum)
             {
-                Assert.Null(CollisionProbability.Foster2D(s1, s2, hardBodyRadius));
+                Assert.Null(CollisionProbability.Of(s1, s2, hardBodyRadius));
             }
             else
             {
                 Assert.Equal("object2", Assert.Throws<ArgumentException>(() => CollisionProbability.FrisbeeMax(s1, s2, hardBodyRadius)).ParamName);
             }
+        }
+    }
+
+    // The probability of a designed encounter that nothing bends, against its exact 2D value
+    private static void AssertStraightEncounterPc(JsonElement encounter, double pc)
+    {
+        var name = encounter.GetProperty("name").GetString()!;
+        var exact = encounter.GetProperty("exact");
+        if (exact.GetProperty("maximum").GetBoolean())
+        {
+            // The greatest in 2D keeps the velocity of the other object: here its whole orbit is unknown along the line, and it
+            // can come from another direction. Never under the 2D one, 2.18 times it here
+            double twoDimensional = double.Parse(exact.GetProperty("pc").GetString()!, CultureInfo.InvariantCulture);
+            Assert.InRange(pc / twoDimensional, 1.0, 2.2);
+        }
+        else if (exact.GetProperty("remediated").GetBoolean())
+        {
+            // The covariance of its object 2 has a variance of about -1e4 m2 on 1e12 m2, which the exact 2D value subtracts from
+            // that of object 1. It is no covariance: it is clipped by itself, and the exact value is then that of the formula
+            // on the clipped one
+            var (r1, v1, c1, r2, v2, c2, hardBodyRadius) = ReadEncounter(encounter, 1000.0);
+            var s1 = new StateVector(r1, v1, WithoutGravity.Value, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF, BuildStateCovarianceFromPosition(c1!.Value));
+            var s2 = new StateVector(r2, v2, WithoutGravity.Value, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF, BuildStateCovarianceFromPosition(c2!.Value));
+            Assert.Equal(1.0, pc / CollisionProbability.Foster2D(s1, s2.WithRemediatedCovariance().State, hardBodyRadius)!.Value, DesignedEncounterAnalyzePcBound);
+        }
+        else
+        {
+            double error = RelativeError(pc, exact.GetProperty("pc"));
+            Assert.True(error <= DesignedEncounterAnalyzePcBound, $"{name}: {error:E3}");
         }
     }
 
@@ -100,7 +148,7 @@ public partial class ConjunctionAssessmentTests
     }
 
     [Fact]
-    public void ToEncounter_DesignedEncounters_IsTheEncounterAtTheTcaOfTheCdm_ItsPcFoster2D()
+    public void ToEncounter_DesignedEncounters_IsTheEncounterAtTheTcaOfTheCdm_ItsPcThatOfTheStates()
     {
         foreach (var encounter in CollisionProbabilityReference.Value.RootElement.GetProperty("encounters").EnumerateArray())
         {
@@ -113,7 +161,7 @@ public partial class ConjunctionAssessmentTests
             // Act
             var result = cdm.ToEncounter(hardBodyRadius);
 
-            // Assert: at the TCA of the CDM, its states as given, the Pc that of Foster2D or FrisbeeMax bit for bit
+            // Assert: at the TCA of the CDM, its states as given, the probability that of Of or FrisbeeMax bit for bit
             var s1 = cdm.ToStateVector(CdmObjectRole.Object1);
             var s2 = cdm.ToStateVector(CdmObjectRole.Object2);
             LabelAssert.Equal(cdm.RelativeMetadataData.Tca, result.Tca);
@@ -121,9 +169,14 @@ public partial class ConjunctionAssessmentTests
             Assert.Equal(s2.Velocity, result.SecondaryState.Velocity);
             Assert.Equal((s2.Position - s1.Position).Magnitude(), result.MissDistanceMeters);
             bool maximum = exact.GetProperty("maximum").GetBoolean();
-            Assert.Equal(maximum ? CollisionProbability.FrisbeeMax(s1, s2, hardBodyRadius) : CollisionProbability.Foster2D(s1, s2, hardBodyRadius),
+            Assert.Equal(maximum ? CollisionProbability.FrisbeeMax(s1, s2, hardBodyRadius) : CollisionProbability.Of(s1, s2, hardBodyRadius),
                 result.ProbabilityOfCollision);
-            Assert.True(RelativeError(result.ProbabilityOfCollision!.Value, exact.GetProperty("pc")) <= DesignedEncounterAnalyzePcBound);
+            if (!maximum && !exact.GetProperty("remediated").GetBoolean())
+            {
+                // What the gravity of the Earth bends between the two: 7.3e-3 at most for these fast encounters
+                Assert.True(RelativeError(result.ProbabilityOfCollision!.Value, exact.GetProperty("pc")) <= 1.5e-2);
+            }
+
             Assert.Equal(maximum, result.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.SingleCovarianceMaximumPcUsed));
             Assert.Equal(exact.GetProperty("remediated").GetBoolean(), result.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.CovarianceRemediated));
             Assert.Equal(hardBodyRadius, result.CollisionRisk.CombinedHardBodyRadiusMeters);

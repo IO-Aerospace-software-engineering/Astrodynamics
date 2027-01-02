@@ -5,6 +5,85 @@
 
 `ConjunctionAssessment` is the main SSA facade for screening, analyzing, and evaluating conjunction events between a protected spacecraft and candidate secondary objects.
 
+## The probability of collision
+
+The probability of an encounter is the **expected number of collisions** over the approach of the two objects (D. T. Hall,
+*Expected Collision Rates for Tracked Satellites*, Journal of Spacecraft and Rockets, 2021), since 14.0.0
+([#1137](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1137), decided by S. Guillet, 2027-01-01). Every encounter gets it, by every way in: `Analyze`,
+`AnalyzeAll`, `Screen`, `EvaluateAvoidance`, `Cdm.ToEncounter`, and `CollisionProbability.Of` for two states. There is
+nothing to choose and no case to watch for.
+
+- **What it takes into account.** Each object moves on its orbit, and its uncertainty bends with the orbit: it is Gaussian
+  in the orbital elements, not in the coordinates. The rate at which the two can run into the sphere of their radii is
+  integrated over time, from the farthest point before the closest approach to the farthest one after it, half an orbit
+  at most on each side, and never across a burn.
+- **What it does not assume.** Neither a straight motion, nor a fast encounter, nor a small uncertainty, nor a meeting at
+  the closest approach of the two mean orbits. `CollisionRisk.MostProbableMeeting` gives the date when they would most
+  probably meet: 28 s before the closest approach for METOP-A and a debris of Fengyun 1C in August 2017.
+- **Any body.** It is computed about the observer of the states, whatever it is: the same encounter scaled to the Sun, the
+  Moon, Mars or Jupiter gives the same probability within 1e-9. An open orbit is taken too. About a point without gravity of
+  its own, a Lagrange point, the objects go straight on over the approach. In a propagation about the Sun of two objects
+  close to a planet, the planet's own pull is in the states and the covariances at the closest approach, not in the motion
+  around it.
+- **No value.** `ProbabilityOfCollision` is null when a probability cannot be computed. It does not say that the encounter
+  is safe: the ranking and the avoidance options count it as the worst.
+
+On a fast and straight encounter it is the 2D probability, that of Foster and Estes (1992), which the library gave until
+13.10.0 and which most services give. Elsewhere that one can be far too low without any sign of it, or too high. On the
+[53 real encounters that NASA publishes](../guides/validation.md#against-real-encounters-of-nasa), chosen for their
+difficulty, the 2D probability is right for 24, too low for 26 and too high for 3:
+
+| Encounter | Miss | Relative speed | 2D | `ProbabilityOfCollision` | Monte Carlo of NASA |
+|---|---|---|---|---|---|
+| WorldView-2 and a Fengyun 1C debris | 7.2 km | 54 m/s | 4.5e-23 | 1.52e-4 | 1.51e-4 |
+| GPM and a Fregat debris | 21.6 km | 3,150 m/s | 2.9e-7 | 3.46e-5 | 3.42e-5 |
+| WorldView-1 and a Cosmos 1408 debris | 8.9 km | 15,162 m/s | 9.4e-5 | 1.44e-4 | 1.44e-4 |
+| GPM and a Breeze-M tank | 36.9 km | 10,110 m/s | 2.4e-5 | 3.96e-7 | 3.90e-7 |
+
+In operations such encounters are rare: the 2D probability was wrong by more than 30 % for about 0.5 % of 1.79 million
+real ones (D. T. Hall, L. G. Baars, S. J. Casali, *A Multistep Probability of Collision Computational Algorithm*,
+AAS 23-398, 2023).
+
+### With one covariance, or none
+
+- **One covariance is missing.** The probability is then the greatest one when the other object may be anywhere along one
+  line of orbits, between where it is given and the known object: the maximum of Frisbee (2015), on the real motion
+  (`CollisionProbability.FrisbeeMax`), and `SingleCovarianceMaximumPcUsed` is raised. It is not a bound of every uncertainty
+  that can be imagined: one of the velocity too can give more in a slow encounter. Hiding either of the two covariances of
+  the 53 encounters gave at least the probability each time. When the known uncertainty is long enough to bend with the orbit,
+  the worst line is not that of the closest approach but of a date up to minutes away, at up to twice the probability: the
+  search reads the whole approach, and no node of a grid of dates and lengths was above it (`ExpectedCollisionsTests`, eight
+  encounters, the grid 0.02 % to 5 % below).
+- **Both are missing.** There is no probability, and `CovarianceUnavailable` is raised.
+
+### The 2D probability, by its name
+
+`CollisionProbability.Foster2D(object1, object2, combinedHardBodyRadiusMeters)` still gives the 2D probability of two states at
+TCA, to compare with a service that gives it. No analysis, ranking, avoidance option or document of the library uses it.
+
+### Cost
+
+Measured on the PC of the published figures (AMD Ryzen 7 5800X, one core, Release, the fastest of three, 2027-01-01), against the
+2D probability of before 14.0.0:
+
+| Call | Before | 14.0.0 |
+|---|---|---|
+| `Analyze`, a fast encounter | 1.2 ms | 2.3 ms |
+| `Analyze`, an encounter at 3 m/s | 1.2 ms | 9 ms |
+| `Analyze`, two objects that stay together (1 cm/s) | 1.2 ms | 12 ms |
+| `Analyze`, a fast encounter, one covariance only | 1.2 ms | 172 ms |
+| `Screen`, 300 objects, 25 kept | 0.12 s | 0.51 s |
+| `EvaluateAvoidance`, 18 burns | 50 ms | 84 ms |
+| `EvaluateAvoidance`, 18 burns, one covariance only | 49 ms | 4.4 s |
+| `ScaledMax`, a fast encounter | 2.5 ms | 39 ms |
+| `ScaledMax`, an encounter at 3 m/s | 3 ms | 70 ms |
+
+With one covariance only, the greatest probability is searched over every length of the unknown one, by the real number where the
+known uncertainty bends with the orbit: about 0.3 s for half of the real encounters that NASA publishes, and up to 10 s for two
+objects that stay together. Two such objects with a long uncertainty take up to 0.6 s with both covariances, and `ScaledMax` up to
+5 s. These times are those of slower cores (Xeon at 2.1 and 2.8 GHz). `Screen` computes the probability only for the candidates closer than
+`MaxMissDistanceMeters`.
+
 ## Covariance at TCA
 
 The covariance of each participant at the time of closest approach (TCA) is resolved once, at the final TCA, never
@@ -87,7 +166,7 @@ second-order part of the variation cancels in the central differences. Φ at the
 propagations of the state transition matrix from the perturbed initial states to the last TCA, with the forces and
 settings of the participant's propagation: its cost is that of the guard. It is **off by default**: set
 `ComputeNonlinearityIndex = true` to compute it (decision of S. Guillet, 2026-10-18, after the measurement below, where
-Foster agreed with the Monte Carlo far beyond the threshold). It is not computed (null) for a propagation of more than one
+the probability agreed with the Monte Carlo far beyond the threshold). It is not computed (null) for a propagation of more than one
 segment (with maneuvers, or with an event that restarts the integration), nor for the avoidance options. `EncounterQualityFlags.NonlinearCovariancePropagation` is raised above
 `NonlinearityIndexThreshold`.
 
@@ -95,13 +174,10 @@ What the operator can do with it, and its limits:
 
 - read ν for each participant at TCA: near 0 the propagation is close to linear; the larger it is, the further the
   covariance has left what the linearization assumes;
-- the flag means *beyond the validated domain*, not *wrong Pc*: Foster stayed right up to ν = 1.42 in the measurement;
-- the index is blind to the geometry of the encounter, by construction: it is computed from each participant's own
-  state transition matrix. Beyond the two-body crossing encounters ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403),
-  `FosterMonteCarloValidationTests`, 2026-12-04), Foster departs from a Monte Carlo in slow encounters only, at ν ≤ 0.05,
-  where the index cannot see it: there `LowRelativeVelocityEncounter` is raised by the encounter arc (see
-  [Slow encounters](#slow-encounters)); the sagitta of the along-track spread and drag with the geopotential at a 3-day
-  horizon move the Pc by less than 5 % where the Monte Carlo resolves it.
+- the flag means *beyond the validated domain*, not *wrong Pc*: the 2D probability stayed right up to ν = 1.42 in the measurement;
+- the index looks at the propagation from the initial state to the closest approach only. What bends around the encounter
+  is in [the probability](#the-probability-of-collision) itself: until 13.10.0 it was not, and the index did not see it
+  either ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403), [Slow encounters](#slow-encounters)).
 
 **Cost** (the former `ConjunctionCovarianceCostTests`, removed by
 [#948](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/948), its measurements in
@@ -161,57 +237,46 @@ at most.
 
 ### Slow encounters
 
-Foster takes the relative motion as rectilinear over the whole encounter. Measured against a Monte Carlo of the
-probability ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403), design PR #906,
-`FosterMonteCarloValidationTests`, an independent universal-variable Kepler solution, 3e6 pairs per row, a window of
-±45 min wider than the encounter), on a LEO at 700 km 24 h after the initial states, a pass 200 m away drift-free
-relative to the protected object, R = 500 m, P0 of σ 100 m and 0.1 m/s scaled apart in position (pos) and velocity (vel):
-
-| P0 | v_rel | ν | θ | Foster / Monte Carlo (99 %) |
-|---|---|---|---|---|
-| pos ×1, vel ×1 | 3.0 m/s | 5.3e-3 | 2.6 | 0.986 (0.97–1.00) |
-| pos ×10, vel ×1 | 3.0 m/s | 3.9e-2 | 17.6 | 0.514 (0.49–0.54) |
-| pos ×1, vel ×10 | 3.0 m/s | 3.7e-2 | 16.6 | 0.691 (0.65–0.73) |
-| pos ×10, vel ×10 | 3.0 m/s | 5.3e-2 | 24.0 | 0.536 (0.50–0.58) |
-| pos ×1, vel ×1 | 0.36 m/s | 5.3e-3 | 151 | 0.682 (0.67–0.69) |
-
-What governs the departure is the encounter arc θ = n (R + 3σ_v) / v_rel, the angle the protected object turns about
-its centre (n = |r × v| / |r|²) while the relative motion crosses the combined hard-body radius R and three combined
-position sigmas σ_v along the relative velocity v_rel: a kilometre-class covariance makes a 3 m/s encounter long, and
-Foster is then 31 % to 49 % low, which a fixed relative-speed threshold does not catch. `LowRelativeVelocityEncounter` is
-raised below `LowRelativeSpeedThresholdMetersPerSecond` (1 m/s) and also at θ ≥ `EncounterArcThresholdRadians` (2.5, the
-largest θ measured in agreement, rounded down; decided by S. Guillet, 2026-12-04), σ_v from the combined covariance the
-probability uses (the one covariance given when the other is missing, where the probability is Frisbee's maximum; 0
-without any); n is taken about the observer of the analysis, so about the Sun or a barycentre the arc is far smaller
-than about the Earth; `double.PositiveInfinity` turns the arc criterion off. `Cdm.ToEncounter` takes the default
-threshold. The flag does not change the
-probability; confirm a Pc that matters by a Monte Carlo. The sagitta of the along-track spread (a pass up to one
-in-track sigma ahead, a sagitta up to 23 times the radial σ) moves Foster by at most 3.5 %, and drag with EGM2008 8×8 at
-72 h (400 km, Cd considered or not) agrees to ±7 % at R = 1000 m (±15 % at 300 m): within the operational band of
-10 % that the validation asserts, |Foster/MC − 1| ≤ 10 % wherever the flag is not raised, for passes within a few
-kilometres. It does not hold for the far encounters below.
-
-### Encounters beyond the 2D method
-
-The 2D method takes the uncertainty as straight and the encounter as held in one plane. When the miss is of several
-kilometres along the orbit and the uncertainty is long in that direction, neither is true: the uncertainty follows the
-bend of the orbit, and the objects can meet at another date than the closest approach of their mean orbits. It also
-happens at high relative speed, and the library does not warn of it yet
+Two objects on neighbouring orbits meet slowly, and the one turns about the centre of the Earth while the other passes: the
+relative motion is not a straight line. The probability of the library follows that motion, and needs no warning. A 2D
+probability does not: it can be half of the real one, or half as much again, with no speed or size that tells where.
+`EncounterQualityFlags.LowRelativeVelocityEncounter` and its two thresholds, which tried to, are removed in 14.0.0
 ([#1137](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1137)).
 
-On the [53 real encounters that NASA publishes](../guides/validation.md#against-53-real-encounters-of-nasa), the
-library gives NASA's 2D probability everywhere, and that probability is the one of NASA's Monte Carlo for 24 of them
-only. It is too low for 26 and too high for 3:
+**What one encounter counts.** The probability goes from the farthest point before the closest approach to the farthest after,
+half an orbit at most on each side. Two objects on neighbouring orbits come close again about every half orbit, and with an
+along-track uncertainty of kilometres they can also collide away from the closest approach: what happens between the two
+farthest points is in the probability of this encounter, and the rest in that of the next, which `AnalyzeAll` lists.
 
-| Encounter | Miss | Relative speed | 2D, the library and NASA | Monte Carlo of NASA |
-|---|---|---|---|---|
-| WorldView-2 and a Fengyun 1C debris | 7.2 km | 54 m/s | 4.5e-23 | 1.5e-4 |
-| GPM and a Fregat debris | 21.6 km | 3,150 m/s | 2.9e-7 | 3.4e-5 |
-| WorldView-1 and a Cosmos 1408 debris | 8.9 km | 15,162 m/s | 9.4e-5 | 1.44e-4 |
-| GPM and a Breeze-M tank | 36.9 km | 10,110 m/s | 2.4e-5 | 3.9e-7 |
+It is an expected number of collisions: a pair that meets, parts and meets again within the encounter counts twice. The
+number is then a little above the share of the pairs that meet at least once, on the safe side (1.07 and 1.11 times in the
+two rows below where this happens).
 
-So a low probability of an encounter several kilometres away does not say that the risk is low: confirm it by a Monte
-Carlo when it matters.
+**Measured against a Monte Carlo** of the two orbits, each pair propagated exactly in the two-body problem
+(`FosterMonteCarloValidationTests`, `LongValidation`, 2027-01-01, 3e6 pairs a row): a LEO at 700 km, 24 h after the
+initial states, a pass 200 m away without drift, R = 500 m, initial sigmas of 100 m and 0.1 m/s scaled apart in position (pos)
+and velocity (vel), the relative velocity along the normal (N) or the radial (R). The two last columns divide the
+probability of the library, then the 2D one, by that of the Monte Carlo over the encounter:
+
+| Scales | Relative velocity | Probability | Monte Carlo | 99 % interval | Library / MC | 2D / MC |
+|---|---|---|---|---|---|---|
+| pos × 1, vel × 1 | 3 m/s, N | 7.113e-3 | 7.099e-3 | [6.975e-3, 7.225e-3] | 1.002 | 0.997 |
+| pos × 1, vel × 1 | 2 m/s, N | 7.164e-3 | 7.152e-3 | [7.027e-3, 7.278e-3] | 1.002 | 0.991 |
+| pos × 1, vel × 1 | 1.5 m/s, N | 7.234e-3 | 7.221e-3 | [7.095e-3, 7.348e-3] | 1.002 | 0.984 |
+| pos × 1, vel × 1 | 0.3 m/s, N | 5.390e-3 | 4.876e-3 | [4.773e-3, 4.981e-3] | 1.105 | 1.541 |
+| pos × 10, vel × 1 | 3 m/s, N | 5.612e-4 | 5.620e-4 | [5.274e-4, 5.982e-4] | 0.999 | 0.856 |
+| pos × 1, vel × 10 | 3 m/s, N | 4.887e-4 | 5.247e-4 | [4.912e-4, 5.597e-4] | 0.931 | 0.980 |
+| pos × 10, vel × 10 | 3 m/s, N | 2.778e-4 | 2.717e-4 | [2.478e-4, 2.972e-4] | 1.023 | 0.898 |
+| pos × 1, vel × 1 | 3 m/s, R | 1.300e-2 | 1.214e-2 | [1.198e-2, 1.231e-2] | 1.071 | 0.547 |
+| pos × 10, vel × 10 | 3 m/s, R | 3.613e-4 | 3.457e-4 | [3.187e-4, 3.743e-4] | 1.045 | 0.470 |
+
+The Monte Carlo counts a pair once, and the two rows at 1.105 and 1.071 are those where pairs meet twice: counted once for
+each meeting, it gives 5.332e-3 and 1.312e-2, within 1.1 % of the library. The row at 0.931 is the limit of the method: with
+velocities scaled alone, each object is uncertain by about 260 km along its track, and the number comes out 6 to 8 % low.
+
+On fast encounters whose along-track spread bends with the orbit, 24 to 72 h after the initial states and up to
+ν = 0.16, the library is within 1.2 % of the Monte Carlo (six encounters, 8.6 km/s), and with drag and
+EGM2008 8×8 over 72 h, the secondary propagated with every force, within its 99 % interval (four encounters).
 
 ## ConjunctionAssessment Methods
 
@@ -343,7 +408,7 @@ built by `ConjunctionAssessment` and `Cdm.ToEncounter`; their constructors are i
 | `Tca` | `Time` | `EncounterState.Epoch` |
 | `MissDistanceMeters` | `double` | `EncounterState.MissDistanceMeters` (m) |
 | `RelativeSpeedMetersPerSecond` | `double` | Norm of `EncounterState.RelativeState.RelativeVelocityInertial` (m/s), the CDM's `RELATIVE_SPEED` |
-| `ProbabilityOfCollision` | `double?` | `CollisionRisk.ProbabilityOfCollision`; null when it could not be computed |
+| `ProbabilityOfCollision` | `double?` | `CollisionRisk.ProbabilityOfCollision` ([The probability of collision](#the-probability-of-collision)); null when it could not be computed |
 | `AnalysisOptions` | `ConjunctionAnalysisOptions` | The options the analysis used, the radius of the secondary resolved; the avoidance re-analyzes with them unless `AvoidanceSearchOptions.Analysis` gives others (internal before 11.0.0) |
 | `Search` | `CloseApproachSearch` | `Polynomial` on two propagations that share their observer and frame, `None` for the encounter of `Cdm.ToEncounter` (no search), `Sampled` otherwise |
 | `ToCdm(CdmExportOptions)` | `Cdm` | Export to CCSDS CDM |
@@ -391,8 +456,9 @@ The ages of the covariances are `ProtectedCovariance.Age` and `SecondaryCovarian
 | Property | Description |
 |----------|-------------|
 | `CombinedHardBodyRadiusMeters` | The protected spacecraft's `HardBodyRadius` plus the radius of the secondary resolved by the table above (m) |
-| `ProbabilityOfCollision` | Pc, null when no covariance is available |
-| `ProjectedCovariance` | 2D encounter-plane covariance |
+| `ProbabilityOfCollision` | The expected number of collisions over the approach, or the greatest one with one covariance only ([The probability of collision](#the-probability-of-collision)); null when it could not be computed |
+| `MostProbableMeeting` | The date when the two would most probably meet (`Time?`), which can be minutes away from TCA; null without a probability, or when no meeting is possible (14.0.0) |
+| `ProjectedCovariance` | The combined position covariance projected on the encounter plane at TCA, what a 2D probability takes: it describes the encounter, and the probability is not computed from it |
 | `RadialSigmaMeters` / `InTrackSigmaMeters` / `CrossTrackSigmaMeters` | RTN sigmas (m) |
 
 ## ConjunctionAnalysisOptions
@@ -404,8 +470,6 @@ The ages of the covariances are `ProtectedCovariance.Age` and `SecondaryCovarian
 | `ReadRangeRateOverWindow` | false | On two propagations, also read the range rate over the whole window, every `MaxEventSearchStep` at most, and bisect each change from negative to positive ([#628](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/628), opt-in by decision 54 of #457): finds the minima no minimum of the Hermite seeds (slow co-orbital passes at long or mixed steps), about 6 times the cost of the search on a fast pass; `ArgumentException` where the search is sampled (R18 of #668) |
 | `SecondaryHardBodyRadiusMeters` | null | Hard-body radius of a secondary that gives none (5 m when null); a value that differs from the radius a secondary spacecraft gives throws (see the table above, [#683](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/683)) |
 | `BisectionToleranceSeconds` | 1e-9 s | TCA refinement tolerance; the epochs have a resolution of 100 ns, which bounds the refinement below this value: below a tick the bisection ends on a bracket one tick wide and returns its tick nearer the zero, half a tick from it at most ([#624](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/624)); a tolerance of a tick or more ends on the middle of its bracket, in ticks, the middle of each step of the bisection being taken in ticks too (#624: through `TimeSpan.FromSeconds` it could fall a tick low) |
-| `LowRelativeSpeedThresholdMetersPerSecond` | 1 m/s | Below this relative speed, `LowRelativeVelocityEncounter` is raised |
-| `EncounterArcThresholdRadians` | 2.5 | At or above this encounter arc θ = n (R + 3σ_v) / v_rel, `LowRelativeVelocityEncounter` is raised too ([Slow encounters](#slow-encounters)); `double.PositiveInfinity` off |
 | `StaleCovarianceThreshold` | 60 s | Covariance age beyond which `StaleCovarianceUsed` is raised (covariance held in RTN) |
 | `CovariancePropagation` | `Covariance` mode, no noise, no consider parameter | Propagation of the covariance of the participants to TCA; `CovariancePropagationOptions.None` for the covariance held in RTN, null throwing `ArgumentNullException` in `init` (R06 of #668, structuring choice 3, decided by S. Guillet, 2026-11-19: null held it in RTN before 11.0.0, and is Auto in `PropagationOptions`). `StateTransitionOnly` and `IncludeInStepControl` are rejected (`ArgumentException`), as is a consider parameter whose force a propagated participant lacks |
 | `ComputeNonlinearityIndex` | false | Whether the non-linearity index of each propagated covariance is computed (12 STM propagations per participant) |
@@ -416,15 +480,14 @@ read by `Analyze` and `AnalyzeAll` and contained in `ScreeningOptions.Analysis` 
 (structuring choice 2 of #668). A value out of its range throws where it is set, at init, naming the property (D1
 of #668; before 11.0.0, at the start of the analysis): a `SampleStep` or a `MaxEventSearchStep` that is not positive and
 a `SecondaryHardBodyRadiusMeters` that is not finite or is negative `ArgumentOutOfRangeException`, a
-`NonlinearityIndexThreshold` that is not positive and finite and an `EncounterArcThresholdRadians` that is NaN, zero
-or negative `ArgumentOutOfRangeException`, a `CovariancePropagation`
+`NonlinearityIndexThreshold` that is not positive and finite `ArgumentOutOfRangeException`, a `CovariancePropagation`
 of `StateTransitionOnly` or with `IncludeInStepControl` `ArgumentException`.
 
 ## The probability a better knowledge could reach
 
 A low probability has two causes: the objects pass far from each other, or their positions are so badly known that the
 probability is spread over a large volume (the dilution region). In the second case it grows as the orbits are determined
-better. `CollisionProbability.ScaledMax` tells the two apart ([#1094](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1094), 13.3.0): it is the greatest Foster
+better. `CollisionProbability.ScaledMax` tells the two apart ([#1094](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1094), 13.3.0): it is the greatest
 probability when the sigmas of each object are divided, by a factor of its own, by 1 to `maximumReduction` (1000 by
 default, 1e6 at most).
 
@@ -438,37 +501,37 @@ Console.WriteLine($"Pc {now:E2}, up to {couldReach:E2} if the orbits were better
 - Close to the probability, the probability is not low for lack of knowledge. Far above it, a better orbit
   determination can raise it: it is not a reason to do nothing.
 - It is never below the probability of the encounter, and null without the covariance of both objects: the probability is
-  then already the maximum of Frisbee.
-- `ScaledMax(object1, object2, combinedHardBodyRadiusMeters)` takes two states at TCA, by the rules of `Foster2D`.
+  then already the maximum of Frisbee. It is null too when a value that the search compares could not be computed.
+- `ScaledMax(object1, object2, combinedHardBodyRadiusMeters)` takes two states at TCA, by the rules of `Of`.
 - The covariances keep their shape: only their size changes, so it is not the maximum over every covariance.
-- It costs 50 to 150 probabilities for the sigmas of usual orbits, 4 to 10 ms whatever the shapes of the two covariances,
-  and at most 0.2 s on 1128 random pairs, for sigmas of the order of the combined radius. Before 13.8.1 it took 1 to 18 s
-  when the two had nearly the same shape in the encounter plane, such as those of two objects known to some kilometres
-  along their tracks ([#1121](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1121)): their sum
-  almost alone counts, and the probability has a long and nearly flat ridge that the search followed by tiny steps. The
-  search is now Newton's method.
-- Within 1.8e-11 of an independent reference (mpmath, `tools/collision_probability/scaled_maximum_reference.py`) on the
-  cases of `ConjunctionAssessmentTests`, those ridges included.
-- When the sigmas are of the order of the combined radius, some metres, and the miss is close to the edge of the disc, the
-  maximum returned can be a local one, too low ([#1122](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1122): 0.458 for 0.477).
+- It costs 0.1 to 0.2 s for a fast encounter and 1 to 5 s for two objects that stay together (one core of a 2.1 GHz Xeon,
+  2027-01-01), up to 14 s on the longest real pair tried, two satellites 8 m apart at 1 cm/s. Do not ask it for every
+  candidate of a screening.
+- Until 13.10.0 it was that of the 2D probability. With sigmas of the order of the combined radius it could stop at a
+  local maximum, too low (0.458 for 0.477, [#1122](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1122)): it no longer does.
+- On fast encounters it is within 2.3e-4 of an independent reference of the 2D maximum (mpmath,
+  `tools/collision_probability/scaled_maximum_reference.py`); on five of the slow encounters of Alfano it is above every node
+  of a grid of reduced covariances.
 
 ## Practical Limits
 
-- Collision probability uses a 2D Foster-style encounter-plane method. `CollisionProbability.Foster2D(object1, object2,
-  combinedHardBodyRadiusMeters)` gives it for two states at TCA, each with its covariance, and
-  `CollisionProbability.FrisbeeMax` the maximum Pc of Frisbee when one covariance alone is known, by the cores of the
-  analysis, so the Pc of an encounter at the same states is the same bit for bit (R19 of #668, lot L7): the two states
+- `CollisionProbability.Of(object1, object2, combinedHardBodyRadiusMeters)` gives the probability of two states at TCA, each with
+  its covariance, and `CollisionProbability.FrisbeeMax` the greatest one when one covariance alone is known, by the cores of
+  the analysis, so the probability of an encounter at the same states is the same bit for bit (R19 of #668, lot L7): the two states
   at one instant, in one frame and about one observer (`ArgumentException` naming `object2` otherwise; a pair in another
-  inertial frame converted to ICRF), the radius finite and above 0 (`ArgumentOutOfRangeException`); `Foster2D` null when
-  a covariance is missing, `FrisbeeMax` null without one and `ArgumentException` with both. `Cdm.ToEncounter` builds the
-  encounter of a CDM at its TCA ([CDM](cdm.md#ingest)).
+  inertial frame converted to ICRF), the radius finite and above 0 (`ArgumentOutOfRangeException`); `Of` null when
+  a covariance is missing, `FrisbeeMax` null without one and `ArgumentException` with both; `Foster2D` by the rules of `Of`.
+  `Cdm.ToEncounter` builds the encounter of a CDM at its TCA ([CDM](cdm.md#ingest)).
+- It counts the meetings: for two objects that meet, part and meet again in one approach it is above the probability
+  that they meet at least once. It is never above 1.
+- For two objects that fly together for more than an orbit, the probability is that of the approach around the TCA, half an
+  orbit at most on each side. Each of the close approaches of `AnalyzeAll` has its own.
 - The relative state and the covariances at TCA are expressed in the RTN frame of a participant, which a rectilinear
   state (r × v = 0: at rest, at the centre, a radial motion) does not define: `Analyze`, `AnalyzeAll`,
   `EvaluateAvoidance` and the CDM export throw `InvalidOperationException` for a protected or secondary state at TCA
   that is rectilinear (#687; a matrix with zero rows was used before 11.0.0).
-- `EncounterQualityFlags.LowRelativeVelocityEncounter` is an applicability warning that the 2D assumption may be
-  degraded: a relative speed below `LowRelativeSpeedThresholdMetersPerSecond`, or an encounter arc at or above
-  `EncounterArcThresholdRadians` ([Slow encounters](#slow-encounters)).
+- A 2D probability of a slow encounter, or of one whose uncertainty bends with the orbit, from another service, can be
+  far from that of the library ([Slow encounters](#slow-encounters)).
 - `EncounterQualityFlags.TcaAtWindowEnd` says that the window holds no close approach: the TCA is the closest window end
   (for `AvoidanceOption.MitigatedEncounter`, the end past which the burn carries the encounter, 13.3.0),
   where the objects are in general still closing or already receding, their closest approach outside the window; widen
@@ -507,9 +570,9 @@ Console.WriteLine($"Pc {now:E2}, up to {couldReach:E2} if the orbits were better
   0.61 MB above. A propagation by Velocity-Verlet keeps its solution since
   12.0.0, 160 B per step (13.8 MB for a day at its default step of 1 s), and its force model, for the avoidance options;
   before, it kept nothing beyond its output states.
-- With both covariances, Pc is the Foster 2D probability of the combined covariance: CARA's `Pc2D`, the integral of the
+- The 2D probability of `CollisionProbability.Foster2D` is that of the combined covariance: CARA's `Pc2D`, the integral of the
   Gaussian of the encounter plane over the disc of the combined hard-body radius centred on the in-plane miss, each
-  eigenvalue raised to at least (1e-4 R)² (`CovarianceRemediated` when one is raised). The integral takes the clipped
+  eigenvalue raised to at least (1e-4 R)² (an analysis raises `CovarianceRemediated` when one is). The integral takes the clipped
   eigenvalues and the rotation as they are, in θ along the disc (x = x_c + R sin θ), split at the Gaussian's mean and
   ±1 to 16 σ and at the chords reaching the minor axis's ±kσ, by adaptive Simpson at 1e-12 of the whole, the chord
   probability an erfc difference on the side away from zero with fdlibm's erf and erfc (#610, #611, #612). Measured
@@ -521,10 +584,6 @@ Console.WriteLine($"Pc {now:E2}, up to {couldReach:E2} if the orbits were better
   with the miss 1 σ off the major axis, and
   against Marcum's closed form (a circular covariance, the miss off the axes) 1.2e-10 at σ = 1e7 R, 2.4e-8 at 1e8 R and
   6.6e-7 at 1e10 R.
-- With only one covariance, Pc is the maximum probability over the unknown covariance (Frisbee's
-  method), an upper bound, and `SingleCovarianceMaximumPcUsed` is raised.
-- With no covariance, no Pc is computed (`ProbabilityOfCollision` is null) and
-  `CovarianceUnavailable` is raised.
 
 ## Example
 

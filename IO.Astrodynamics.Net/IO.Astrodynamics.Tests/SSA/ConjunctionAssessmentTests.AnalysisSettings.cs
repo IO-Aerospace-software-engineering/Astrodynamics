@@ -48,7 +48,6 @@ public partial class ConjunctionAssessmentTests
         // +∞ turns the arc criterion off (#403): only NaN, 0 and the negative values are refused
         foreach (double value in new[] { 0.0, -1.0, double.NaN, double.NegativeInfinity })
         {
-            yield return new object[] { "EncounterArcThresholdRadians", value };
         }
     }
 
@@ -62,7 +61,6 @@ public partial class ConjunctionAssessmentTests
             "SampleStep" => () => new ConjunctionAnalysisOptions { SampleStep = TimeSpan.FromSeconds(value) },
             "MaxEventSearchStep" => () => new ConjunctionAnalysisOptions { MaxEventSearchStep = TimeSpan.FromSeconds(value) },
             "SecondaryHardBodyRadiusMeters" => () => new ConjunctionAnalysisOptions { SecondaryHardBodyRadiusMeters = value },
-            "EncounterArcThresholdRadians" => () => new ConjunctionAnalysisOptions { EncounterArcThresholdRadians = value },
             _ => () => new ConjunctionAnalysisOptions { NonlinearityIndexThreshold = value }
         };
         Func<ConjunctionAnalysisOptions> copy = property switch
@@ -70,7 +68,6 @@ public partial class ConjunctionAssessmentTests
             "SampleStep" => () => ConjunctionAnalysisOptions.Default with { SampleStep = TimeSpan.FromSeconds(value) },
             "MaxEventSearchStep" => () => ConjunctionAnalysisOptions.Default with { MaxEventSearchStep = TimeSpan.FromSeconds(value) },
             "SecondaryHardBodyRadiusMeters" => () => ConjunctionAnalysisOptions.Default with { SecondaryHardBodyRadiusMeters = value },
-            "EncounterArcThresholdRadians" => () => ConjunctionAnalysisOptions.Default with { EncounterArcThresholdRadians = value },
             _ => () => ConjunctionAnalysisOptions.Default with { NonlinearityIndexThreshold = value }
         };
 

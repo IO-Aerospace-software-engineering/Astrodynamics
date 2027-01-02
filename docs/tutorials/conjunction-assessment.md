@@ -299,13 +299,13 @@ The exported CDM includes:
 - **Relative metadata**: TCA, miss distance, reference frame
 - **Object 1 / Object 2**: state vectors, covariance (RTN frame), physical
   properties (mass, area, drag/SRP coefficients)
-- **Collision probability**: the Pc of the encounter, with
-  `COLLISION_PROBABILITY_METHOD` set to `FOSTER-1992`, the name the SANA
-  registry gives Foster's method. Export requires a covariance for both
-  participants, so the single-covariance maximum Pc, which no registered
-  method names, is never exported (an encounter flagged
+- **Collision probability**: the Pc of the encounter, with a comment that
+  says what it is: the expected number of collisions over the approach. Export
+  requires a covariance for both participants, so the maximum Pc with one
+  covariance is never exported (an encounter flagged
   `SingleCovarianceMaximumPcUsed` is refused);
-  `CdmExportOptions.CollisionProbabilityMethod` overrides the method name
+  `CdmExportOptions.CollisionProbabilityMethod` writes a method name, none by
+  default
 - **Propagated covariance**: for a participant whose covariance was
   propagated to TCA, `COVARIANCE_METHOD` `CALCULATED`, the force model of its
   propagation (`GRAVITY_MODEL`, `ATMOSPHERIC_MODEL`, `N_BODY_PERTURBATIONS`,
@@ -338,10 +338,11 @@ Watch for these indicators:
   (`ProcessNoiseApplied` false, the default) is the linear propagation of the
   initial covariance only, often optimistic.
 - **Non-linearity**: `NonlinearCovariancePropagation` warns that the
-  propagated covariance has left the domain where the Foster probability was
-  measured to agree with a Monte Carlo. A long encounter, slow for the size of
-  the covariance, raises `LowRelativeVelocityEncounter`: Foster can then be tens
-  of percent low.
+  propagated covariance has left the domain where the probability was
+  measured to agree with a Monte Carlo.
+- **Comparing with another service**: most services give a 2D probability. On a
+  slow encounter, or when an uncertainty of kilometres bends with the orbit, it can be far below the real one: see
+  [The probability of collision](../reference/conjunction-assessment.md#the-probability-of-collision).
 - **Hard-body radius**: Setting this too large inflates probability
   artificially. Use realistic physical dimensions.
 

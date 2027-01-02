@@ -15,7 +15,7 @@ import xml.etree.ElementTree as xml
 import zipfile
 
 COMMIT = "43f0160f94d76a91805d86521c3e8fa0d09ecd68"
-BASE = f"https://raw.githubusercontent.com/nasa/CARA_Analysis_Tools/{COMMIT}/DataFiles/PcTestCaseCDMs/"
+BASE = f"https://raw.githubusercontent.com/nasa/CARA_Analysis_Tools/{COMMIT}/DataFiles/"
 SHEET = "CARA_PcMethod_Test_Conjunctions.xlsx"
 PUBLISHED = ["HBR_m", "MissDist_m", "Vrel_mps", "Pc2D_NoAdj", "Pc2D", "Nc2D", "Nc3D", "PcSDMC", "PcSDMCLo", "PcSDMCHi", "ViolationsPc2D"]
 # The values of each object that the test writes in its own message: the state (km, km/s), the covariance in RTN (m²), two that NASA gives
@@ -24,14 +24,20 @@ OBJECT = (["CD_AREA_OVER_MASS", "SEDR", "X", "Y", "Z", "X_DOT", "Y_DOT", "Z_DOT"
           + [f"C{row}_{column}" for i, row in enumerate(AXES) for column in AXES[:i + 1]])
 
 
-def original(directory, name, digest):
+def original(directory, folder, name, digest):
+    """The published file, downloaded once and checked."""
     path = directory / name
     if not path.exists():
-        path.write_bytes(urllib.request.urlopen(BASE + urllib.parse.quote(name), timeout=120).read())
+        path.write_bytes(urllib.request.urlopen(BASE + urllib.parse.quote(f"{folder}/{name}"), timeout=120).read())
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != digest:
         sys.exit(f"{name}: not the file of {COMMIT}")
     return path
+
+
+def checksums(name):
+    """The pairs (file, SHA-256) of a list beside this script."""
+    return [tuple(reversed(line.split(maxsplit=1))) for line in pathlib.Path(__file__).with_name(name).read_text().splitlines()]
 
 
 def rows(path):
@@ -70,8 +76,7 @@ def number(text):
 
 def main(directory, out):
     directory.mkdir(parents=True, exist_ok=True)
-    sums = dict(reversed(line.split(maxsplit=1)) for line in pathlib.Path(__file__).with_name("SHA256SUMS").read_text().splitlines())
-    files = {name: original(directory, name, digest) for name, digest in sums.items()}
+    files = {name: original(directory, "PcTestCaseCDMs", name, digest) for name, digest in checksums("SHA256SUMS")}
     published = {row["Conjunction_ID"]: row for row in rows(files[SHEET]) if row.get("Conjunction_ID")}
     with open(out, "w", newline="\n") as stream:
         table = csv.writer(stream, lineterminator="\n")

@@ -19,29 +19,27 @@ When integrating the library into an analysis pipeline:
 
 For conjunction assessment and CDM workflows:
 
-1. **Validate collision-probability behavior** against trusted SSA references for the probability method family being used.
-2. **Inspect `EncounterQualityFlags`** before using Pc values in operational decision support. Flags such as low relative velocity or covariance remediation are applicability warnings; `TcaAtWindowEnd` says that the window holds no close approach, the TCA its closest end ([#621](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/621)): widen the window.
+1. **Validate collision-probability behavior** against trusted SSA references, and compare methods before values: most services give a 2D probability, which can be far from the real one ([The probability of collision](../reference/conjunction-assessment.md#the-probability-of-collision)).
+2. **Inspect `EncounterQualityFlags`** before using Pc values in operational decision support. Flags such as a stale covariance or its remediation are applicability warnings; `TcaAtWindowEnd` says that the window holds no close approach, the TCA its closest end ([#621](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/621)): widen the window.
 3. **Confirm covariance realism** — verify that participant covariances and hard-body radii are realistic and current. The library propagates to TCA the covariance of the participants it propagates in RK7(8), linearly and without process noise by default, which is often optimistic: check `EncounterState.ProtectedCovariance` and `SecondaryCovariance` for the source of each covariance (`Propagated`, or the initial covariance held in RTN for the others), whether a process noise was applied, and the non-linearity index; see [Conjunction Assessment](../reference/conjunction-assessment.md#covariance-at-tca).
 4. **Schema-validate CDM products**: `Cdm.Save` validates the content and `Cdm.Load` and `Cdm.Parse` the schema and the content (`CcsdsReadOptions`), before exchanging them with external systems.
-5. **Treat edge cases carefully** — low-relative-velocity encounters may require analysis beyond the standard 2D Pc workflow.
+5. **A missing probability is not a safe encounter** — `ProbabilityOfCollision` is null when it cannot be computed.
 
-### Foster against a Monte Carlo of the probability
+### The probability of collision against a Monte Carlo
 
-With the covariance propagated to TCA, the Foster probability of collision agreed with a Monte Carlo of the probability
-(pairs of initial states propagated exactly to their own closest approach, 99 % Clopper–Pearson interval) on two-body
-crossing encounters 6 h to 7 days after the initial states, initial covariances of 100 m and 0.1 m/s up to 10 km and
-10 m/s, non-linearity indices from 1.3e-3 to 1.42 (`FosterMonteCarloValidationTests`, `LongValidation`, 2026-10-17, ν measured again on 2026-10-18); the
-table and the threshold it sets are in [Conjunction Assessment](../reference/conjunction-assessment.md#non-linearity-index).
+The probability is compared with the share of the pairs of initial states, drawn in both covariances, that meet when each
+is propagated exactly (`FosterMonteCarloValidationTests`, `LongValidation`):
 
-Beyond those encounters ([#403](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/403),
-2026-12-04), with an independent universal-variable Kepler Monte Carlo and a Monte Carlo of the full force model: the
-sagitta of the along-track spread moves Foster by at most 3.5 %, drag with EGM2008 8×8 at 72 h agrees to ±7 % (at
-R = 1000 m), and
-slow encounters depart, Foster 31 % to 49 % low at 3 m/s with a kilometre-class covariance, unseen by the non-linearity
-index (ν ≤ 0.05). The validation asserts |Foster/MC − 1| ≤ 10 % wherever `LowRelativeVelocityEncounter` is not raised,
-and the flag wherever a departure beyond 10 % is established at 99 %; the encounter arc θ = n (R + 3σ_v) / v_rel now
-raises it at θ ≥ 2.5; see
-[Slow encounters](../reference/conjunction-assessment.md#slow-encounters).
+- crossings 6 h to 7 days after the initial states, covariances of 100 m and 0.1 m/s up to 10 km and 10 m/s: in the 99 %
+  interval of every Monte Carlo ([table](../reference/conjunction-assessment.md#non-linearity-index));
+- along-track spreads that bend with the orbit (six encounters): within 1.2 %;
+- encounters with drag and EGM2008 8×8 over 72 h (four encounters): in the 99 % interval;
+- slow encounters, 0.3 to 3 m/s (nine encounters): 0.93 to 1.11 times the Monte Carlo, where a 2D probability is 0.47 to
+  1.54 times, the highest where pairs meet twice and count twice
+  ([Slow encounters](../reference/conjunction-assessment.md#slow-encounters)).
+
+The same probability is compared with the values that NASA publishes for real encounters, in the section
+[Against Real Encounters Of NASA](#against-real-encounters-of-nasa).
 
 ## Conformance Tests
 
@@ -618,8 +616,8 @@ of the CDMs.
 
 | Category | The runner (solver) | The library |
 |----------|---------------------|-------------|
-| `conjunction` | `ConjunctionSolver` | each object the spacecraft of a propagator case (`PropagationCase`, the case's force model), its initial state carrying its covariance rotated from its RTN (`RotateCovarianceFromRtn`), propagated in RK7(8) from the epoch to the end of the window; `ConjunctionAssessment.Analyze` (`closest`) or `AnalyzeAll` (`all_minima`) on the two `PropagationSolution`s, which propagates each covariance to TCA by the replay of the variational equations; the combined hard-body radius on object 1. Kernel objects: the kernel-backed `Spacecraft`, its orbit about the Earth (#620), and the `ILocalizable` overloads. `tca_s` in TT seconds from the epoch, TDB seconds for kernel objects |
-| `collision_probability` | `CollisionProbabilitySolver` | the CDM of the two states at TCA (`EncounterMessage`: GCRF, each covariance in its RTN) and `Cdm.ToStateVector`; `CollisionProbability.Foster2D`, or `FrisbeeMax` with one covariance absent; `remediated` from `CovarianceRemediated` of `Cdm.ToEncounter`, the encounter at that TCA (decision 110 of #668; before lot L7 of #668, `Analyze` on straight-line trajectories over TCA ± 10 s, `StraightLineEncounter`, whose Pc differed by up to 6.7e-11 relative); the sigmas from the eigenvalues of `ProjectedCovariance` of the given covariances, an absent one given as zero (the projection of a maximum Pc holds Frisbee's addition) |
+| `conjunction` | `ConjunctionSolver` | each object the spacecraft of a propagator case (`PropagationCase`, the case's force model), its initial state carrying its covariance rotated from its RTN (`RotateCovarianceFromRtn`), propagated in RK7(8) from the epoch to the end of the window; `ConjunctionAssessment.Analyze` (`closest`) or `AnalyzeAll` (`all_minima`) on the two `PropagationSolution`s, which propagates each covariance to TCA by the replay of the variational equations, and `CollisionProbability.Foster2D` of the two states at TCA, the quantity the suite defines; the combined hard-body radius on object 1. Kernel objects: the kernel-backed `Spacecraft`, its orbit about the Earth (#620), and the `ILocalizable` overloads. `tca_s` in TT seconds from the epoch, TDB seconds for kernel objects |
+| `collision_probability` | `CollisionProbabilitySolver` | the CDM of the two states at TCA (`EncounterMessage`: GCRF, each covariance in its RTN) and `Cdm.ToStateVector`; `CollisionProbability.Foster2D`, the 2D quantity the suite defines (the library's own probability is another one since 14.0.0, [#1137](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1137)), or Frisbee's 2D maximum with one covariance absent; `remediated` from `CovarianceRemediated` of `Cdm.ToEncounter`, the encounter at that TCA (decision 110 of #668; before lot L7 of #668, `Analyze` on straight-line trajectories over TCA ± 10 s, `StraightLineEncounter`, whose Pc differed by up to 6.7e-11 relative); the sigmas from the eigenvalues of `ProjectedCovariance` of the given covariances, an absent one given as zero (the projection of a maximum Pc holds Frisbee's addition) |
 | `cdm` | `CdmSolver` | `Cdm.Load` of the XML and of the text (KVN), which give the same outputs to the bit or the case is an ERROR (decode), `Cdm.ToStateVector` (to_inertial, an EME2000 state turned back from ICRF into the axes of its message, which the suite's values are in, [#1098](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1098)), and `Cdm.ToEncounter` of the CDM of the given states + `EncounterCase.ToCdm` + `ToXml` + `Cdm.Parse` (export); the fields in the suite's units, a value in m^p times 10^(−3p) |
 | `stm` | `StmSolver` | as before; it now takes the `propagator` category's data files of `data/` and its RK7(8) settings (1 ms to 300 s) |
 
@@ -945,32 +943,55 @@ Known sources of the centimeter residual between IO.Astrodynamics (RK7(8)) and t
 | Time scales | The TT seconds between the instants of the window about the Earth, the forces at TT₀ + t (#501); the end read as tagged | Elapsed time `ElapsedSecs = 86400`, A1 (TT) seconds | Over the TDB seconds the library integrated before #501, the final state moved by |v|·δ, δ the change of TDB − TT over the day: 5.1 cm in LEO from 2021-03-20, most of the decimeter residuals of 001 to 003; sampling the end of the window in the wrong scale shifted it by about 18 µs, 0.14 m in LEO (before #410) | Resolved ([#501](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/501)) |
 | Integration error | RK7(8), tolerances 1e-11 (1e-13 in the runner) | PrinceDormand78, accuracy 1e-13 | The library's integration error on the GEO of the two-body cases is 8.1e-6 m over the TT length against Kepler (design of #501, §9), while 004 and 005 are 4.3 mm and 4.1 mm from GMAT over one sidereal day (the runner at 1e-13): the residual is not the library's integration, but GMAT's integration, its handling of the epochs or its constants. The 0.08 m of 004 and 005 over the TDB seconds before #501 was mostly |v|·δ | Not attributed |
 
-## Against 53 Real Encounters Of NASA
+## Against Real Encounters Of NASA
 
-NASA publishes 53 real encounters of 2020 to 2023, of Hubble, Terra, Aqua, NOAA satellites, ICESat-2 and others with
-debris or satellites, to compare the methods of a probability of collision ([CARA Analysis
-Tools](https://github.com/nasa/CARA_Analysis_Tools), commit `43f0160f`): the two states, their uncertainties, and the
-probability by several methods, a Monte Carlo of the two orbits included. `NasaEncountersTests` puts their numbers into a
-message, reads it, and computes the encounter as a user does.
+NASA publishes real encounters to compare the methods of a probability of collision ([CARA Analysis
+Tools](https://github.com/nasa/CARA_Analysis_Tools), commit `43f0160f`): the two states, their uncertainties, the
+probability by several methods, and that of a Monte Carlo of the two orbits, which needs none of their assumptions. The
+tests put their numbers into a message, read it and compute the encounter as a user does. Measured on Linux x64,
+2027-01-01.
 
-| Compared | Encounters | Largest gap |
-|----------|------------|-------------|
-| Miss distance, from the message | 53 | 1.1e-11 relative |
-| Relative speed, from the message | 53 | 5.8e-13 relative |
-| 2D probability, from the message, with NASA's | 53 | 1.8e-8 relative |
-| Date of the closest approach found by `AnalyzeAll`, with that of the message, which is given to the millisecond | 24 | 0.27 ms |
-| Probability found by `AnalyzeAll`, with NASA's Monte Carlo, where NASA finds the 2D method usable | 24 | 2.1 %, 22 of them in its 95 % interval |
+**53 encounters of 2020 to 2023** (`NasaEncountersTests`), of Hubble, Terra, Aqua, NOAA satellites, ICESat-2 and others
+with debris or satellites, chosen by NASA for their difficulty:
 
-For the 29 others the 2D method itself does not hold: the library and NASA's 2D agree (1.6 % at most through `AnalyzeAll`,
-which turns the uncertainty with the orbit over the 0.3 ms that separate the date of the message from the closest
-approach), and the Monte Carlo is elsewhere, above for 26 and below for 3. What it means for a user is in
-[Encounters beyond the 2D method](../reference/conjunction-assessment.md#encounters-beyond-the-2d-method)
-([#1137](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1137)).
+| Compared | Largest gap |
+|----------|-------------|
+| Miss distance, from the message | 1.1e-11 relative |
+| Relative speed, from the message | 5.8e-13 relative |
+| Date of the closest approach found by `AnalyzeAll`, with that of the message, which is given to the millisecond | 0.28 ms |
+| Probability, with NASA's most complete method (`Pc3D_Hall`) | 0.09 % |
+| Probability, with NASA's Monte Carlo | 51 in its 95 % interval, as NASA's own method; the farthest at 1.17 times its half width |
+| `CollisionProbability.Foster2D`, with NASA's 2D probability | 1.8e-8 relative |
 
-One of the 53 messages has a negative drag coefficient, which the schema of CCSDS refuses: it is read with
-`new CcsdsReadOptions { ValidateSchema = false }` ([#1138](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1138)).
+The 2D probability itself is in the interval of the Monte Carlo, or within 2 % of it, for 24 of them; it is below for 26 and
+above for 3 ([#1137](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1137)). Until 13.10.0 it was the
+probability of the library.
 
-The files of NASA are not in the repository, only the numbers that the test needs:
+**Eight operational messages of 2008 to 2017** (`NasaCasesTests`): within 8.5e-4 of NASA's most complete method, 7e-4 to
+8.5e-4 below on the fast ones. METOP-A and a debris of Fengyun 1C, in August 2017, have a 2D probability of
+2.3e-20 for 1.9e-5; two satellites that stay 8 m apart at 1 cm/s, 0.11 for 0.33.
+
+**The twelve encounters of Alfano** (S. Alfano, *Satellite Conjunction Monte Carlo Analysis*, AAS 09-233, 2009;
+`NasaCasesTests`), most of them objects that stay together for minutes or hours, over the durations of their Monte Carlo of 1e8 draws: within
+5.5e-4 of NASA's method, and in the 95 % interval of the Monte Carlo for eleven; the last is at 1.91 times its half width,
+NASA's at 1.95.
+
+**Other bodies and other orbits** (`ExpectedCollisionsTests`): the same encounters scaled to the Sun, the Moon, Mars and
+Jupiter give the same probability within 1.4e-9. On an open orbit, which NASA's method does not take, the probability is
+8.885e-2 for 8.909e-2 ± 0.064e-2 by a Monte Carlo of the tests (2D: 7.28e-2).
+
+**Long and narrow uncertainties** (`ExpectedCollisionsTests`): some of the 53 are a million times longer than they are
+wide, and the rounding of a covariance can then hide its width. With either uncertainty of the 53 hidden, the greatest
+probability moves by less than 1e-6 of itself when the last digit of the two states does (318 computations), and on the
+encounter whose greatest one is the sharpest, `CollisionProbability.FrisbeeMax` gives 1.468e-3, for 1.53e-3 ± 0.07e-3
+counted in 360,000 draws of the two orbits. An uncertainty of hundreds of kilometres along the track is counted whole:
+with sigmas of 3 km and 3 m/s, 72 h before the closest approach of two objects of 500 m together, 1.664e-5, in the
+interval [1.634e-5, 1.850e-5] of a Monte Carlo of 1e8 pairs.
+
+One of the 53 messages has a negative drag coefficient, which the schema of CCSDS refuses: it is read, with a warning
+([#1138](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1138), [A negative coefficient of a force](../reference/cdm.md#a-negative-coefficient-of-a-force)).
+
+The files of NASA are not in the repository, only the numbers that the tests need:
 [`tools/nasa_encounters`](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/tree/main/tools/nasa_encounters)
 downloads them, checks them and writes these numbers.
 
@@ -1752,7 +1773,7 @@ Beyond the conformance cases, the test suite compares the library with published
 | NASA CARA `Pc2D_Foster_UnitTest`, Alfano case 03 | Foster 2D collision probability, against the exact Pc (the published value is 2.3e-6 from it) | `CollisionProbability_NasaAlfanoCase03_MatchesPublishedValue`, `Analyze_NasaAlfanoCase03_MatchesPublishedValueThroughEntryPoint`, `AnalyzeAll_NasaAlfanoCase03_MatchesPublishedValueThroughEntryPoint` | 0 and 2.7e-11 relative (4.8e-11 before [#624](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/624)), asserted at 5.3e-15 and 4.4e-7 |
 | Frisbee, maximum Pc with a single covariance | Critical covariance matrix; the Table 1 outcomes against the exact maximum Pc (published to two or three digits) | `SingleCovarianceMaximumPc_FrisbeeCriticalCovarianceMatchesPublishedMatrix`, `SingleCovarianceMaximumPc_FrisbeeTable1_MatchesPublishedApproximateOutcomes` | 1e-6 absolute on the matrix; 3.2e-16 relative on the four Table 1 cases, asserted at 5.3e-15 |
 | The exact 2D Pc of CARA's definition (`tools/collision_probability`, mpmath at 50 digits, tanh-sinh and Gauss-Legendre agreeing to 1e-30) | The seven designed `collision_probability` encounters of lot 6 of #457 (Pc 2.1e-2 to 5.1e-12, a hard-body radius much larger than the covariance, a covariance not positive definite in the encounter plane, Frisbee's maximum), internally and through `Analyze`; the 25 reproductions of #610, #611 and #612; four covariances far wider than the disc with an off-axis miss (σ 1e5 to 1e6 m, R 1 m, at 70 digits; PC-1 of the lot's review); the private erf and erfc | `ConjunctionAssessmentTests.CollisionProbability_DesignedEncounters_MatchExactPc`, `Analyze_DesignedEncounters_MatchExactPcAndFlags`, `CollisionProbability_IssueReproductions_MatchExactPc`, `CollisionProbability_CovarianceFarWiderThanTheDisc_MatchExactPc`, `CollisionProbability_PrivateErrorFunctions_MatchMpmath` | Measured on Linux x64, Windows x64 and macOS arm64 (CI of 7f5e6dfb, 2026-11-10): 2.0e-14, 9.0e-9 through `Analyze` before [#624](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/624) (3.2e-10 at the tick nearer the TCA, the same on the three, CI of #629 at 8c864b23, 2026-11-10; 3.1549e-10 at three digits on Linux x64, Windows x64 and macOS arm64 (CI run 43745883709, 2026-11-15), asserted at 6.4e-10 since [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), 6.3e-10 before), 7.6e-15 (7.4e-15 on macOS arm64), 5.0e-11 (the erfc difference's own noise, bounded by about ε σ/R), 1.9e-16 (1.8542e-16 at three digits on the three platforms, CI run 43745883709, asserted at 3.8e-16 since #668, 3.7e-16 before); each asserted at twice |
-| The greatest 2D Pc over the reductions of the two covariances (`tools/collision_probability/scaled_maximum_reference.py`, the maximum searched in another way, its value by mpmath at 50 digits) | `CollisionProbability.ScaledMax` on the designed encounters, on pairs of elongated covariances and on pairs of nearly the same shape, whose maximum lies on a long flat ridge ([#1121](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1121)); the closed form of two circular ones, s²σ² = m²/2, for a small disc ([#1094](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1094)) | `ConjunctionAssessmentTests.ScaledMax_*` | Measured on Linux x64, 2026-12-29: 1.8e-11 relative at most, asserted at 1e-9 (the gain below which the search stops is 1e-10) |
+| The greatest Pc over the reductions of the two covariances, on straight encounters where the 2D one is exact (`tools/collision_probability/scaled_maximum_reference.py`, the maximum searched in another way, its value by mpmath at 50 digits) | `CollisionProbability.ScaledMax` on the designed encounters, on pairs of elongated covariances and on pairs of nearly the same shape, whose maximum lies on a long flat ridge ([#1121](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1121)), and with sigmas of the order of the radius ([#1122](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1122)); the closed form of two circular ones, s²σ² = m²/2, for a small disc ([#1094](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1094)) | `ConjunctionAssessmentTests.ScaledMax_*` | Measured on Linux x64, 2027-01-01: 2.3e-4 relative at most, asserted at it: the search stops when it gains less than 1e-3, and the value is the real one, not the 2D one (1.8e-11 in 13.8.1, on the 2D one) |
 | Central differences of whole propagations (F1), *Numerical Recipes* §5.7 | Φ per 3×3 block and Ψ over the arc on R1 to R5, across a maneuver, and with a reduced degree of the geopotential partials; the plateau of the steps | `StmValidationTests`, `ManeuverStmValidationTests`, `GeopotentialPartialsDegreeTests`, `WholePropagationStepStudyTests` | R1 1e-7, R2 to R5 1e-4 outside the penumbra (specification); see [State Transition Matrix and Covariance](#state-transition-matrix-and-covariance) |
 | Monte Carlo of the initial state (F3): Wishart variance (Anderson, 2003, §7.3) and Kolmogorov-Smirnov against χ²(6) (*Numerical Recipes* §14.3.3) | Propagated covariance against 5000 runs, R1 to R3 | `CovarianceMonteCarloTests`, `CovarianceMonteCarloLongTests`, `KolmogorovSmirnovTests` | 4 standard deviations element-wise; α = 0.01 |
 | GMAT R2026a (H2), `GmatConsole` and GMAT's Python API | Φ per block over the arc on G1 to G6, Ψ_Cr and Ψ_Cd, P, the limit of GMAT's discrete process noise, and the partials of each force at the B7 states | `GmatReferenceTests`, `GmatPartialsTests`; the `stm` conformance case, `StmCaseTests` | G1 1e-10 on Φ, 1e-8 on P; the library's own computation to F1; the analytic partials to 1e-6 (B); the rest records at twice the measurement; see [Against GMAT](#against-gmat-h2) |

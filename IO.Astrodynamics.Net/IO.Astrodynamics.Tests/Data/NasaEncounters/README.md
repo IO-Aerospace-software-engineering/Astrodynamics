@@ -14,3 +14,13 @@ One line for each encounter of `encounters.csv`:
 | `PcSDMC`, `PcSDMCLo`, `PcSDMCHi` | That of its Monte Carlo of the two orbits, and its 95 % interval |
 | `ViolationsPc2D` | 0 where NASA finds the 2D method usable |
 | `CD_AREA_OVER_MASS`, `SEDR` and the state and covariance of each object (`1`, `2`) | The keywords of the message, in its units: m²/kg, W/kg, km and km/s in EME2000, m², m²/s and m²/s² in RTN |
+
+`messages.csv` and `alfano.csv` are read by `NasaCasesTests` and written by `tools/nasa_encounters/extract_cases.py` from the encounters of the
+unit tests of the same tools. `messages.csv` has the columns above for eight operational messages, `Nc3D` computed with NASA's program where it
+is not published. `alfano.csv` has the twelve encounters of S. Alfano, "Satellite Conjunction Monte Carlo Analysis", AAS 09-233 (2009):
+
+| Columns | Content |
+|---|---|
+| `Case`, `HBR_m`, `Limit_s` | The number of the case, the radius of the two objects together, the seconds of the Monte Carlo on each side of the closest approach |
+| `Nc3D`, `PcSDMC`, `PcSDMCLo`, `PcSDMCHi` | As above, 1e8 draws |
+| `S1_1` to `S6_1`, `P11_1` to `P66_1`, then `_2` | The state of each object (m, m/s) and the lower triangle of its covariance, row by row, in inertial axes |

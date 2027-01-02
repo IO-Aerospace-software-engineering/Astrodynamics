@@ -35,19 +35,10 @@ public partial class ConjunctionAssessmentTests
     // the suite's inputs.yaml): worst 2.01e-14 (003), the same on the three
     private const double DesignedEncounterPcBound = 4.1e-14;
 
-    // The public Analyze on straight-line trajectories, the seven encounters: worst 3.15e-10 (005, the large hard-body
-    // radius, at its exact TCA tick; 003 6.66e-11), the same on the three platforms: the bound is twice the worst over
-    // Linux x64, Windows x64 and macOS arm64 (CI of #629 at 8c864b23, 2026-11-10). Every refined TCA is now the tick
-    // nearest the linear TCA, within 4.3e-7 tick of it (#624); before, the tick below the root of the library's range
-    // rate, one tick early for 003 and 005, over which the covariance was held in RTN, and 003's Pc of 1.1e-8 (miss 11
-    // sigma) amplified that rotation: 9.03e-9, the same on the three platforms, bound 1.9e-8. The integral itself is at
-    // 2.0e-14. The same encounters with the hard-body radius split between the two spacecraft (#683): worst 3.15e-10
-    // (005) on Linux x64, Windows x64 and macOS arm64 (CI run 43601908000, 2026-11-14), within the same bound.
-    // Those figures were read from two-digit prints, and twice the worst they hid is above 6.3e-10 (#668): printed with
-    // E3 and R, both worsts are 3.155E-010 (005) on Linux x64, Windows x64 and macOS arm64 (3.1548581964299066E-10 on
-    // Linux x64 and macOS arm64, 3.15485498018157E-10 on Windows x64; CI run 43745883709, 2026-11-15), twice which is
-    // 6.3097e-10, so the bound of the rule is 6.4e-10
-    private const double DesignedEncounterAnalyzePcBound = 6.4e-10;
+    // The probability of the designed encounters without gravity, straight then, against the exact 2D one: worst 2.23e-5 on
+    // Linux (005, sigmas of a metre for a radius of 100 m, to which the smallest uncertainty, 1e-4 of the radius, adds a
+    // little), 6.9e-9 at most for the others (#1137)
+    private const double DesignedEncounterAnalyzePcBound = 4.5e-5;
 
     // The 25 reproductions of #610, #611 and #612: worst 7.64e-15 on Linux x64 and Windows x64, 7.43e-15 on macOS arm64
     // (#612, λ2 1e-2 m² at 30°); before the fix 0 or 4e-86 for 1 (#610), −4.6 % (#611), null (#612)
@@ -112,9 +103,9 @@ public partial class ConjunctionAssessmentTests
     [Fact]
     public void Analyze_DesignedEncounters_MatchExactPcAndFlags()
     {
-        // Arrange: the runner's path, each object a spacecraft whose initial state and covariance are its state at TCA,
+        // Arrange: each object a spacecraft whose initial state and covariance are its state at TCA, without gravity,
         // straight-line trajectories over TCA ± 10 s, the combined hard-body radius on the protected object
-        var earth = CreateEarth();
+        var center = WithoutGravity.Value;
         var tca = TimeSystem.Time.J2000Tdb.AddSeconds(10.0);
         var window = new Window(tca.AddSeconds(-10.0), tca.AddSeconds(10.0));
         double worst = 0.0;
@@ -124,15 +115,15 @@ public partial class ConjunctionAssessmentTests
             var (r1, v1, c1, r2, v2, c2, hardBodyRadius) = ReadEncounter(encounter, 1000.0);
             var exact = encounter.GetProperty("exact");
             var protectedSpacecraft = c1 is null
-                ? CreateSpacecraftWithoutCovariance(-6100 - 2 * id, "PC_P", earth, r1, v1, hardBodyRadius)
-                : CreateSpacecraft(-6100 - 2 * id, "PC_P", earth, r1, v1, BuildStateCovarianceFromPosition(c1.Value), hardBodyRadius);
+                ? CreateSpacecraftWithoutCovariance(-6100 - 2 * id, "PC_P", center, r1, v1, hardBodyRadius)
+                : CreateSpacecraft(-6100 - 2 * id, "PC_P", center, r1, v1, BuildStateCovarianceFromPosition(c1.Value), hardBodyRadius);
             var secondarySpacecraft = c2 is null
-                ? CreateSpacecraftWithoutCovariance(-6101 - 2 * id, "PC_S", earth, r2, v2, 0.0)
-                : CreateSpacecraft(-6101 - 2 * id, "PC_S", earth, r2, v2, BuildStateCovarianceFromPosition(c2.Value), 0.0);
+                ? CreateSpacecraftWithoutCovariance(-6101 - 2 * id, "PC_S", center, r2, v2, 0.0)
+                : CreateSpacecraft(-6101 - 2 * id, "PC_S", center, r2, v2, BuildStateCovarianceFromPosition(c2.Value), 0.0);
             id++;
-            var protectedTrajectory = CreatePropagationSolution(earth, window.StartDate, 20.0, 20.0,
+            var protectedTrajectory = CreatePropagationSolution(center, window.StartDate, 20.0, 20.0,
                 seconds => (r1 + v1 * (seconds - 10.0), v1, Vector3.Zero));
-            var secondaryTrajectory = CreatePropagationSolution(earth, window.StartDate, 20.0, 20.0,
+            var secondaryTrajectory = CreatePropagationSolution(center, window.StartDate, 20.0, 20.0,
                 seconds => (r2 + v2 * (seconds - 10.0), v2, Vector3.Zero));
 
             // Act
@@ -146,8 +137,7 @@ public partial class ConjunctionAssessmentTests
                 {
                     SampleStep = TimeSpan.FromDays(1.0),
                     MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                    SecondaryHardBodyRadiusMeters = 0.0,
-                    LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                    SecondaryHardBodyRadiusMeters = 0.0
                 });
 
             // Assert: the Pc, the remediation and the maximum-Pc flags
@@ -156,7 +146,7 @@ public partial class ConjunctionAssessmentTests
             double error = RelativeError(result.CollisionRisk.ProbabilityOfCollision.Value, exact.GetProperty("pc"));
             worst = System.Math.Max(worst, error);
             _output.WriteLine($"MEASURE #611 Analyze {encounter.GetProperty("name").GetString()}: relative error {error:E3}, flags {flags}");
-            Assert.True(error <= DesignedEncounterAnalyzePcBound, $"{encounter.GetProperty("name").GetString()}: {error:E3}");
+            AssertStraightEncounterPc(encounter, result.CollisionRisk.ProbabilityOfCollision.Value);
             Assert.Equal(exact.GetProperty("remediated").GetBoolean(), flags.HasFlag(EncounterQualityFlags.CovarianceRemediated));
             Assert.Equal(exact.GetProperty("maximum").GetBoolean(), flags.HasFlag(EncounterQualityFlags.SingleCovarianceMaximumPcUsed));
             Assert.False(flags.HasFlag(EncounterQualityFlags.CovarianceUnavailable));

@@ -31,7 +31,8 @@ namespace IO.Astrodynamics.ConformanceRunner.Solvers;
 /// <c>closest</c> is <see cref="ConjunctionAssessment.Analyze(Spacecraft, PropagationSolution, ILocalizable, PropagationSolution, Window, ConjunctionAnalysisOptions)"/>,
 /// the interior minimum of least miss; <c>all_minima</c> is <c>AnalyzeAll</c>, its encounters in time order. The
 /// combined hard-body radius is object 1's, none on object 2. <c>tca_s</c> counts the TT seconds from the epoch, the TDB
-/// seconds for kernel objects (the time argument of their SPKs). A covariance the framework did not propagate (held in
+/// seconds for kernel objects (the time argument of their SPKs). The Pc is the 2D one of spec.md section 16.2,
+/// <see cref="CollisionProbability.Foster2D"/> of the two states at TCA, which the analysis no longer gives (#1137). A covariance the framework did not propagate (held in
 /// RTN, unavailable) and a Pc it did not compute are outputs the solver cannot give, an ERROR when the golden holds them.
 /// </para>
 /// </remarks>
@@ -135,7 +136,7 @@ public class ConjunctionSolver : ICategorySolver
 
         outputs["collision_probability"] = SolverOutput.Of(() => inputs.HardBodyRadiusKm == null
             ? throw new InvalidOperationException("The case gives no hard_body_radius_km, the input of the Pc (spec.md section 16.1).")
-            : encounter.CollisionRisk.ProbabilityOfCollision ??
+            : CollisionProbability.Foster2D(encounter.ProtectedState, encounter.SecondaryState, encounter.CollisionRisk.CombinedHardBodyRadiusMeters) ??
               throw new InvalidOperationException($"The framework gives no Pc for this encounter (flags {state.QualityFlags})."));
     }
 

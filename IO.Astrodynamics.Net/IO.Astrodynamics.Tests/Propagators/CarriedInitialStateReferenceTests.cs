@@ -147,13 +147,17 @@ public class CarriedInitialStateReferenceTests
         }
 
         double miss = encounter!.MissDistanceMeters - expectedRisk[0];
-        double risk = encounter.ProbabilityOfCollision!.Value / expectedRisk[1] - 1.0;
+        double risk = CollisionProbability.Foster2D(encounter.ProtectedState, encounter.SecondaryState,
+            encounter.CollisionRisk.CombinedHardBodyRadiusMeters)!.Value / expectedRisk[1] - 1.0;
         _output.WriteLine(FormattableString.Invariant(
             $"{orbit}: covariance {worst:E2}, date {(encounter.Tca - date).TotalSeconds:E2} s, miss {miss:E2} m, risk {risk:E2}"));
         Assert.InRange((encounter.Tca - date).TotalSeconds, -1e-3, 1e-3);
         Assert.InRange(worst, 0.0, covarianceBound);
         Assert.InRange(System.Math.Abs(miss), 0.0, missBound);
         Assert.InRange(System.Math.Abs(risk), 0.0, riskBound);
+
+        // Patera's method is 2D as Foster's: what the gravity bends between the two is 8.5e-6 at most on these fast encounters
+        Assert.InRange(encounter.ProbabilityOfCollision!.Value / expectedRisk[1], 1.0 - 1.7e-5, 1.0 + 1.7e-5);
         return;
 
         static int Diagonal(int i) => i * (i + 1) / 2 + i;

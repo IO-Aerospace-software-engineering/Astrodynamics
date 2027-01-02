@@ -454,8 +454,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         Assert.Equal(3, encounters.Count);
@@ -503,8 +502,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         LabelAssert.Equal(end, encounter.EncounterState.Epoch);
@@ -547,8 +545,7 @@ public partial class ConjunctionAssessmentTests
     {
         SampleStep = TimeSpan.FromDays(1.0),
         MaxEventSearchStep = TimeSpan.FromDays(1.0),
-        SecondaryHardBodyRadiusMeters = 0.0,
-        LowRelativeSpeedThresholdMetersPerSecond = 0.0
+        SecondaryHardBodyRadiusMeters = 0.0
     };
 
     [Theory]
@@ -1260,7 +1257,7 @@ public partial class ConjunctionAssessmentTests
     [Fact]
     public void Analyze_NasaOmitronReferenceCase_MatchesPublishedValueThroughEntryPoint()
     {
-        var earth = CreateEarth();
+        var center = WithoutGravity.Value;
         var tca = TimeSystem.Time.J2000Tdb.AddSeconds(10.0);
         var window = new Window(tca.AddSeconds(-10.0), tca.AddSeconds(10.0));
         const double combinedHardBodyRadius = 0.020;
@@ -1285,7 +1282,7 @@ public partial class ConjunctionAssessmentTests
         var protectedSpacecraft = CreateSpacecraft(
             -5701,
             "OMITRON_P",
-            earth,
+            center,
             r1,
             v1,
             BuildStateCovarianceFromPosition(cov1),
@@ -1293,14 +1290,14 @@ public partial class ConjunctionAssessmentTests
         var secondarySpacecraft = CreateSpacecraft(
             -5702,
             "OMITRON_S",
-            earth,
+            center,
             r2,
             v2,
             BuildStateCovarianceFromPosition(cov2),
             hardBodyRadius: 0.0);
 
         var protectedTrajectory = CreatePropagationSolution(
-            earth,
+            center,
             window.StartDate,
             durationSeconds: (window.EndDate - window.StartDate).TotalSeconds,
             stepSeconds: 20.0,
@@ -1310,7 +1307,7 @@ public partial class ConjunctionAssessmentTests
                 return (r1 + v1 * dt, v1, Vector3.Zero);
             });
         var secondaryTrajectory = CreatePropagationSolution(
-            earth,
+            center,
             window.StartDate,
             durationSeconds: (window.EndDate - window.StartDate).TotalSeconds,
             stepSeconds: 20.0,
@@ -1330,8 +1327,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         Assert.True(System.Math.Abs((encounter.EncounterState.Epoch - tca).TotalSeconds) < 1e-4,
@@ -1353,7 +1349,7 @@ public partial class ConjunctionAssessmentTests
     [Fact]
     public void AnalyzeAll_NasaAlfanoCase03_MatchesPublishedValueThroughEntryPoint()
     {
-        var earth = CreateEarth();
+        var center = WithoutGravity.Value;
         var tca = TimeSystem.Time.J2000Tdb.AddSeconds(10.0);
         var window = new Window(tca.AddSeconds(-10.0), tca.AddSeconds(10.0));
         const double combinedHardBodyRadius = 0.015;
@@ -1380,7 +1376,7 @@ public partial class ConjunctionAssessmentTests
         var protectedSpacecraft = CreateSpacecraft(
             -5703,
             "ALFANO_P",
-            earth,
+            center,
             r1,
             v1,
             BuildStateCovarianceFromPosition(cov1),
@@ -1388,14 +1384,14 @@ public partial class ConjunctionAssessmentTests
         var secondarySpacecraft = CreateSpacecraft(
             -5704,
             "ALFANO_S",
-            earth,
+            center,
             r2,
             v2,
             BuildStateCovarianceFromPosition(cov2),
             hardBodyRadius: 0.0);
 
         var protectedTrajectory = CreatePropagationSolution(
-            earth,
+            center,
             window.StartDate,
             durationSeconds: (window.EndDate - window.StartDate).TotalSeconds,
             stepSeconds: 20.0,
@@ -1405,7 +1401,7 @@ public partial class ConjunctionAssessmentTests
                 return (r1 + v1 * dt, v1, Vector3.Zero);
             });
         var secondaryTrajectory = CreatePropagationSolution(
-            earth,
+            center,
             window.StartDate,
             durationSeconds: (window.EndDate - window.StartDate).TotalSeconds,
             stepSeconds: 20.0,
@@ -1425,8 +1421,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         var encounter = Assert.Single(encounters);
@@ -1449,7 +1444,7 @@ public partial class ConjunctionAssessmentTests
     [Fact]
     public void AnalyzeAll_NasaOmitronReferenceCase_MatchesPublishedValueThroughEntryPoint()
     {
-        var earth = CreateEarth();
+        var center = WithoutGravity.Value;
         var tca = TimeSystem.Time.J2000Tdb.AddSeconds(10.0);
         var window = new Window(tca.AddSeconds(-10.0), tca.AddSeconds(10.0));
         const double combinedHardBodyRadius = 0.020;
@@ -1473,7 +1468,7 @@ public partial class ConjunctionAssessmentTests
         var protectedCraft = CreateSpacecraft(
             -5705,
             "OMITRON_P_ALL",
-            earth,
+            center,
             r1,
             v1,
             BuildStateCovarianceFromPosition(cov1),
@@ -1481,13 +1476,13 @@ public partial class ConjunctionAssessmentTests
         var secondarySpacecraft = CreateSpacecraft(
             -5706,
             "OMITRON_S_ALL",
-            earth,
+            center,
             r2,
             v2,
             BuildStateCovarianceFromPosition(cov2),
             hardBodyRadius: 0.0);
         var protectedTrajectory = CreatePropagationSolution(
-            earth,
+            center,
             window.StartDate,
             durationSeconds: (window.EndDate - window.StartDate).TotalSeconds,
             stepSeconds: 20.0,
@@ -1497,7 +1492,7 @@ public partial class ConjunctionAssessmentTests
                 return (r1 + v1 * dt, v1, Vector3.Zero);
             });
         var secondaryTrajectory = CreatePropagationSolution(
-            earth,
+            center,
             window.StartDate,
             durationSeconds: (window.EndDate - window.StartDate).TotalSeconds,
             stepSeconds: 20.0,
@@ -1517,8 +1512,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             }));
 
         Assert.True(System.Math.Abs((encounter.EncounterState.Epoch - tca).TotalSeconds) < 1e-4);
@@ -1539,7 +1533,7 @@ public partial class ConjunctionAssessmentTests
     [Fact]
     public void Analyze_NasaAlfanoCase03_MatchesPublishedValueThroughEntryPoint()
     {
-        var earth = CreateEarth();
+        var center = WithoutGravity.Value;
         var tca = TimeSystem.Time.J2000Tdb.AddSeconds(10.0);
         var window = new Window(tca.AddSeconds(-10.0), tca.AddSeconds(10.0));
         const double combinedHardBodyRadius = 0.015;
@@ -1565,7 +1559,7 @@ public partial class ConjunctionAssessmentTests
         var protectedSpacecraft = CreateSpacecraft(
             -5707,
             "ALFANO_P_ANALYZE",
-            earth,
+            center,
             r1,
             v1,
             BuildStateCovarianceFromPosition(cov1),
@@ -1573,13 +1567,13 @@ public partial class ConjunctionAssessmentTests
         var secondarySpacecraft = CreateSpacecraft(
             -5708,
             "ALFANO_S_ANALYZE",
-            earth,
+            center,
             r2,
             v2,
             BuildStateCovarianceFromPosition(cov2),
             hardBodyRadius: 0.0);
         var protectedTrajectory = CreatePropagationSolution(
-            earth,
+            center,
             window.StartDate,
             durationSeconds: (window.EndDate - window.StartDate).TotalSeconds,
             stepSeconds: 20.0,
@@ -1589,7 +1583,7 @@ public partial class ConjunctionAssessmentTests
                 return (r1 + v1 * dt, v1, Vector3.Zero);
             });
         var secondaryTrajectory = CreatePropagationSolution(
-            earth,
+            center,
             window.StartDate,
             durationSeconds: (window.EndDate - window.StartDate).TotalSeconds,
             stepSeconds: 20.0,
@@ -1609,8 +1603,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         Assert.True(System.Math.Abs((encounter.EncounterState.Epoch - tca).TotalSeconds) < 1e-4);
@@ -1800,7 +1793,7 @@ public partial class ConjunctionAssessmentTests
     [Fact]
     public void Analyze_OmitronGeometryWithMissingSecondaryCovariance_UsesSingleCovarianceMaximumPcUpperBound()
     {
-        var earth = CreateEarth();
+        var center = WithoutGravity.Value;
         var tca = TimeSystem.Time.J2000Tdb.AddSeconds(10.0);
         var window = new Window(tca.AddSeconds(-10.0), tca.AddSeconds(10.0));
         const double combinedHardBodyRadius = 0.020;
@@ -1819,7 +1812,7 @@ public partial class ConjunctionAssessmentTests
         var protectedSpacecraft = CreateSpacecraft(
             -3203,
             "OMITRON_MAXPC_P",
-            earth,
+            center,
             r1,
             v1,
             BuildStateCovarianceFromPosition(cov1),
@@ -1827,12 +1820,12 @@ public partial class ConjunctionAssessmentTests
         var secondarySpacecraft = CreateSpacecraftWithoutCovariance(
             -3204,
             "OMITRON_MAXPC_S",
-            earth,
+            center,
             r2,
             v2,
             hardBodyRadius: 0.0);
         var protectedTrajectory = CreatePropagationSolution(
-            earth,
+            center,
             window.StartDate,
             durationSeconds: (window.EndDate - window.StartDate).TotalSeconds,
             stepSeconds: 20.0,
@@ -1842,7 +1835,7 @@ public partial class ConjunctionAssessmentTests
                 return (r1 + v1 * dt, v1, Vector3.Zero);
             });
         var secondaryTrajectory = CreatePropagationSolution(
-            earth,
+            center,
             window.StartDate,
             durationSeconds: (window.EndDate - window.StartDate).TotalSeconds,
             stepSeconds: 20.0,
@@ -1862,8 +1855,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         Assert.True(encounter.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.MissingSecondaryCovariance));
@@ -1884,8 +1876,8 @@ public partial class ConjunctionAssessmentTests
         Assert.NotNull(directKnownOnlyPc);
         Assert.True(maximumPc.Value >= directKnownOnlyPc.Value,
             $"Maximum Pc {maximumPc:E12} should bound direct known-only Pc {directKnownOnlyPc:E12}");
-        Assert.True(System.Math.Abs(encounter.CollisionRisk.ProbabilityOfCollision.Value - maximumPc.Value) < 1.0e-12,
-            $"Entry-point max Pc {encounter.CollisionRisk.ProbabilityOfCollision.Value:E12} should match direct max Pc {maximumPc.Value:E12}");
+        // The greatest over the lines of every date of the approach, the closest one among them, which is Frisbee's
+        Assert.InRange(encounter.CollisionRisk.ProbabilityOfCollision.Value / maximumPc.Value, 1.0, 1.001);
     }
 
     [Fact]
@@ -1973,7 +1965,7 @@ public partial class ConjunctionAssessmentTests
     public void Analyze_CovarianceHoursOldAtTca_IsFlaggedAndCdmExportRequiresOptIn()
     {
         // Omitron geometry (NASA CARA), with the TCA three hours after the initial states that carry the covariances.
-        var earth = CreateEarth();
+        var center = WithoutGravity.Value;
         var tca = TimeSystem.Time.J2000Tdb.AddHours(3.0);
         var window = new Window(tca.AddSeconds(-10.0), tca.AddSeconds(10.0));
         const double combinedHardBodyRadius = 0.020;
@@ -1995,13 +1987,13 @@ public partial class ConjunctionAssessmentTests
             { -1.41701645776610, -1.04174164279599, 0.869260558223714 }
         });
 
-        var protectedSpacecraft = CreateSpacecraft(-5711, "STALE_P", earth, r1, v1, BuildStateCovarianceFromPosition(cov1),
+        var protectedSpacecraft = CreateSpacecraft(-5711, "STALE_P", center, r1, v1, BuildStateCovarianceFromPosition(cov1),
             hardBodyRadius: combinedHardBodyRadius);
-        var secondarySpacecraft = CreateSpacecraft(-5712, "STALE_S", earth, r2, v2, BuildStateCovarianceFromPosition(cov2),
+        var secondarySpacecraft = CreateSpacecraft(-5712, "STALE_S", center, r2, v2, BuildStateCovarianceFromPosition(cov2),
             hardBodyRadius: 0.0);
-        var protectedTrajectory = CreatePropagationSolution(earth, window.StartDate, 20.0, 20.0,
+        var protectedTrajectory = CreatePropagationSolution(center, window.StartDate, 20.0, 20.0,
             seconds => (r1 + v1 * (seconds - 10.0), v1, Vector3.Zero));
-        var secondaryTrajectory = CreatePropagationSolution(earth, window.StartDate, 20.0, 20.0,
+        var secondaryTrajectory = CreatePropagationSolution(center, window.StartDate, 20.0, 20.0,
             seconds => (r2 + v2 * (seconds - 10.0), v2, Vector3.Zero));
 
         var encounter = ConjunctionAssessment.Analyze(
@@ -2014,8 +2006,7 @@ public partial class ConjunctionAssessmentTests
             {
                 SampleStep = TimeSpan.FromDays(1.0),
                 MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                SecondaryHardBodyRadiusMeters = 0.0,
-                LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                SecondaryHardBodyRadiusMeters = 0.0
             });
 
         Assert.Equal(EncounterQualityFlags.StaleCovarianceUsed, encounter.EncounterState.QualityFlags);
@@ -2061,8 +2052,7 @@ public partial class ConjunctionAssessmentTests
         var options = new ConjunctionAnalysisOptions
         {
             SampleStep = TimeSpan.FromDays(1.0),
-            MaxEventSearchStep = TimeSpan.FromDays(1.0),
-            LowRelativeSpeedThresholdMetersPerSecond = 0.0
+            MaxEventSearchStep = TimeSpan.FromDays(1.0)
         };
         var encounter = ConjunctionAssessment.Analyze(protectedSpacecraft, protectedTrajectory,
             secondarySpacecraft, secondaryTrajectory, window, options);
@@ -2099,30 +2089,6 @@ public partial class ConjunctionAssessmentTests
         Assert.NotNull(encounter.CollisionRisk.ProbabilityOfCollision);
         Assert.True(encounter.CollisionRisk.ProjectedCovariance.Get(0, 0) > 0.0);
         Assert.True(encounter.CollisionRisk.ProjectedCovariance.Get(1, 1) > 0.0);
-    }
-
-    [Fact]
-    public void Analyze_LowRelativeVelocityEncounter_IsFlagged()
-    {
-        var earth = CreateEarth();
-        var protectedSpacecraft = CreateSpacecraft(-3305, "P", earth,
-            new Vector3(6_800_000.0, 0.0, 0.0),
-            new Vector3(0.0, 7_656.2204182967143, 0.0));
-        var secondary = CreateSpacecraft(-3306, "S", earth,
-            new Vector3(6_800_000.0, 100.0, 0.0),
-            new Vector3(0.0, 7_656.1704182967140, 0.0));
-
-        var encounter = ConjunctionAssessment.Analyze(
-            protectedSpacecraft,
-            secondary,
-            new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddMinutes(1.0)),
-            new ConjunctionAnalysisOptions
-            {
-                LowRelativeSpeedThresholdMetersPerSecond = 100.0
-            });
-
-        Assert.True(encounter.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.LowRelativeVelocityEncounter));
-        Assert.True(encounter.EncounterState.RelativeState.RelativeVelocityInertial.Magnitude() < 100.0);
     }
 
     // ========== Avoidance Tests ==========
@@ -2292,15 +2258,15 @@ public partial class ConjunctionAssessmentTests
         return CreateSpacecraft(naifId, name, earth, position, velocity, BuildCovariance(positionVariance: 25.0, velocityVariance: 0.01), hardBodyRadius);
     }
 
-    private static Spacecraft CreateSpacecraft(int naifId, string name, CelestialBody earth, Vector3 position, Vector3 velocity, Matrix covariance, double hardBodyRadius = 8.0)
+    private static Spacecraft CreateSpacecraft(int naifId, string name, CelestialItem center, Vector3 position, Vector3 velocity, Matrix covariance, double hardBodyRadius = 8.0)
     {
-        var orbit = new StateVector(position, velocity, earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF, covariance);
+        var orbit = new StateVector(position, velocity, center, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF, covariance);
         return new Spacecraft(naifId, name, 120.0, orbit, 150.0, new Clock($"{name}_CLK", 256), sectionalArea: 2.0, dragCoefficient: 2.2, cosparId: $"2026-001{name[0]}", solarRadiationCoefficient: 1.2, hardBodyRadius: hardBodyRadius);
     }
 
-    private static Spacecraft CreateSpacecraftWithoutCovariance(int naifId, string name, CelestialBody earth, Vector3 position, Vector3 velocity, double hardBodyRadius = 8.0)
+    private static Spacecraft CreateSpacecraftWithoutCovariance(int naifId, string name, CelestialItem center, Vector3 position, Vector3 velocity, double hardBodyRadius = 8.0)
     {
-        var orbit = new StateVector(position, velocity, earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
+        var orbit = new StateVector(position, velocity, center, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
         return new Spacecraft(naifId, name, 120.0, orbit, 150.0, new Clock($"{name}_CLK", 256), sectionalArea: 2.0, dragCoefficient: 2.2, cosparId: $"2026-001{name[0]}", solarRadiationCoefficient: 1.2, hardBodyRadius: hardBodyRadius);
     }
 
@@ -2418,7 +2384,9 @@ public partial class ConjunctionAssessmentTests
         Assert.Equal(expectedCombinedHardBodyRadius, encounter.CollisionRisk.CombinedHardBodyRadiusMeters, 12);
         Assert.NotNull(encounter.CollisionRisk.ProbabilityOfCollision);
         Assert.NotNull(expectedPc);
-        Assert.True(System.Math.Abs(encounter.CollisionRisk.ProbabilityOfCollision.Value - expectedPc.Value) < 1.0e-12,
+        // Nothing bends these encounters, which are about a Lagrange point: the 2D Pc is the expected number of collisions,
+        // an integral over time here (1.5e-8 on Linux, Alfano 03)
+        Assert.True(System.Math.Abs(encounter.CollisionRisk.ProbabilityOfCollision.Value / expectedPc.Value - 1.0) < 3.1e-8,
             $"Entry-point Pc {encounter.CollisionRisk.ProbabilityOfCollision.Value:E12} should match direct Pc {expectedPc.Value:E12}");
         double publishedError = System.Math.Abs(encounter.CollisionRisk.ProbabilityOfCollision.Value - expectedPublishedPc) / expectedPublishedPc;
         _output.WriteLine($"MEASURE #611 CARA entry point worst {publishedError:E2} (expected Pc {expectedPublishedPc:R})");
@@ -2511,7 +2479,7 @@ public partial class ConjunctionAssessmentTests
     }
 
     private static PropagationSolution CreatePropagationSolution(
-        CelestialBody observer,
+        CelestialItem observer,
         TimeSystem.Time baseEpoch,
         double durationSeconds,
         double stepSeconds,

@@ -44,26 +44,20 @@ public enum EncounterQualityFlags
     /// </summary>
     StaleCovarianceUsed = 1 << 4,
 
-    /// <summary>
-    /// The rectilinear relative motion of the 2D probability may not hold: the relative speed is below
-    /// <see cref="ConjunctionAnalysisOptions.LowRelativeSpeedThresholdMetersPerSecond"/>, or the encounter arc
-    /// θ = n (R + 3 σ_v) / v_rel is at or above <see cref="ConjunctionAnalysisOptions.EncounterArcThresholdRadians"/>
-    /// (#403), where Foster was measured tens of percent low against a Monte Carlo. The probability is not changed.
-    /// </summary>
-    LowRelativeVelocityEncounter = 1 << 5,
+    // 1 << 5 was LowRelativeVelocityEncounter, removed in 14.0.0 (#1137)
 
     /// <summary>
-    /// A single-covariance maximum-probability model was used because only one participant covariance was available.
+    /// The covariance of one participant alone is known, so the probability is the greatest one that an uncertainty of the
+    /// other along a line can give (<see cref="CollisionProbability.FrisbeeMax"/>).
     /// </summary>
     SingleCovarianceMaximumPcUsed = 1 << 6,
 
     /// <summary>
     /// The covariance of a participant was propagated to the encounter epoch (<see cref="CovarianceSource.Propagated"/>)
-    /// past the domain where its linear propagation holds: its non-linearity index
-    /// (<see cref="ParticipantCovariance.NonlinearityIndex"/>) exceeds the threshold measured against a Monte Carlo of
-    /// the probability of collision (<see cref="ConjunctionAnalysisOptions.NonlinearityIndexThreshold"/>). The encounter
-    /// is then beyond the domain where the Foster probability was validated against a Monte Carlo; the probability is
-    /// not necessarily wrong: confirm one that matters by a Monte Carlo.
+    /// past the domain where the positions stay Gaussian: its non-linearity index
+    /// (<see cref="ParticipantCovariance.NonlinearityIndex"/>) exceeds
+    /// <see cref="ConjunctionAnalysisOptions.NonlinearityIndexThreshold"/>. The probability takes the uncertainty in orbital
+    /// elements, which follows that bend (since 14.0.0, #1137); the sigmas and the covariance at the encounter do not.
     /// </summary>
     NonlinearCovariancePropagation = 1 << 7,
 

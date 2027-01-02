@@ -2,6 +2,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml;
@@ -78,7 +79,14 @@ internal sealed class CdmValidator
         return result;
     }
 
-    public CdmValidationResult Validate(Cdm cdm)
+    /// <summary>The content check of a message read: a negative coefficient of a force is a warning (#1138).</summary>
+    public CdmValidationResult Validate(Cdm cdm) => Validate(cdm, CdmValidationSeverity.Warning);
+
+    /// <summary>The content check before a write: a negative coefficient of a force, which the NDM/XML schema refuses, is an
+    /// error.</summary>
+    public CdmValidationResult ValidateForWriting(Cdm cdm) => Validate(cdm, CdmValidationSeverity.Error);
+
+    private static CdmValidationResult Validate(Cdm cdm, CdmValidationSeverity negativeCoefficient)
     {
         if (cdm == null)
         {
@@ -86,6 +94,13 @@ internal sealed class CdmValidator
         }
 
         var result = new CdmValidationResult();
+        foreach (var (keyword, value, path) in NegativeCoefficients(cdm))
+        {
+            result.AddIssue(new CdmValidationError(negativeCoefficient, ContentValidationCode,
+                string.Create(CultureInfo.InvariantCulture,
+                    $"{keyword} is {value}, below 0: a value of the orbit determination that describes no force, which the NDM/XML schema refuses."),
+                path));
+        }
 
         if (string.IsNullOrWhiteSpace(cdm.Header.Originator))
         {
@@ -173,6 +188,34 @@ internal sealed class CdmValidator
         }
     }
 
+    // The coefficients of the forces of an object, which its orbit determination fits: a fit gives one below 0 where the
+    // tracking is short or the real force small, as real messages show (#1138). Such a value describes no force; it is
+    // kept as read, and the schema of a message written refuses it.
+    private static IEnumerable<(string Keyword, double Value, string Path)> NegativeCoefficients(Cdm cdm)
+    {
+        for (int i = 0; i < cdm.Segments.Count; i++)
+        {
+            if (cdm.Segments[i].Data?.AdditionalParameters is not { } parameters)
+            {
+                continue;
+            }
+
+            (string Keyword, double? Value, string Name)[] coefficients =
+            [
+                ("CD_AREA_OVER_MASS", parameters.CdAreaOverMass, nameof(CdmAdditionalParameters.CdAreaOverMass)),
+                ("CR_AREA_OVER_MASS", parameters.CrAreaOverMass, nameof(CdmAdditionalParameters.CrAreaOverMass)),
+                ("SEDR", parameters.SedrWattsPerKilogram, nameof(CdmAdditionalParameters.SedrWattsPerKilogram))
+            ];
+            foreach (var (keyword, value, name) in coefficients)
+            {
+                if (value < 0.0)
+                {
+                    yield return (keyword, value.Value, $"Segments[{i}].Data.AdditionalParameters.{name}");
+                }
+            }
+        }
+    }
+
     private static void RequireValue(string? value, string path, CdmValidationResult result)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -205,14 +248,14 @@ internal sealed class CdmValidator
 
         if (string.Equals(rootLocalName, "ndm", StringComparison.OrdinalIgnoreCase))
         {
-            using var ndmStream = CcsdsSchemaLoader.GetSchemaStream("ndmxml-4.0.0-ndm-4.0.xsd");
+            using var ndmStream = CcsdsSchemaLoader.GetReadSchemaStream("ndmxml-4.0.0-ndm-4.0.xsd");
             using var ndmReader = XmlReader.Create(ndmStream);
             schemaSet.Add(CcsdsNamespace, ndmReader);
             AddSyntheticRootSchema(schemaSet, "ndm", "ndmType");
         }
         else
         {
-            using var cdmStream = CcsdsSchemaLoader.GetSchemaStream(CcsdsSchemaLoader.SchemaFiles.Cdm);
+            using var cdmStream = CcsdsSchemaLoader.GetReadSchemaStream(CcsdsSchemaLoader.SchemaFiles.Cdm);
             using var cdmReader = XmlReader.Create(cdmStream);
             schemaSet.Add(CcsdsNamespace, cdmReader);
             AddSyntheticRootSchema(schemaSet, "cdm", "cdmType");
@@ -231,7 +274,7 @@ internal sealed class CdmValidator
                 fileName.StartsWith("ndmxml-", StringComparison.OrdinalIgnoreCase) &&
                 fileName.EndsWith(".xsd", StringComparison.OrdinalIgnoreCase))
             {
-                return CcsdsSchemaLoader.GetSchemaStream(fileName);
+                return CcsdsSchemaLoader.GetReadSchemaStream(fileName);
             }
 
             return base.GetEntity(absoluteUri, role, ofObjectToReturn ?? typeof(Stream))

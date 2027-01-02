@@ -99,7 +99,13 @@ public sealed class ConjunctionAllocationPair
 /// 2026-12-14): the TCAs and the miss distances unchanged, the Pcs of the covariance propagated to TCA 1.7e-10, 3.0e-10
 /// and 3.9e-11 relative (6.720440070123784e-47 → 6.7204400712469755e-47, 1.0242806513528785e-36 →
 /// 1.0242806516582205e-36, 6.493483984996168e-45 → 6.493483984741711e-45), those of the covariance held in RTN
-/// unchanged, Linux x64.
+/// unchanged, Linux x64. Recaptured for #1137 (the probability is the expected number of collisions, decided by
+/// S. Guillet, 2027-01-01): the Pcs alone, 6.7e-47 → 7.9e-48, 1.02e-36 → 1.22e-36 and 6.5e-45 → 6.3e-46, tails at more
+/// than 12 sigma that the 2D formula took from a straight motion, Linux x64. Each case with a probability above 0 holds two
+/// fingerprints since then, that of the development container (glibc 2.39) and that of the CI runner (Ubuntu 26.04, run
+/// 53207477469): the three Pcs differ by 8.8e-11, 1.6e-11 and 1.0e-10 relative, for probabilities
+/// of e^-83 to e^-109 whose rounding each system does its own way (which operation is not isolated), and every other value
+/// is the same bit for bit, compared value by value with the log of the run.
 /// </summary>
 [Trait("Category", "Validation")]
 public class ConjunctionAllocationPairTests : IClassFixture<ConjunctionAllocationPair>
@@ -119,12 +125,14 @@ public class ConjunctionAllocationPairTests : IClassFixture<ConjunctionAllocatio
     [InlineData(false, false,
         "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 0 #8F456E5E6C9B748671F60C101A23DFFAA8E23C56399C5F3FF2E12D75983F5A18")]
     [InlineData(false, true,
-        "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 6.7204400712469755E-47 #9C910007C968F25F4AF6990024594ECAC86BC0A893EE2238553942FD4E86282C")]
+        "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 7.881227664130363E-48 #276474291D979790317269F2FA9C9353437B56E4FFA563562E58B625226D08EB",
+        "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 7.881227663437873E-48 #39ECD03AADAF4F825ABB55777D862BB2FC092CBD23563ABD299319469768A07C")]
     [InlineData(true, false,
         "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 0 #FF7400BBA3FB0955CEA6CC45BDE31749AF2F5A2E9292681232B777F3F4BAE481")]
     [InlineData(true, true,
-        "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 6.7204400712469755E-47 #A433F70D90B2213B4372E1F6EAB91717A0831947B357D7E615ABC533AEBDFC13")]
-    public void Analyze_IsThatOfMain_BitForBit(bool onTrajectories, bool propagated, string expected)
+        "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 7.881227664130363E-48 #8BA16B1F7CAC813B74A2FB526DE9E8A5B5A29F36F1A10F18612E1014E13B4942",
+        "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 7.881227663437873E-48 #D859E8CB09EEDF296CE39D04C7C31043F7F435659D3F30E5DCE16F42CBCF0D55")]
+    public void Analyze_IsThatOfMain_BitForBit(bool onTrajectories, bool propagated, params string[] expected)
     {
         // Act
         var options = propagated ? null : HeldInRtn;
@@ -139,10 +147,12 @@ public class ConjunctionAllocationPairTests : IClassFixture<ConjunctionAllocatio
 
     [Theory]
     [InlineData(false,
-        "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 6.7204400712469755E-47; 2021-03-21T11:03:39.6348536 TDB 383682.19816565246 m 1.0242806516582205E-36; 2021-03-21T11:53:10.4479084 TDB 399427.596192233 m 6.493483984741711E-45 #E42CD516A7B237DF81E03C716F8D9175C7932945AB12369F606405183EDB5B0E")]
+        "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 7.881227664130363E-48; 2021-03-21T11:03:39.6348536 TDB 383682.19816565246 m 1.2248270718639984E-36; 2021-03-21T11:53:10.4479084 TDB 399427.596192233 m 6.3078718662236365E-46 #A7285962F498BBA0E53A42F4F28B73A9A936D21CAE17C6CCBDD1EECCE8A27655",
+        "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 7.881227663437873E-48; 2021-03-21T11:03:39.6348536 TDB 383682.19816565246 m 1.2248270718448543E-36; 2021-03-21T11:53:10.4479084 TDB 399427.596192233 m 6.307871865588761E-46 #0BC67E47E63AE74BAB81FF21C390DC68B855CD162CE0C4E2CD5F0FB3745548C2")]
     [InlineData(true,
-        "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 6.7204400712469755E-47; 2021-03-21T11:03:39.6348536 TDB 383682.19816565246 m 1.0242806516582205E-36; 2021-03-21T11:53:10.4479084 TDB 399427.596192233 m 6.493483984741711E-45 #FB4E869463A4142FF80F65A724B04ADF80EA3FAE8195642AE51650E58EB12B65")]
-    public void AnalyzeAll_IsThatOfMain_BitForBit(bool onTrajectories, string expected)
+        "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 7.881227664130363E-48; 2021-03-21T11:03:39.6348536 TDB 383682.19816565246 m 1.2248270718639984E-36; 2021-03-21T11:53:10.4479084 TDB 399427.596192233 m 6.3078718662236365E-46 #2676F82DF31AEC8F151F6295BF85B183BA819778BFAFC5CE9A69F3F424476B13",
+        "2021-03-21T10:14:08.2027497 TDB 374456.2151727162 m 7.881227663437873E-48; 2021-03-21T11:03:39.6348536 TDB 383682.19816565246 m 1.2248270718448543E-36; 2021-03-21T11:53:10.4479084 TDB 399427.596192233 m 6.307871865588761E-46 #989B1AB8C7317A944BA1871FFD60DE77C5F75F24AE20B6997A53A0C14D31D057")]
+    public void AnalyzeAll_IsThatOfMain_BitForBit(bool onTrajectories, params string[] expected)
     {
         // Act
         var encounters = onTrajectories
@@ -156,7 +166,7 @@ public class ConjunctionAllocationPairTests : IClassFixture<ConjunctionAllocatio
 
     // The fingerprint of the encounters: each one's TCA label, miss distance and Pc in clear, then the SHA-256 of every
     // value of the encounters as bit patterns
-    private void AssertFingerprint(string expected, IReadOnlyList<EncounterCase> encounters)
+    private void AssertFingerprint(string[] expected, IReadOnlyList<EncounterCase> encounters)
     {
         var all = new StringBuilder();
         var clear = new List<string>();
@@ -170,7 +180,7 @@ public class ConjunctionAllocationPairTests : IClassFixture<ConjunctionAllocatio
         var actual = string.Join("; ", clear) + " #" + Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(all.ToString())));
         _output.WriteLine(actual);
         _output.WriteLine(all.ToString());
-        Assert.Equal(expected, actual);
+        Assert.Contains(actual, expected);
     }
 
     private static void Append(StringBuilder text, EncounterCase encounter)

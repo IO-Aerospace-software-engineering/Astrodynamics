@@ -47,7 +47,7 @@ public sealed class Cdm
     private static readonly CcsdsMessageIO<Cdm, CdmValidationResult> Format = new("CDM",
         DefaultValidator.ValidateSchema, DefaultValidator.ValidateSchemaFromXml, DefaultReader.Read, ContentValidator,
         result => result.IsValid, (message, result) => new CdmValidationException(message, result),
-        (message, inner) => new CdmParseException(message, inner), CdmKvn.ToXml);
+        (message, inner) => new CdmParseException(message, inner), CdmKvn.ToXml, writeValidator: DefaultValidator.ValidateForWriting);
 
     // The content check of a CDM, which has none of the validator switches of the read options
     private static Func<Cdm, CdmValidationResult> ContentValidator(CcsdsReadOptions options)
@@ -238,6 +238,10 @@ public sealed class Cdm
     /// <summary>
     /// Validates the content of this CDM: required values, ranges, consistency.
     /// </summary>
+    /// <remarks>
+    /// A <c>CD_AREA_OVER_MASS</c>, a <c>CR_AREA_OVER_MASS</c> or a <c>SEDR</c> below 0, which real messages hold, is a warning
+    /// here and in a read, and an error before a write, since the NDM/XML schema refuses it (#1138).
+    /// </remarks>
     /// <returns>The errors, warnings and notes.</returns>
     public CdmValidationResult Validate() => DefaultValidator.Validate(this);
 

@@ -319,7 +319,7 @@ public partial class ConjunctionAssessmentTests
         // Arrange: the seven designed encounters of Analyze_DesignedEncounters_MatchExactPcAndFlags, the combined radius
         // of the reference split between the two spacecraft (0.6 R on the protected one, 0.4 R on the secondary), no
         // option: the analysis must add the secondary's own radius (before #683, 5 m in its place)
-        var earth = CreateEarth();
+        var center = WithoutGravity.Value;
         var tca = TimeSystem.Time.J2000Tdb.AddSeconds(10.0);
         var window = new Window(tca.AddSeconds(-10.0), tca.AddSeconds(10.0));
         double worst = 0.0;
@@ -331,15 +331,15 @@ public partial class ConjunctionAssessmentTests
             double protectedRadius = 0.6 * hardBodyRadius;
             double secondaryRadius = 0.4 * hardBodyRadius;
             var protectedSpacecraft = c1 is null
-                ? CreateSpacecraftWithoutCovariance(-6200 - 2 * id, "PC_P", earth, r1, v1, protectedRadius)
-                : CreateSpacecraft(-6200 - 2 * id, "PC_P", earth, r1, v1, BuildStateCovarianceFromPosition(c1.Value), protectedRadius);
+                ? CreateSpacecraftWithoutCovariance(-6200 - 2 * id, "PC_P", center, r1, v1, protectedRadius)
+                : CreateSpacecraft(-6200 - 2 * id, "PC_P", center, r1, v1, BuildStateCovarianceFromPosition(c1.Value), protectedRadius);
             var secondarySpacecraft = c2 is null
-                ? CreateSpacecraftWithoutCovariance(-6201 - 2 * id, "PC_S", earth, r2, v2, secondaryRadius)
-                : CreateSpacecraft(-6201 - 2 * id, "PC_S", earth, r2, v2, BuildStateCovarianceFromPosition(c2.Value), secondaryRadius);
+                ? CreateSpacecraftWithoutCovariance(-6201 - 2 * id, "PC_S", center, r2, v2, secondaryRadius)
+                : CreateSpacecraft(-6201 - 2 * id, "PC_S", center, r2, v2, BuildStateCovarianceFromPosition(c2.Value), secondaryRadius);
             id++;
-            var protectedTrajectory = CreatePropagationSolution(earth, window.StartDate, 20.0, 20.0,
+            var protectedTrajectory = CreatePropagationSolution(center, window.StartDate, 20.0, 20.0,
                 seconds => (r1 + v1 * (seconds - 10.0), v1, Vector3.Zero));
-            var secondaryTrajectory = CreatePropagationSolution(earth, window.StartDate, 20.0, 20.0,
+            var secondaryTrajectory = CreatePropagationSolution(center, window.StartDate, 20.0, 20.0,
                 seconds => (r2 + v2 * (seconds - 10.0), v2, Vector3.Zero));
 
             // Act
@@ -348,8 +348,7 @@ public partial class ConjunctionAssessmentTests
                 new ConjunctionAnalysisOptions
                 {
                     SampleStep = TimeSpan.FromDays(1.0),
-                    MaxEventSearchStep = TimeSpan.FromDays(1.0),
-                    LowRelativeSpeedThresholdMetersPerSecond = 0.0
+                    MaxEventSearchStep = TimeSpan.FromDays(1.0)
                 });
 
             // Assert: the combined radius of the two, and the exact Pc at the reference's radius within the bound of the
@@ -362,7 +361,7 @@ public partial class ConjunctionAssessmentTests
             double error = RelativeError(result.CollisionRisk.ProbabilityOfCollision.Value, exact.GetProperty("pc"));
             worst = System.Math.Max(worst, error);
             _output.WriteLine($"MEASURE #683 split radius {name}: relative error {error:E3}");
-            Assert.True(error <= DesignedEncounterAnalyzePcBound, $"{name}: {error:E3}");
+            AssertStraightEncounterPc(encounter, result.CollisionRisk.ProbabilityOfCollision.Value);
         }
 
         _output.WriteLine($"MEASURE #683 split radius worst {worst:E3} ({worst:R})");

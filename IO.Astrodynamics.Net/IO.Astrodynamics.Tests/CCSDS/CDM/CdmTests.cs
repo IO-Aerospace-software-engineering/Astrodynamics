@@ -57,12 +57,14 @@ public class CdmTests
             cdm.RelativeMetadataData.RelativeSpeedMetersPerSecond!.Value, 9);
         Assert.NotNull(cdm.RelativeMetadataData.CollisionProbability);
         Assert.Equal(encounter.CollisionRisk.ProbabilityOfCollision!.Value, cdm.RelativeMetadataData.CollisionProbability!.Value, 12);
-        // Foster and Estes (1992), the 2D Gaussian integrated over the hard-body disc: FOSTER-1992 in the SANA registry
-        // cdm_cpm (CCSDS 508.0-B-1 Cor. 2, annex E, E1, which gives it as an example) and in the standard's examples
-        // (3.6.3, 4.4); FOSTER-2D, written before #618, is not registered
-        Assert.Equal("FOSTER-1992", cdm.RelativeMetadataData.CollisionProbabilityMethod);
-        Assert.Equal("FOSTER-1992", XDocument.Parse(cdm.ToXml()).Descendants()
-            .Single(e => e.Name.LocalName == "COLLISION_PROBABILITY_METHOD").Value);
+        // The expected number of collisions (#1137), which a comment names: COLLISION_PROBABILITY_METHOD is optional, and no
+        // value of the SANA registry cdm_cpm is known to name it
+        Assert.Null(cdm.RelativeMetadataData.CollisionProbabilityMethod);
+        var written = XDocument.Parse(cdm.ToXml());
+        Assert.DoesNotContain(written.Descendants(), e => e.Name.LocalName == "COLLISION_PROBABILITY_METHOD");
+        Assert.Single(written.Descendants().Single(e => e.Name.LocalName == "relativeMetadataData").Elements(),
+            e => e.Name.LocalName == "COMMENT" && e.Value == CdmExporter.ExpectedCollisionsComment);
+        Assert.Contains("COMMENT " + CdmExporter.ExpectedCollisionsComment, cdm.ToKvn().Split('\n').Select(l => l.TrimEnd('\r')));
         Assert.NotNull(cdm.RelativeMetadataData.RelativeStateVector);
         AssertVectorApproximatelyEqual(
             encounter.EncounterState.RelativeState.RelativePositionRtn,
@@ -571,6 +573,63 @@ public class CdmTests
                 Metadata = segment.Metadata! with { SolarRadPressure = true, EarthTides = false, IntrackThrust = false }
             }).ToList());
         return withKeywords.ToXml(new CcsdsWriteOptions { WrapInNdmContainer = false });
+    }
+
+    // The orbit determination of real messages gives coefficients below 0, which the NDM/XML schema refuses (nonNegativeDouble):
+    // read, in both forms and both XML forms, with a warning that names each; refused in a message written (#1138)
+    [Theory]
+    [InlineData("CD_AREA_OVER_MASS", nameof(CdmAdditionalParameters.CdAreaOverMass))]
+    [InlineData("CR_AREA_OVER_MASS", nameof(CdmAdditionalParameters.CrAreaOverMass))]
+    [InlineData("SEDR", nameof(CdmAdditionalParameters.SedrWattsPerKilogram))]
+    public void Parse_NegativeCoefficient_IsReadWithAWarningAndNotWritten(string keyword, string property)
+    {
+        // Arrange
+        var given = Cdm.Parse(ManualCdmXml(), NoChecks);
+        var cdm = new Cdm(given.Header, given.RelativeMetadataData, given.Segments.Select((segment, i) => i == 1
+            ? segment
+            : segment with
+            {
+                Data = segment.Data! with
+                {
+                    AdditionalParameters = segment.Data.AdditionalParameters! with
+                    {
+                        CdAreaOverMass = keyword == "CD_AREA_OVER_MASS" ? -0.048677 : 0.01,
+                        CrAreaOverMass = keyword == "CR_AREA_OVER_MASS" ? -0.048677 : 0.01,
+                        SedrWattsPerKilogram = keyword == "SEDR" ? -0.048677 : 0.01
+                    }
+                }
+            }).ToList());
+        var unchecked_ = new CcsdsWriteOptions { ValidateContent = false, WrapInNdmContainer = false };
+        string qualified = cdm.ToXml(unchecked_);
+
+        // Act
+        var read = new[] { qualified, RemoveNamespaces(qualified), cdm.ToXml(new CcsdsWriteOptions { ValidateContent = false }), cdm.ToKvn(unchecked_) }
+            .Select(text => Cdm.Parse(text)).ToList();
+
+        // Assert
+        Assert.All(read, message =>
+        {
+            Assert.Equal(-0.048677, typeof(CdmAdditionalParameters).GetProperty(property)!.GetValue(message.Segments[0].Data!.AdditionalParameters));
+            var validation = message.Validate();
+            Assert.True(validation.IsValid);
+            var warning = Assert.Single(validation.Warnings);
+            Assert.StartsWith(keyword + " is -0.048677, below 0", warning.Message);
+            Assert.Equal($"Segments[0].Data.AdditionalParameters.{property}", warning.Path);
+            Assert.Contains(keyword, Assert.Throws<CdmValidationException>(() => message.ToXml()).ValidationResult.Errors.Single().Message);
+            Assert.Throws<CdmValidationException>(() => message.ToKvn());
+        });
+    }
+
+    // The other values of the same block keep the range of the schema, and the three still have to be numbers
+    [Theory]
+    [InlineData("AREA_PC", "-1.0")]
+    [InlineData("MASS", "-1.0")]
+    [InlineData("CD_AREA_OVER_MASS", "small")]
+    public void Parse_OtherValueOutOfTheSchema_IsRefused(string keyword, string value)
+    {
+        var xml = NdmDocuments.WithElementValue(ManualCdmXml(), keyword, value);
+
+        Assert.Throws<CdmValidationException>(() => Cdm.Parse(xml));
     }
 
     // The enumerated keywords of a CDM with a value that is none of theirs: CCSDS 508.0-B-1 table 3-3 and the enumerations

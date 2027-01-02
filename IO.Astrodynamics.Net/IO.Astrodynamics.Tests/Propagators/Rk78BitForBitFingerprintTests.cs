@@ -113,7 +113,15 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         // #955 (recaptured, an intended change): the ILocalizable analysis reads the spacecraft's solution instead of its
         // output states, the encounter moved at the rounding level (miss 5.2e-10 m, Pc 3.1e-13 relative; the avoidance
         // option's miss 5.4e-9 m, Pc 4.9e-11 relative; Linux x64, 2026-12-11)
-        ["conjunction-covariance-nonlinearity-avoidance"] = new[] { "5EA4A42DB4CF1A034267DCAC7260C34200488EA30EA6E118C0A2D2E9F86D9CEF" },
+        // #1137 (recaptured, an intended change, decided by S. Guillet, 2027-01-01): the probability is the expected number
+        // of collisions, where it was the 2D Pc: the seven probabilities alone move (by 2e-6 to 1e-5 relative), the 954
+        // other values bit for bit those of main (94a340f6), compared value by value on Linux x64, 2027-01-01. The hash of
+        // the development container (glibc 2.39), then that of the CI runner (Ubuntu 26.04, run 53207477469)
+        ["conjunction-covariance-nonlinearity-avoidance"] = new[]
+        {
+            "907C44F0E0756E81D64ECDEEF917B24100DE76FFBA3221F76537706A531DCAE8",
+            "E46BDD9E2205607B853297FF6D6291309472CFBCDF7E83B06F5FB990BF0A1E74"
+        },
     };
 
     private readonly CdmPropagatedCovarianceCase _conjunction;
