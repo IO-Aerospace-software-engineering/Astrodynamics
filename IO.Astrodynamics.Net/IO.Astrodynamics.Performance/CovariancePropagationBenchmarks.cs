@@ -387,7 +387,7 @@ public class ConjunctionCovarianceBenchmarks
 /// <summary>
 /// The cost of <see cref="ConjunctionAssessment.EvaluateAvoidance"/> without a propagated covariance (#402): the protected
 /// participant of R2 (LEO 400 km, EGM2008 10×10, Sun, Moon, NRLMSISE-00 drag) with an initial covariance held in RTN,
-/// propagated over 8 h in RK7(8) at 1e-11 or by Velocity-Verlet at 1 s, the secondary a two-body orbit 200 m from it at
+/// propagated over 8 h in RK7(8) at 1e-11, the secondary a two-body orbit 200 m from it at
 /// the TCA, 6 h after the start; the default grid (lead times 1 h, 3 h and 6 h, the burn of the last outside the window;
 /// 0.05, 0.10 and 0.25 m/s; six directions), each option propagated with the force model of the participant from its
 /// burn. The geometry of the former <c>ConjunctionCovarianceCostTests</c>, which timed it in the tests until #948.
@@ -399,8 +399,6 @@ public class ConjunctionCovarianceBenchmarks
 public class AvoidanceWithoutPropagatedCovarianceBenchmarks
 {
     private EncounterCase _encounter = null!;
-
-    [Params("RK7(8)", "Velocity-Verlet")] public string Integrator { get; set; } = "RK7(8)";
 
     [GlobalSetup]
     public void GlobalSetup()
@@ -415,23 +413,20 @@ public class AvoidanceWithoutPropagatedCovarianceBenchmarks
         var start = CovariancePropagationBenchmarks.State(CovariancePropagationBenchmarks.EarthEquatorialRadius + 400.0e3,
             0.0005, 51.6, 20.0, 15.0, 0.0, earth);
         var tca = epoch.AddHours(6.0);
-        bool rk78 = Integrator == "RK7(8)";
-        var protectedCraft = CovariancePropagationBenchmarks.NewSpacecraft(rk78 ? -1211 : -1212,
+        var protectedCraft = CovariancePropagationBenchmarks.NewSpacecraft(-1211,
             ConjunctionCovarianceBenchmarks.WithRtnCovariance(start, new[] { 50.0, 200.0, 30.0, 0.2, 0.05, 0.03 }));
         protectedCraft.Propagate(new Window(epoch, epoch.AddHours(8.0)), new PropagationOptions
         {
-            Integrator = rk78
-                ? new RK78IntegratorOptions
-                {
-                    AbsoluteTolerance = CovariancePropagationBenchmarks.Tolerance,
-                    RelativeTolerance = CovariancePropagationBenchmarks.Tolerance
-                }
-                : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
+            Integrator = new RK78IntegratorOptions
+            {
+                AbsoluteTolerance = CovariancePropagationBenchmarks.Tolerance,
+                RelativeTolerance = CovariancePropagationBenchmarks.Tolerance
+            },
             ThirdBodies = bodies,
             AtmosphericDrag = true,
             CovariancePropagation = CovariancePropagationOptions.None
         });
-        var secondaryCraft = CovariancePropagationBenchmarks.NewSpacecraft(rk78 ? -1213 : -1214,
+        var secondaryCraft = CovariancePropagationBenchmarks.NewSpacecraft(-1213,
             SecondaryNear(protectedCraft.GetEphemeris(tca, earth, Frame.ICRF, Aberration.None)));
         _encounter = ConjunctionAssessment.Analyze(protectedCraft, secondaryCraft, new Window(epoch, epoch.AddHours(7.0)),
             new ConjunctionAnalysisOptions { CovariancePropagation = CovariancePropagationOptions.None });

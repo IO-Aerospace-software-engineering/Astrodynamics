@@ -57,9 +57,7 @@ public partial class CentralBodyPropagator : PropagatorBase
     /// <exception cref="InvalidOperationException">Drag is asked about a central body without an atmosphere; or the
     /// covariance is propagated (Auto or asked for) from a covariance that is not positive semi-definite, or asked for
     /// without a valid covariance at the start of the window.</exception>
-    /// <exception cref="NotSupportedException">The covariance propagation is asked for under Velocity-Verlet.</exception>
-    /// <exception cref="ArgumentException">A fixed RK7(8) step (#768) or a Velocity-Verlet step (#864) divides the window
-    /// into more steps than an array can store (with the variational equations, more than their doubles per step allow),
+    /// <exception cref="ArgumentException">A fixed step (#768) divides the window into more steps than an array can store (with the variational equations, more than their doubles per step allow),
     /// naming <paramref name="options"/>, before any run.</exception>
     public CentralBodyPropagator(in Window window, Spacecraft spacecraft, PropagationOptions options = null)
         : this(window, spacecraft, PlanOptions(window, spacecraft, options, null, null))
@@ -103,7 +101,7 @@ public partial class CentralBodyPropagator : PropagatorBase
     /// the solution, and what carries the initial state to the run (<see cref="PropagationOptions.CarryInitialState"/>, null
     /// when the state is that of the start of the window or is moved there by two-body motion).
     /// </summary>
-    private sealed record OptionsPlan(Integrator Integrator, ForceModelPlan Forces,
+    private sealed record OptionsPlan(RK78Integrator Integrator, ForceModelPlan Forces,
         CovariancePropagationOptions CovariancePropagation, string CovarianceAbsence, PropagationOptions Resolved,
         CarriedState Carry);
 
@@ -297,7 +295,7 @@ public partial class CentralBodyPropagator : PropagatorBase
 
     /// <summary>
     /// The covariance Auto propagates (<see cref="PropagationOptions.CovariancePropagation"/> null): that of the initial
-    /// orbital parameters, when they carry one at the start of the window and the integrator is RK7(8), not yet checked;
+    /// orbital parameters, when they carry one at the start of the window, not yet checked;
     /// otherwise none, and why (R06 of #668, D4.3).
     /// </summary>
     private static (Math.Matrix Covariance, string Absence) AutoCovariance(Spacecraft spacecraft, in Time tdbStart,
@@ -310,17 +308,11 @@ public partial class CentralBodyPropagator : PropagatorBase
             return (default, "the initial orbital parameters of the spacecraft carry no covariance.");
         }
 
-        if (integrator is not RK78Integrator)
-        {
-            return (default, "under Auto the covariance is propagated by the RK7(8) integrator only, and the propagation " +
-                             "used Velocity-Verlet.");
-        }
-
         if (initial.Epoch.ToTdb() != tdbStart)
         {
             return (default, $"the covariance of the initial orbital parameters is given at {initial.Epoch.ToTdb()}, and " +
-                             $"the propagation starts at {tdbStart}: the propagator does not carry a covariance from " +
-                             "another epoch. PropagationOptions.CarryInitialState carries the state and its covariance.");
+                             $"the propagation starts at {tdbStart}, with PropagationOptions.CarryInitialState false: true, " +
+                             "the default, carries the state and its covariance from their own epoch.");
         }
 
         return (covariance.Value, null);
@@ -450,7 +442,7 @@ public partial class CentralBodyPropagator : PropagatorBase
     /// A central-body propagator with an integrator that already has its forces, the forces of another propagation, and
     /// the orientation cache of that propagation, which must cover <paramref name="window"/>: the propagation of an
     /// avoidance option from the state at its burn, with the force model of the trajectory it leaves (step 10, E4;
-    /// #402, in RK7(8) or by Velocity-Verlet).
+    /// #402).
     /// The solution evaluates those forces under <paramref name="syncRoot"/>, the lock of that propagation. The integrator
     /// is claimed as by the public constructors, and stays claimed when a later check rejects the constructor (decision 27
     /// of lot L4 of #668).
@@ -520,8 +512,7 @@ public partial class CentralBodyPropagator : PropagatorBase
     /// <exception cref="InvalidOperationException">The covariance is asked for, and the initial orbital parameters carry
     /// none, carry it at another epoch than the start of the window, or carry one that is not symmetric and positive
     /// semi-definite.</exception>
-    /// <exception cref="ArgumentException">A fixed-step <see cref="RK78Integrator"/> (#768) or a <see cref="VVIntegrator"/>
-    /// (#864) divides the window into more steps than an array can store, naming <paramref name="integrator"/>, before any
+    /// <exception cref="ArgumentException">A fixed-step <see cref="RK78Integrator"/> (#768) divides the window into more steps than an array can store, naming <paramref name="integrator"/>, before any
     /// run.</exception>
     public CentralBodyPropagator(in Window window, Spacecraft spacecraft, IIntegrator integrator,
         CovariancePropagationOptions options = null)
@@ -535,7 +526,7 @@ public partial class CentralBodyPropagator : PropagatorBase
         RequireStorableSteps(nameof(integrator));
     }
 
-    // A fixed-step RK7(8) (#768) or a Velocity-Verlet (#864) whose steps over the window cannot be stored is refused when
+    // A fixed-step RK7(8) whose steps (#768) over the window cannot be stored is refused when
     // the propagator is built; every run checks it again before its re-arm, whatever the subclass (#924)
     private void RequireStorableSteps(string paramName) =>
         RequireStorableSteps(Integrator, TimeArgument.SecondsBetween(RunStart, Window.EndDate), paramName);

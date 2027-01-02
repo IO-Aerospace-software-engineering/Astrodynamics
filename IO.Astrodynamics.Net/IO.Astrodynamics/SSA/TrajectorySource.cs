@@ -15,7 +15,7 @@ public enum TrajectorySource
     /// numerical propagation the spacecraft holds (or the states <see cref="Body.Spacecraft.Spacecraft.AddPropagatedStates"/>
     /// gave it); for an avoidance option,
     /// propagated from the state after the burn with the force model of the protected participant's own propagation (its
-    /// forces, integrator and step settings), in RK7(8) or by Velocity-Verlet.
+    /// forces, integrator and step settings).
     /// </summary>
     Propagated,
 

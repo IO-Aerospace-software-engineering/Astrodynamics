@@ -19,7 +19,7 @@ namespace IO.Astrodynamics.Propagator;
 /// segment. The avoidance options of the conjunction assessment are propagated with it (step 10, E4; #402).
 /// </summary>
 /// <remarks>
-/// Kept by the <see cref="PropagationSolution"/> of an RK7(8) or Velocity-Verlet propagation and by its spacecraft
+/// Kept by the <see cref="PropagationSolution"/> of an RK7(8) propagation and by its spacecraft
 /// until its next propagation (<see cref="Spacecraft.LastForceModel"/>), without the steps: about 0.38 MB for one day
 /// in LEO with EGM2008 10×10, NRLMSISE-00, the Moon and the Sun (measured alone in CI run 48975625243 of #955 on Linux
 /// x64, Windows x64 and macOS arm64, <c>DefaultIntegratorFiguresTests</c>; 0.34 MB in the CI of #789, lot L4 of #668). The forces are not reentrant (their buffers and those of
@@ -29,11 +29,11 @@ namespace IO.Astrodynamics.Propagator;
 /// </remarks>
 internal sealed class PropagationForceModel
 {
-    private readonly Integrator _integrator;
+    private readonly RK78Integrator _integrator;
     private readonly Time[] _segmentEpochs;
     private readonly ForceEvaluationContext[] _segmentContexts;
 
-    private PropagationForceModel(Integrator integrator, ILocalizable observer, Frame frame,
+    private PropagationForceModel(RK78Integrator integrator, ILocalizable observer, Frame frame,
         PropagationFrameOrientationCache orientationCache, object syncRoot, Time[] segmentEpochs,
         ForceEvaluationContext[] segmentContexts, in Time end, string ownerName)
     {
@@ -71,7 +71,7 @@ internal sealed class PropagationForceModel
     internal Time End { get; }
 
     /// <summary>
-    /// The force model of a propagation by RK7(8) or Velocity-Verlet, null for another integrator (its settings cannot be
+    /// The force model of a propagation by RK7(8), null for another integrator (its settings cannot be
     /// copied) or when no segment was integrated.
     /// </summary>
     /// <param name="integrator">The integrator of the propagation, with its forces.</param>
@@ -83,7 +83,7 @@ internal sealed class PropagationForceModel
     internal static PropagationForceModel TryCreate(IIntegrator integrator, PropagationSolution solution,
         StateVector initialState, PropagationFrameOrientationCache orientationCache, object syncRoot, string ownerName)
     {
-        if (integrator is not (RK78Integrator or VVIntegrator) || solution.Segments.Count == 0)
+        if (integrator is not RK78Integrator rk78 || solution.Segments.Count == 0)
             return null;
 
         var epochs = new Time[solution.Segments.Count];
@@ -96,7 +96,7 @@ internal sealed class PropagationForceModel
             contexts[i] = segment.Context.Value;
         }
 
-        return new PropagationForceModel((Integrator)integrator, initialState.Observer, initialState.Frame, orientationCache,
+        return new PropagationForceModel(rk78, initialState.Observer, initialState.Frame, orientationCache,
             syncRoot, epochs, contexts, solution.End, ownerName);
     }
 
@@ -116,34 +116,6 @@ internal sealed class PropagationForceModel
         }
 
         return _segmentContexts[index];
-    }
-
-    /// <summary>
-    /// The state <paramref name="seconds"/> of the time argument past the end of <paramref name="segment"/>, the last
-    /// segment of a Velocity-Verlet solution (<paramref name="forward"/>), or before the start of the first: steps of the
-    /// integrator of the propagation beyond it, with its forces in <paramref name="context"/>, the context of the segment,
-    /// under <see cref="SyncRoot"/> (#955, C7). The forces read the data provider past the caches of the propagation.
-    /// </summary>
-    internal (Math.Vector3 Position, Math.Vector3 Velocity) Extrapolate(PropagationSegment segment, bool forward,
-        double seconds, in ForceEvaluationContext context, PropagationTimeArgument timeArgument)
-    {
-        var step = forward ? segment.Steps[^1] : segment.Steps[0];
-        var position = forward ? step.EndPosition : step.StartPosition;
-        var velocity = forward ? step.EndVelocity : step.StartVelocity;
-        var acceleration = forward ? step.EndAcceleration : step.StartAcceleration;
-        double t = forward ? step.CumulativeTime + step.StepSizeSeconds : step.CumulativeTime;
-        using (SolutionEvaluationGuard.Enter(OwnerName))
-        lock (SyncRoot)
-        {
-            if (NewIntegrator(context) is not VVIntegrator verlet)
-            {
-                throw new InvalidOperationException("The dynamics of an RK7(8) propagation are stepped by its solution.");
-            }
-
-            verlet.TimeArgument = timeArgument;
-            verlet.Initialize(new StateVector(position, velocity, Observer, segment.BaseEpoch, Frame));
-            return verlet.StepsFrom(position, velocity, acceleration, segment.BaseEpoch, t, forward ? seconds : -seconds);
-        }
     }
 
     /// <summary>

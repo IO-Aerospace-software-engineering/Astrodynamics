@@ -151,8 +151,7 @@ namespace IO.Astrodynamics.Mission
         /// before anything is propagated. Synchronous and sequential: a spacecraft whose central body has a geopotential
         /// may share it with the others, each propagation building its own field. It replaces the three
         /// <c>SimulateAsync</c> overloads of flags, removed in 11.0.0 (R07 and R28 of #668): the settings of their
-        /// integrator, flags and step give each spacecraft their run, bit for bit (the overload without a factory,
-        /// <see cref="VVIntegratorOptions"/> with its step).
+        /// integrator, flags and step give each spacecraft their run, bit for bit.
         /// <para>
         /// Cancellation (R28 of #668): <paramref name="cancellationToken"/> is read once the settings are checked, before
         /// anything changes, so that a token already cancelled changes nothing; then before each star and each
@@ -179,8 +178,8 @@ namespace IO.Astrodynamics.Mission
         /// <exception cref="ArgumentException">The window of the scenario has zero length, whatever the scenario holds
         /// (stars alone included), checked before anything runs (decisions 7 and 18 of lot L4 of #668); or
         /// <see cref="PropagationOptions.ThirdBodies"/> differs from the bodies of the scenario; or the fixed step of
-        /// <see cref="PropagationOptions.Integrator"/>, a fixed-step <see cref="RK78Integrator"/> (#768) or a
-        /// <see cref="VVIntegrator"/> (#864), divides the run of a spacecraft into more steps than an array can store, with
+        /// <see cref="PropagationOptions.Integrator"/>, a fixed-step <see cref="RK78Integrator"/> (#768),
+        /// divides the run of a spacecraft into more steps than an array can store, with
         /// the variational equations its run would enable (the covariance it propagates, under Auto when its initial
         /// orbital parameters carry one at the start of the window), naming <c>options</c> as that run's propagator does:
         /// checked spacecraft by spacecraft before its mass check, after the third-body check and before the token, so no

@@ -22,7 +22,7 @@ public enum CovarianceSource
     /// The covariance of the initial state of the participant, held fixed in the RTN frame: rotated into RTN with the
     /// initial state, then back into the inertial frame with the encounter state. Not propagated: its age is the time
     /// between the initial state and the encounter epoch (<see cref="EncounterQualityFlags.StaleCovarianceUsed"/>). The
-    /// fallback for a participant that the library does not propagate in RK7(8) (Velocity-Verlet, two-body, TLE, SPICE),
+    /// fallback for a participant that the library does not propagate in RK7(8) (an integrator of the caller, two-body, TLE, SPICE),
     /// or when <see cref="ConjunctionAnalysisOptions.CovariancePropagation"/> is <c>CovariancePropagationOptions.None</c>.
     /// </summary>
     InitialStateHeldInRtn,

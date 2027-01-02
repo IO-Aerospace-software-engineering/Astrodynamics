@@ -533,8 +533,8 @@ public static class ConjunctionAssessment
     /// The avoidance options of an encounter whose protected covariance is not propagated (#402). Each option is
     /// propagated from the state after its burn with the force model of the propagation of the protected participant the
     /// analysis sampled (<see cref="EncounterCase.ProtectedSolution"/>, or the force model the spacecraft keeps from
-    /// its last propagation, <see cref="Spacecraft.LastForceModel"/>): its forces, its integrator and step settings
-    /// (RK7(8) or Velocity-Verlet), its orientation cache, under its lock, with the mass of the trajectory at the burn
+    /// its last propagation, <see cref="Spacecraft.LastForceModel"/>): its forces, its integrator and step settings,
+    /// its orientation cache, under its lock, with the mass of the trajectory at the burn
     /// less the fuel of the option. Without such a propagation (not propagated, TLE, SPICE kernel), the option is the
     /// two-body orbit of the state after the burn, as before (<see cref="TrajectorySource.TwoBody"/>), its trial of the
     /// same mass, the mass at the burn less the fuel of the option, never below the mass without fuel (#838).
@@ -3574,7 +3574,7 @@ public static class ConjunctionAssessment
     /// event, and the segment keeps it past the event (<see cref="PropagationSegment.EventTime"/>): its cubic Hermite is the
     /// trajectory without the burn there, and the next segment covers the time after the event. The position is continuous
     /// at the event (an impulse changes the velocity only), so the step and the next segment join there. False for a step
-    /// that starts at or after the event, none of which RK7(8) keeps. Without an event (Velocity-Verlet, which locates the
+    /// that starts at or after the event, none of which RK7(8) keeps. Without an event (an integrator that locates the
     /// event at a step end, or a segment that ends the propagation), the step epochs, bit for bit.
     /// </summary>
     private static bool TryStepEpochs(PropagationSolution trajectory, PropagationSegment segment, in AcceptedStep step,

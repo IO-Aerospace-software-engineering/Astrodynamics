@@ -14,7 +14,7 @@ namespace IO.Astrodynamics.Propagator;
 /// The task of flags and an integrator factory of 10.x, with its properties (<c>CelestialBodies</c>,
 /// <c>IncludeAtmosphericDrag</c>, <c>IncludeSolarRadiationPressure</c>, <c>DeltaT</c>, <c>IntegratorFactory</c>,
 /// <c>CovariancePropagation</c>), was removed in 11.0.0 (R07 of #668): its settings are those of
-/// <see cref="PropagationOptions"/>, a task without a factory <see cref="Integrators.VVIntegratorOptions"/> at its step.
+/// <see cref="PropagationOptions"/>.
 /// </remarks>
 /// <remarks>
 /// <para>

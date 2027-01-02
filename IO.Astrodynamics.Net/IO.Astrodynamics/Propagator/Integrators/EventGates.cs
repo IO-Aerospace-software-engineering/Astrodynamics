@@ -116,7 +116,7 @@ internal sealed class EventGates
     /// <param name="prevG">The previous g-values of the detectors, updated.</param>
     /// <param name="integrator">The integrator, for the time argument and the state inside the step.</param>
     internal void AfterStep(in AcceptedStep step, in Time baseEpoch, in Time endEpoch, double[] prevG,
-        Integrator integrator)
+        RK78Integrator integrator)
     {
         if (_anyOpenedInLastStep)
         {
@@ -173,7 +173,7 @@ internal sealed class EventGates
 
     // A zero at a gate at the start of this step (the base, or the end of the last step): a crossing there when the end of
     // this step has the target sign. A non-zero g at the start of the step is the integrator's own, from the last check
-    private void JudgePendingZeros(in AcceptedStep step, in Time endEpoch, double[] prevG, Integrator integrator)
+    private void JudgePendingZeros(in AcceptedStep step, in Time endEpoch, double[] prevG, RK78Integrator integrator)
     {
         _anyPendingZero = false;
         for (int i = 0; i < _pendingZero.Length; i++)
@@ -197,7 +197,7 @@ internal sealed class EventGates
     // The previous g-value that makes a zero at the gate a crossing when the step end has the target sign: the sign before
     // the crossing of the detector's direction; for a crossing in either direction, the sign opposite to that of the step
     // end, 0 when the step end is zero too
-    private double SignBeforeCrossing(int index, in AcceptedStep step, in Time endEpoch, Integrator integrator)
+    private double SignBeforeCrossing(int index, in AcceptedStep step, in Time endEpoch, RK78Integrator integrator)
     {
         var detector = (IGatedEventDetector)_detectors[index];
         switch (detector.Direction)

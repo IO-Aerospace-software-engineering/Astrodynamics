@@ -7,8 +7,8 @@ namespace IO.Astrodynamics.Propagator.Events;
 
 /// <summary>
 /// An event detector closed before an epoch, its gate (#569): it reports no crossing before the gate, and its first
-/// crossing is searched from the state at the gate. <see cref="Integrators.VVIntegrator"/> and
-/// <see cref="Integrators.RK78Integrator"/> evaluate its g-function at the gate, in the step that holds it, instead of
+/// crossing is searched from the state at the gate. <see cref="Integrators.RK78Integrator"/>
+/// evaluates its g-function at the gate, in the step that holds it, instead of
 /// comparing the first g-value after the gate with the value <see cref="IEventDetector.Evaluate"/> returns before it.
 /// </summary>
 internal interface IGatedEventDetector : IEventDetector

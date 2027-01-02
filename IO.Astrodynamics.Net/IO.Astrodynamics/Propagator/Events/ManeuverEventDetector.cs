@@ -14,8 +14,7 @@ namespace IO.Astrodynamics.Propagator.Events;
 /// <remarks>
 /// The maneuver fires at the first crossing of its g-function in its direction at or after its
 /// <see cref="Maneuver.Maneuver.MinEpoch"/>, searched from the integrated state there (#569). The minimum epoch is the
-/// gate of the detector: <see cref="VVIntegrator"/> and <see cref="RK78Integrator"/> evaluate the g-function at it, in the
-/// step that holds it, instead of reading the value <see cref="Evaluate"/> returns before it.
+/// gate of the detector: <see cref="RK78Integrator"/> evaluates the g-function at it, in the step that holds it, instead of reading the value <see cref="Evaluate"/> returns before it.
 /// <para>
 /// <see cref="HandleEvent"/> executes the impulse only; the propagation lays the rest of the maneuver chain on its attitude
 /// timeline and builds the detector of the next impulse (#539).
@@ -128,9 +127,9 @@ internal sealed class ManeuverEventDetector : IEventDetector, IGatedEventDetecto
     /// The +1 before the minimum epoch is what an integrator that does not know the gate reads, such as a custom
     /// <see cref="IIntegrator"/> given to the propagator: compared with the first g-value after the minimum epoch, it gives
     /// a false crossing for a positive-to-negative maneuver whose g is already negative there, and misses a
-    /// negative-to-positive crossing in the step that holds it (#569). <see cref="VVIntegrator"/> and
-    /// <see cref="RK78Integrator"/> never compare it with a g-value after the minimum epoch: in the step that holds it, they
-    /// replace it with the g-function evaluated there.
+    /// negative-to-positive crossing in the step that holds it (#569).
+    /// <see cref="RK78Integrator"/> never compares it with a g-value after the minimum epoch: in the step that holds it, it
+    /// replaces it with the g-function evaluated there.
     /// </remarks>
     public double Evaluate(StateVector state)
     {

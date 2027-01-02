@@ -19,7 +19,7 @@ using Vector3 = IO.Astrodynamics.Math.Vector3;
 namespace IO.Astrodynamics.Performance;
 
 /// <summary>
-/// One orbit of a LEO at 6800 km in Velocity-Verlet at 1 s: EGM2008 30×30, Moon, Sun, drag (U.S. Standard Atmosphere 1976)
+/// One orbit of a LEO at 6800 km in RK7(8) at its default settings: EGM2008 30×30, Moon, Sun, drag (U.S. Standard Atmosphere 1976)
 /// and SRP, with two loads of reads (<see cref="Reads"/>): the propagation alone, and the propagation followed by its states
 /// every 1 s, <see cref="Propagator.PropagationSolution.Sample"/> (#955, C14: before 12.0.0 the run computed them as its
 /// outputs; the variant of the reports before the propagation alone was added). The website shows the propagation alone
@@ -76,13 +76,9 @@ public class VelocityScenario
         // forces.Add(new GravitationalAcceleration(_earth));
         // forces.Add(_atm);
         // forces.Add(_srp);
-        // _integrator = new VVIntegrator(forces, TimeSpan.FromSeconds(1.0), new StateVector(new Vector3(6800000.0 - Random.Shared.NextDouble(), 0.0, 0.0),
-        //     new Vector3(0.0, 8000.0 - Random.Shared.NextDouble(), 0.0), _earth,
-        //     TimeSystem.Time.J2000Tdb, Frame.ICRF));
         _spacecraftPropagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb + spc.InitialOrbitalParameters.Period()), spc,
             new Propagator.PropagationOptions
             {
-                Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
                 ThirdBodies = new[] { _moon, _earth, _sun },
                 AtmosphericDrag = true,
                 SolarRadiationPressure = true
@@ -120,16 +116,8 @@ public class VelocityScenario
     // }
 
 
-    // [Benchmark(Description = "VV integrator")]
-    public void VVIntegration()
-    {
-        var sv = new StateVector(new Vector3(6800000.0 - Random.Shared.NextDouble(), 0.0, 0.0), new Vector3(0.0, 8000.0 - Random.Shared.NextDouble(), 0.0), _earth,
-            TimeSystem.Time.J2000Tdb, Frame.ICRF);
-        // var res = _integrator.Integrate(sv);
-    }
-
     /// <summary>
-    /// One orbit in Velocity-Verlet at 1 s, then the reads of <see cref="Reads"/> (the states every 1 s, the outputs 11.x
+    /// One orbit in RK7(8), then the reads of <see cref="Reads"/> (the states every 1 s, the outputs 11.x
     /// computed inside the run, #955, C14); the result returned, so that no read is elided (the solution for the
     /// propagation alone). The propagator is built once and run again at each iteration, each run a fresh one (#782).
     /// </summary>

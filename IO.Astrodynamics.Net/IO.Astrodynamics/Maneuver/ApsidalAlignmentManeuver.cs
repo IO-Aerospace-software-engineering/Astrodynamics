@@ -30,7 +30,7 @@ namespace IO.Astrodynamics.Maneuver
         /// <summary>
         /// The distance to the target orbit, relative to the radius, below which the closest approach to it is on it: the
         /// tangent orbits, which touch without crossing, to the rounding of their elements and the error of the propagation
-        /// (7 cm in low Earth orbit). The error of Velocity-Verlet on the radius is larger at its ordinary steps.
+        /// (7 cm in low Earth orbit).
         /// </summary>
         private const double TangencyThreshold = 1e-8;
 
@@ -120,7 +120,7 @@ namespace IO.Astrodynamics.Maneuver
         /// <inheritdoc />
         /// <remarks>
         /// Whether the target orbit was reached: the search started on it, the state is on it, or past it at the end of the step that crossed it, where
-        /// Velocity-Verlet fires, or the step touched it, the smallest distance read on the cubic Hermite of its ends. A
+        /// an integrator outside the library can fire, or the step touched it, the smallest distance read on the cubic Hermite of its ends. A
         /// closest approach that does not reach it is skipped, and the next one awaited (#1066).
         /// </remarks>
         internal override bool CheckPreconditionsInRun(StateVector state)
@@ -175,7 +175,7 @@ namespace IO.Astrodynamics.Maneuver
         /// <remarks>
         /// The velocity at the position of the state of the orbit that has the eccentricity vector and the plane of the target
         /// orbit, √(μ / p′) ĥ × (e + q̂), p′ = |r| (1 + e · q̂): on the target orbit p′ is its parameter p, and the velocity its
-        /// own. Velocity-Verlet burns at the end of the step that holds the crossing, a little off the target orbit:
+        /// own. An integrator outside the library can burn at the end of the step that holds the crossing, a little off the target orbit:
         /// the apsides and the eccentricity are still those of the target, the size that of the orbit through the
         /// spacecraft (#1066). Pure (decision 50 of #668, decided by S. Guillet, 2026-11-23).
         /// </remarks>

@@ -57,10 +57,9 @@ public partial class CentralBodyPropagator
 
             var integrator = plan.Integrator;
             integrator.TimeArgument = TimeArgument;
-            var rk78 = integrator as RK78Integrator;
             if (backward)
             {
-                rk78!.Direction = -1.0;
+                integrator.Direction = -1.0;
             }
 
             var forces = plan.Forces;
@@ -74,10 +73,9 @@ public partial class CentralBodyPropagator
 
             if (plan.CovariancePropagation is { } requested)
             {
-                // The options of a covariance are refused with Velocity-Verlet by the run that executes the plan, built first
-                _variationalOptions = requested.ToVariationalOptions(rk78!.ForceList);
+                _variationalOptions = requested.ToVariationalOptions(integrator.ForceList);
                 _covariance = CreateCovarianceModel(spacecraft, epoch, _variationalOptions);
-                EnableVariationalEquations(rk78, _variationalOptions);
+                EnableVariationalEquations(integrator, _variationalOptions);
             }
 
             _context = new ForceEvaluationContext(spacecraft.GetMassAtRunStart(), spacecraft.DragCoefficient,
@@ -132,7 +130,7 @@ public partial class CentralBodyPropagator
             PropagatorBase.RequireStorableSteps(Plan.Integrator, _duration, paramName);
 
         /// <summary>
-        /// What the run gives: its segment in the order of time, the dynamics that evaluate it (null in Velocity-Verlet), the
+        /// What the run gives: its segment in the order of time, the dynamics that evaluate it, the
         /// position and velocity at its end, and the cumulative variational values there (null without them).
         /// </summary>
         internal readonly record struct Result(PropagationSegment Segment, PropagationDynamics Dynamics, Vector3 Position,
@@ -155,15 +153,14 @@ public partial class CentralBodyPropagator
     }
 
     // One run without events, forwards or back in time as its integrator goes, and the dynamics that evaluate it
-    private static PlanlessRun.Result IntegrateRun(Integrator integrator, in ForceEvaluationContext context, StateVector state,
+    private static PlanlessRun.Result IntegrateRun(RK78Integrator integrator, in ForceEvaluationContext context, StateVector state,
         in Time from, in Time to, double duration, PropagationTimeArgument timeArgument,
         PropagationFrameOrientationCache orientationCache, VariationalOptions variationalOptions, CovarianceModel covariance,
         double[] entryY, double[] entryQ, object syncRoot, string ownerName, CancellationToken cancellationToken)
     {
-        var rk78 = integrator as RK78Integrator;
         integrator.EvaluateForcesWith(context);
         integrator.Initialize(state);
-        var variational = rk78?.VariationalEquations;
+        var variational = integrator.VariationalEquations;
         if (variational != null)
         {
             if (entryY == null)
@@ -173,7 +170,7 @@ public partial class CentralBodyPropagator
                 entryQ = new double[variational.CarriedCovarianceLength];
             }
 
-            rk78.BeginVariationalSegment(context, entryY, entryQ, null);
+            integrator.BeginVariationalSegment(context, entryY, entryQ, null);
         }
 
         PropagationSegment integrated;
@@ -191,13 +188,11 @@ public partial class CentralBodyPropagator
             integrator.Cancellation = default;
         }
 
-        var dynamics = rk78 == null
-            ? null
-            : new PropagationDynamics(rk78.ForceList, state.Observer, state.Frame, from, orientationCache?.Frame,
-                orientationCache, variationalOptions, variational, covariance, syncRoot)
-            {
-                Integrator = rk78, TimeArgument = timeArgument, OwnerName = ownerName
-            };
+        var dynamics = new PropagationDynamics(integrator.ForceList, state.Observer, state.Frame, from, orientationCache?.Frame,
+            orientationCache, variationalOptions, variational, covariance, syncRoot)
+        {
+            Integrator = integrator, TimeArgument = timeArgument, OwnerName = ownerName
+        };
         var last = integrated.Steps[^1];
         double[] endY = null;
         double[] endQ = null;
@@ -221,7 +216,7 @@ public partial class CentralBodyPropagator
     internal static PropagationSolution PropagateBackward(StateVector state, in Time start, PropagationDynamics dynamics,
         in ForceEvaluationContext context, CovariancePropagationOptions options)
     {
-        var integrator = (RK78Integrator)dynamics.Integrator.WithSameSettings();
+        var integrator = dynamics.Integrator.WithSameSettings();
         integrator.TimeArgument = dynamics.TimeArgument;
         integrator.Direction = -1.0;
         foreach (var force in dynamics.Forces)

@@ -94,7 +94,7 @@ namespace IO.Astrodynamics.Maneuver
         /// The speed of the orbit whose apsides are the radius of the state, an apsis of its orbit since r·v = 0, and
         /// <see cref="TargetPerigeeRadius"/> (#1054), the velocity turned about the radius to <see cref="TargetInclination"/>
         /// and its flight-path angle kept, as <see cref="ApogeeHeightManeuver"/> and <see cref="PerigeeHeightManeuver"/> keep
-        /// the direction of the velocity: Velocity-Verlet fires at the end of a step, a little past r·v = 0, and a burn that
+        /// the direction of the velocity: an integrator outside the library can fire at the end of a step, a little past r·v = 0, and a burn that
         /// also cancelled that angle would cost up to v sin γ more.
         /// </para>
         /// <para>
