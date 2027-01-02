@@ -70,26 +70,26 @@ TCA, to compare with a service that gives it. No analysis, ranking, avoidance op
 
 ### Cost
 
-Measured on the PC of the published figures (AMD Ryzen 7 5800X, one core, Release, the fastest of three, 2027-01-01), against the
-2D probability of before 14.0.0:
+Measured on the PC of the published figures (AMD Ryzen 7 5800X, one core, Release, the fastest of three, 2027-01-02), against the
+2D probability of before 14.0.0 (2027-01-01):
 
 | Call | Before | 14.0.0 |
 |---|---|---|
-| `Analyze`, a fast encounter | 1.2 ms | 2.3 ms |
-| `Analyze`, an encounter at 3 m/s | 1.2 ms | 9 ms |
-| `Analyze`, two objects that stay together (1 cm/s) | 1.2 ms | 12 ms |
-| `Analyze`, a fast encounter, one covariance only | 1.2 ms | 172 ms |
-| `Screen`, 300 objects, 25 kept | 0.12 s | 0.51 s |
-| `EvaluateAvoidance`, 18 burns | 50 ms | 84 ms |
-| `EvaluateAvoidance`, 18 burns, one covariance only | 49 ms | 4.4 s |
-| `ScaledMax`, a fast encounter | 2.5 ms | 39 ms |
-| `ScaledMax`, an encounter at 3 m/s | 3 ms | 70 ms |
+| `Analyze`, a fast encounter | 1.2 ms | 2.0 ms |
+| `Analyze`, an encounter at 3 m/s | 1.2 ms | 3.9 ms |
+| `Analyze`, two objects that stay together (1 cm/s) | 1.2 ms | 4.4 ms |
+| `Analyze`, a fast encounter, one covariance only | 1.2 ms | 47 ms |
+| `Screen`, 300 objects, 25 kept | 0.12 s | 0.40 s |
+| `EvaluateAvoidance`, 18 burns | 50 ms | 81 ms |
+| `EvaluateAvoidance`, 18 burns, one covariance only | 49 ms | 2.0 s |
+| `ScaledMax`, a fast encounter | 2.5 ms | 20 ms |
+| `ScaledMax`, an encounter at 3 m/s | 3 ms | 12 ms |
 
 With one covariance only, the greatest probability is searched over every length of the unknown one, by the real number where the
-known uncertainty bends with the orbit: about 0.3 s for half of the real encounters that NASA publishes, and up to 10 s for two
-objects that stay together. Two such objects with a long uncertainty take up to 0.6 s with both covariances, and `ScaledMax` up to
-5 s. These times are those of slower cores (Xeon at 2.1 and 2.8 GHz). `Screen` computes the probability only for the candidates closer than
-`MaxMissDistanceMeters`.
+known uncertainty bends with the orbit. On the real encounters that NASA publishes, on a slower core (Xeon at 2.1 GHz), that takes
+0.25 s for half of them and up to 3.6 s for two objects that stay together; with both covariances the probability takes 5 ms for
+half of them and up to 0.25 s, and `ScaledMax` 50 ms and up to 3.8 s. `Screen` computes the probability only for the candidates
+closer than `MaxMissDistanceMeters`.
 
 ## Covariance at TCA
 
