@@ -321,7 +321,7 @@ public sealed class StoredStateSpkTests : IDisposable
     public static IEnumerable<object[]> ArcCases() => new[]
     {
         "Timed-1|RK78|10|Propagate|ICRF|Earth", "Timed-0.1|RK78|10|Propagate|ICRF|Earth", "Timed+0.000003|RK78|60|Propagate|ICRF|Earth",
-        "Chain4|VVd|10|Scenario|ICRF|Earth", "Apogee|VV|10|Propagate|ICRF|SSB"
+        "Chain4|RK78|10|Scenario|ICRF|Earth", "Apogee|RK78|10|Propagate|ICRF|SSB"
     }.Select(x => new object[] { x });
 
     /// <summary>
@@ -398,9 +398,9 @@ public sealed class StoredStateSpkTests : IDisposable
         var scenario = new Astrodynamics.Mission.Scenario("Export", new Astrodynamics.Mission.Mission("Spk858"), window);
         scenario.AddCelestialItem(earth);
         var sc = new Spacecraft(-858110, "SC858", 1000.0,
-            new KeplerianElements(6800000.0, 0.0, 0.5, 0.0, 0.0, 0.0, earth, Time.J2000Tdb, Frame.ICRF), 2000.0, new Clock("CLK858", 65536));
+            new KeplerianElements(6800000.0, 0.0, 0.5, 0.0, 0.0, 0.0, earth, start, Frame.ICRF), 2000.0, new Clock("CLK858", 65536));
         scenario.AddSpacecraft(sc);
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
+        scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
         var step = TimeSpan.FromSeconds(60.0) - TimeSpan.FromTicks(1);
 
         var arc = Assert.Single(sc.KernelArcs(window, step));

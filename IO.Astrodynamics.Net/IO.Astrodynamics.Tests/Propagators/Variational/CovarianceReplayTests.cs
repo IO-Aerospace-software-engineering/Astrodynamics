@@ -147,7 +147,7 @@ public class CovarianceReplayTests : IClassFixture<ReferenceCases>
         var withStmSpacecraft = EclipsingSpacecraft(-6107, orbit, null);
         var withStm = Propagate(withStmSpacecraft, covariance);
         var vvSpacecraft = EclipsingSpacecraft(-6108, orbit, null);
-        var vv = vvSpacecraft.Propagate(_cases.Eclipsing.Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(600.0) }, ThirdBodies = _cases.Eclipsing.Bodies, AtmosphericDrag = true, SolarRadiationPressure = true });
+        var vv = vvSpacecraft.Propagate(_cases.Eclipsing.Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = _cases.Eclipsing.Bodies, AtmosphericDrag = true, SolarRadiationPressure = true });
 
         // Act, assert: the step control on Φ and Ψ would change the steps; a solution that already propagated the
         // covariance, or of another integrator, is not replayed; an end outside the propagation is rejected

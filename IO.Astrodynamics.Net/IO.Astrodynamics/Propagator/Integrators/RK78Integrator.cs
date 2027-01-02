@@ -548,6 +548,8 @@ public sealed class RK78Integrator : Integrator
                     if (count > 0)
                     {
                         _currentH = hNew;
+                        // The steps accepted only, not the memory reserved for the rest of the duration (#1066)
+                        segment.TrimExcess();
                         return new IntegrationResult(segment,
                             LocateEarliestEvent(segment, eventDetectors, crossed, count, prevG, currG, gates));
                     }
@@ -596,6 +598,7 @@ public sealed class RK78Integrator : Integrator
 
                     if (count > 0)
                     {
+                        segment.TrimExcess();
                         return new IntegrationResult(segment,
                             LocateEarliestEvent(segment, eventDetectors, crossed, count, prevG, currG, gates));
                     }

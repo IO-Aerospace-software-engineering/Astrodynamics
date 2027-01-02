@@ -350,7 +350,7 @@ public class EarthOrientationTests
                     var output = Path.Combine(root.FullName, name);
                     Assert.StartsWith(PropagateTests.Written(output), CliRun.Ok([
                         "propagate", name, "-K", "Data", "--output", output, "--naif-id", PropagateTests.NaifId, "--from", "state", "--orbit", orbit, "--center", "399",
-                        "--epoch", begin, "--frame", "ICRF", "--begin", begin, "--end", stop, .. PropagateTests.Legacy, .. options
+                        "--epoch", begin, "--frame", "ICRF", "--begin", begin, "--end", stop, .. PropagateTests.Explicit, .. options
                     ]));
                     var spk = new FileInfo(Directory.GetFiles(output, $"{name}.spk", SearchOption.AllDirectories).Single());
                     try
@@ -394,7 +394,7 @@ public class EarthOrientationTests
         }
     }
 
-    // The scenario of the command: the Earth with the embedded EGM2008 of degree 10, Velocity-Verlet at 1 s, no drag or SRP
+    // The scenario of the command: the Earth with the embedded EGM2008 of degree 10, no drag or SRP
     private static Vector3 LibraryRunEnd(string orbit, Time end)
     {
         var earth = new CelestialBody(399, EmbeddedGeopotential.OfDegree(10), new EarthStandardAtmosphere());
@@ -406,7 +406,7 @@ public class EarthOrientationTests
         var scenario = new Mission.Scenario("ScenarioReference", new Mission.Mission("MissionReference"), new Window(At, end));
         scenario.AddSpacecraft(spacecraft);
         scenario.AddCelestialItem(earth);
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) } });
+        scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default });
         return spacecraft.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None).Position;
     }
 }

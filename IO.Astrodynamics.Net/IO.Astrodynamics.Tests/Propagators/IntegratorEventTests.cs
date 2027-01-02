@@ -30,8 +30,8 @@ using OrbitalParams = IO.Astrodynamics.OrbitalParameters.OrbitalParameters;
 /// <summary>
 /// When the events of a segment fire (11.0.0): a g-function exactly zero at a step end is a crossing (#580), a gated
 /// detector exactly zero at the base with its gate before the base fires there (#580, GMAT's convention), several detectors
-/// report the earliest crossing (#578), a plane alignment starting just past a node takes the node ahead (#581), a
-/// Velocity-Verlet event carries the state of its label (#572), and an impulse at the end of the propagation leaves the
+/// report the earliest crossing (#578), a plane alignment starting just past a node takes the node ahead (#581), an
+/// event carries the state of its label (#572), and an impulse at the end of the propagation leaves the
 /// solution with the state after it (#575).
 /// </summary>
 /// <remarks>
@@ -61,26 +61,13 @@ public partial class IntegratorEventTests
         public bool IsActive => true;
     }
 
-    private static IntegratorOptions NewIntegrator(string name) => name switch
+    private static RK78IntegratorOptions NewIntegrator(string name) => name switch
     {
-        "VV1" => new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
-        "VV10" => new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
         "RKf10" => new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(10.0) },
         "RKf60" => new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(60.0) },
         "RK" => new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 },
         _ => throw new ArgumentException(name)
     };
-
-    private static double Step(string name) => name switch
-    {
-        "VV1" => 1.0,
-        "VV10" => 10.0,
-        "RKf10" => 10.0,
-        "RKf60" => 60.0,
-        _ => 0.0
-    };
-
-    private static bool IsVelocityVerlet(string name) => name.StartsWith("VV");
 
     // A force-free straight line, x = t m, in the TDB time argument: a g-function of the epoch can be placed anywhere in t
     private static (Integrator Integrator, StateVector Start) Line(string integratorName)
@@ -98,9 +85,9 @@ public partial class IntegratorEventTests
 
     /// <summary>
     /// g = ±(epoch − root) through the public <see cref="IIntegrator.IntegrateSegment"/>, a detector without a gate: a root
-    /// on a step end of VV1, VV10 or fixed-step RK7(8) at 10 s is a crossing there (#580: before, the product of a zero with
+    /// on a step end of fixed-step RK7(8) at 10 s is a crossing there (#580: before, the product of a zero with
     /// the previous g was no crossing, and the zero, the next previous g, hid every later one: no event in 400 s); a root
-    /// inside a step fires at the step end after it (Velocity-Verlet) or at the root (RK7(8)). The restart from the event,
+    /// inside a step fires at the root. The restart from the event,
     /// with the same detector, finds no second crossing: a zero at the base of a detector without a gate is not a crossing
     /// (Hipparchus's convention).
     /// </summary>
@@ -126,11 +113,9 @@ public partial class IntegratorEventTests
         }
 
         Assert.NotNull(result.Event);
-        double h = Step(integratorName);
-        double expected = IsVelocityVerlet(integratorName) ? System.Math.Ceiling(root / h) * h : root;
         double t = result.Event.Value.EventTime;
-        _output.WriteLine($"MEASURE #580 step-end zero {integratorName} root {root} s {direction} {sign:+0;-0}: event at {t:R} s, expected {expected:R} s");
-        Assert.Equal(expected, t);
+        _output.WriteLine($"MEASURE #580 step-end zero {integratorName} root {root} s {direction} {sign:+0;-0}: event at {t:R} s");
+        Assert.Equal(root, t);
 
         // The caller restarts from the event with the same detector: no second crossing of the same root
         var evt = result.Event.Value;
@@ -141,7 +126,7 @@ public partial class IntegratorEventTests
 
     public static IEnumerable<object[]> StepEndZeroCases()
     {
-        foreach (var (integrator, roots) in new[] { ("VV1", new[] { 105.0, 100.5 }), ("VV10", new[] { 100.0, 100.5 }), ("RKf10", new[] { 100.0, 100.5 }), ("RK", new[] { 100.0 }) })
+        foreach (var (integrator, roots) in new[] { ("RKf10", new[] { 100.0, 100.5 }), ("RK", new[] { 100.0 }) })
         foreach (var root in roots)
         foreach (var direction in new[] { CrossingDirection.NegativeToPositive, CrossingDirection.PositiveToNegative, CrossingDirection.Any })
         foreach (var sign in new[] { 1.0, -1.0 })
@@ -180,15 +165,11 @@ public partial class IntegratorEventTests
 
     /// <summary>
     /// A time-like user <see cref="ImpulseManeuver"/> through <c>Spacecraft.Propagate</c>, whose root is TT 1 100 s from the
-    /// start, a step end of VV1, VV10 and fixed-step RK7(8) at 10 s, in both directions, its minimum epoch at the start: it
+    /// start, a step end of fixed-step RK7(8) at 10 s, in both directions, its minimum epoch at the start: it
     /// fires at its root, the base of the second segment exactly (#580: it never fired in the 3 000 s window). Adaptive
     /// RK7(8) fires there too.
     /// </summary>
     [Theory]
-    [InlineData("VV1", 1.0)]
-    [InlineData("VV1", -1.0)]
-    [InlineData("VV10", 1.0)]
-    [InlineData("VV10", -1.0)]
     [InlineData("RKf10", 1.0)]
     [InlineData("RKf10", -1.0)]
     [InlineData("RK", 1.0)]
@@ -213,13 +194,11 @@ public partial class IntegratorEventTests
     /// <summary>
     /// The apogee given by Keplerian elements (M0 = π, r·v = 0.0 exactly at the start) and a <see cref="PerigeeHeightManeuver"/>
     /// whose minimum epoch is before the start: the zero at the base is a crossing there, since r·v is negative after it
-    /// (GMAT's convention, #577's choice 6, decided by S. Guillet, 2026-11-17 for #580), the burn RK7(8) fires at the start
-    /// and Velocity-Verlet at its first step end (the tick of its label, #572), as with the minimum epoch at the start (the row zero/at-base of
+    /// (GMAT's convention, #577's choice 6, decided by S. Guillet, 2026-11-17 for #580), the burn RK7(8) fires at the start,
+    /// as with the minimum epoch at the start (the row zero/at-base of
     /// <see cref="MinimumEpochGateTests"/>). Before, the burn came one orbit later (S + 5 926.379 s in RK7(8)).
     /// </summary>
     [Theory]
-    [InlineData("VV1", 100.0)]
-    [InlineData("VV10", 100.0)]
     [InlineData("RK", 100.0)]
     [InlineData("RKf60", 100.0)]
     [InlineData("RK", 1.0e-7)]
@@ -238,15 +217,10 @@ public partial class IntegratorEventTests
 
         Assert.True(solution.Segments.Count >= 2, $"{solution.Segments.Count} segments: no burn in the window");
         double burn = MinimumEpochGateTests.Tt(solution.Segments[1].BaseEpoch);
-        // Velocity-Verlet fires at the end of its first step, carried onto the tick of its label (#572)
-        double expected = IsVelocityVerlet(integratorName) ? MinimumEpochGateTests.Tt(MinimumEpochGateTests.GateAtTt(Step(integratorName))) : 0.0;
         var k = new KeplerClosedForm(earth.GM, sv.Position, sv.Velocity, 0.0);
         double deltaV = maneuver.DeltaV.Magnitude() - k.PerigeeChange(6878137.0);
-        _output.WriteLine($"MEASURE #580 apsis at the base, gate {gateBefore} s before, {integratorName}: burn at TT {burn:R} s (expected {expected} s), ΔV less the closed form {deltaV:E3} m/s");
-        Assert.Equal(expected, burn);
-        if (!IsVelocityVerlet(integratorName))
-        {
-            Assert.True(System.Math.Abs(deltaV) <= MinimumEpochGateTests.Rk78DeltaV["apsis"], $"{deltaV:E3} m/s");
-        }
+        _output.WriteLine($"MEASURE #580 apsis at the base, gate {gateBefore} s before, {integratorName}: burn at TT {burn:R} s, ΔV less the closed form {deltaV:E3} m/s");
+        Assert.Equal(0.0, burn);
+        Assert.True(System.Math.Abs(deltaV) <= MinimumEpochGateTests.Rk78DeltaV["apsis"], $"{deltaV:E3} m/s");
     }
 }

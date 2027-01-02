@@ -31,10 +31,10 @@ public partial class IntegratorEventTests
     // ------------------------------------------------------------------------------------------------------------------
 
     /// <summary>The integrators a caller gives the propagator: an <see cref="IIntegrator"/> implemented outside the
-    /// library and a subclass of <see cref="Integrator"/>, each over Velocity-Verlet and fixed-step RK7(8) at 10 s.</summary>
+    /// library and a subclass of <see cref="Integrator"/>, each over fixed-step RK7(8) at 10 s and over adaptive RK7(8).</summary>
     public static IEnumerable<object[]> CapturingIntegrators() =>
     [
-        ["Bare", "VV"], ["Bare", "RK"], ["Subclass", "VV"], ["Subclass", "RK"]
+        ["Bare", "RK"], ["Bare", "RKf10"], ["Subclass", "RK"], ["Subclass", "RKf10"]
     ];
 
     // The calls of a capturing integrator: before each segment (its number from 1) and after it
@@ -92,7 +92,7 @@ public partial class IntegratorEventTests
 
     private static IIntegrator NewCapturing(string wrapper, string inner, CelestialItem earth, CaptureHooks hooks)
     {
-        Integrator integrator = inner == "VV" ? new VVIntegrator(TimeSpan.FromSeconds(10.0)) : new RK78Integrator(10.0);
+        Integrator integrator = NewIntegrator(inner).CreateIntegrator();
         integrator.AddForce(new GravitationalAcceleration(earth));
         return wrapper == "Bare" ? new BareCapture(integrator, hooks) : new SubclassCapture(integrator, hooks);
     }

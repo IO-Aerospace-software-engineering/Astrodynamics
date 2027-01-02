@@ -313,22 +313,21 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
     }
 
     [Fact]
-    public void Spacecraft_KeepsItsLastPropagation_WhateverTheIntegrator()
+    public void Spacecraft_KeepsItsLastPropagation_AndReleasesTheOneBefore()
     {
-        // Arrange: one spacecraft propagated in RK7(8), then by Velocity-Verlet (H3 review of step 10, finding B2)
+        // Arrange: one spacecraft propagated twice, the second time without a covariance (H3 review of step 10, finding B2)
         var spacecraft = ConjunctionCovarianceCase.NewSpacecraft(-6921, _case.ProtectedStart);
 
-        // Act, assert: the RK7(8) solution is kept, for the replay of the conjunction analysis
+        // Act, assert: the solution is kept, for the replay of the conjunction analysis
         var first = PropagateWithRk78(spacecraft);
 
-        // The Velocity-Verlet solution is kept too, the trajectory of the spacecraft (#955, C3: before, none was kept), and
-        // the RK7(8) one is released
-        var verlet = spacecraft.Propagate(ConjunctionCovarianceCase.PropagationWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { _case.Earth } });
+        // The second solution is kept in its place, the trajectory of the spacecraft (#955, C3), and the first is released
+        var second = spacecraft.Propagate(ConjunctionCovarianceCase.PropagationWindow, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { _case.Earth }, CovariancePropagation = CovariancePropagationOptions.None });
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
-        Assert.Same(verlet, spacecraft.LastPropagation);
-        Assert.False(first.IsAlive, "the spacecraft keeps the RK7(8) solution");
+        Assert.Same(second, spacecraft.LastPropagation);
+        Assert.False(first.IsAlive, "the spacecraft keeps the first solution");
         Assert.True(spacecraft.IsPropagated);
     }
 
@@ -399,17 +398,18 @@ public class ConjunctionCovarianceEdgeTests : IClassFixture<ConjunctionCovarianc
             Assert.Equal(expected.EncounterState.ProtectedCovariance.NonlinearityIndex, actual.EncounterState.ProtectedCovariance.NonlinearityIndex);
         }
 
-        // Velocity-Verlet: the covariance held in RTN from the TEME state as given, the RTN basis invariant under the
+        // Without the propagation of the covariance: the covariance held in RTN from the TEME state as given, the RTN basis invariant under the
         // rotation of r and v; equal to the twin's within the rounding of the two rotations
-        var temeVv = ConjunctionCovarianceCase.NewSpacecraft(-6944, teme);
-        var twinVv = ConjunctionCovarianceCase.NewSpacecraft(-6945, icrf);
-        foreach (var spacecraft in new[] { temeVv, twinVv })
+        var temeHeld = ConjunctionCovarianceCase.NewSpacecraft(-6944, teme);
+        var twinHeldCraft = ConjunctionCovarianceCase.NewSpacecraft(-6945, icrf);
+        foreach (var spacecraft in new[] { temeHeld, twinHeldCraft })
         {
-            spacecraft.Propagate(ConjunctionCovarianceCase.PropagationWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, ThirdBodies = new CelestialItem[] { _case.Earth } });
+            _case.Propagate(spacecraft);
         }
 
-        var held = ConjunctionAssessment.Analyze(temeVv, secondary, ConjunctionCovarianceCase.AnalysisWindow);
-        var twinHeld = ConjunctionAssessment.Analyze(twinVv, secondary, ConjunctionCovarianceCase.AnalysisWindow);
+        var inRtn = new ConjunctionAnalysisOptions { CovariancePropagation = CovariancePropagationOptions.None };
+        var held = ConjunctionAssessment.Analyze(temeHeld, secondary, ConjunctionCovarianceCase.AnalysisWindow, inRtn);
+        var twinHeld = ConjunctionAssessment.Analyze(twinHeldCraft, secondary, ConjunctionCovarianceCase.AnalysisWindow, inRtn);
         Assert.Equal(CovarianceSource.InitialStateHeldInRtn, held.EncounterState.ProtectedCovariance.Source);
         LabelAssert.Equal(twinHeld.EncounterState.Epoch, held.EncounterState.Epoch);
         var a = held.ProtectedCovariance.CovarianceInertial.Value;

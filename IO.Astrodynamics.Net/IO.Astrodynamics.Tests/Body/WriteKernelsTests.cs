@@ -75,7 +75,7 @@ public sealed class WriteKernelsTests : IDisposable
 
     // The spacecraft of Propagated with the instruments given, each of its Euler angles and the default id, in their order
     private static Spacecraft PropagatedWith(int naifId, string name, params (string Name, Vector3 Orientation)[] instruments) =>
-        Propagated(naifId, "VV", name, spacecraft =>
+        Propagated(naifId, "RK78", name, spacecraft =>
         {
             foreach (var (instrumentName, orientation) in instruments)
             {
@@ -99,9 +99,9 @@ public sealed class WriteKernelsTests : IDisposable
             new TriadAttitude(Spacecraft.Front, new CelestialAttitudeTarget(earth), Spacecraft.Up, new CelestialAttitudeTarget(sun), Start.AddSeconds(100.0),
                 TimeSpan.Zero));
         var window = PropagationWindow;
-        IntegratorOptions options = integrator == "RK78"
+        RK78IntegratorOptions options = integrator == "RK78"
             ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }
-            : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) };
+            : RK78IntegratorOptions.Default;
         spacecraft.Propagate(window, new PropagationOptions { Integrator = options, ThirdBodies = [earth, sun] });
         Assert.Contains(spacecraft.ExecutedManeuvers, x => x is ImpulseManeuver);
         return spacecraft;
@@ -148,12 +148,11 @@ public sealed class WriteKernelsTests : IDisposable
     internal static string[] Loaded() => SpiceApi.Instance.GetLoadedKernels().Select(x => x.FullName).ToArray();
 
     [Theory]
-    [InlineData("VV")]
     [InlineData("RK78")]
     public void WriteKernels_WritesTheBytesOfTheManualSequence_LoadsEachFile_AndDisposeUnloadsThem(string integrator)
     {
         // Arrange
-        var spacecraft = Propagated(integrator == "VV" ? -9301 : -9302, integrator);
+        var spacecraft = Propagated(integrator == "RK78" ? -9301 : -9302, integrator);
         var manual = ManualSequence(spacecraft, new DirectoryInfo(Path.Combine(_root.FullName, "manual")));
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "set"));
 
@@ -332,14 +331,14 @@ public sealed class WriteKernelsTests : IDisposable
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "names"));
 
         // A name SPICE cannot read in a kernel variable (#676)
-        AssertRefusedUnchanged(Propagated(-9307, "VV", "WK 9307"), target, "kernel variable");
+        AssertRefusedUnchanged(Propagated(-9307, "RK78", "WK 9307"), target, "kernel variable");
 
         // A name that is not a portable file name (#799(a))
-        AssertRefusedUnchanged(Propagated(-9308, "VV", "WK:9308"), target, "portable file name");
+        AssertRefusedUnchanged(Propagated(-9308, "RK78", "WK:9308"), target, "portable file name");
 
         // A path SPICE cannot take (#673): ArgumentException naming the directory, nothing created
         var deep = new DirectoryInfo(Path.Combine(_root.FullName, new string('d', 120), new string('e', 120)));
-        var spacecraft = Propagated(-9309, "VV");
+        var spacecraft = Propagated(-9309, "RK78");
         var exception = Assert.Throws<ArgumentException>(() => spacecraft.WriteKernels(deep, PropagationWindow, KernelStep));
         Assert.Equal("directory", exception.ParamName);
         Assert.False(deep.Exists);
@@ -349,7 +348,7 @@ public sealed class WriteKernelsTests : IDisposable
     [Fact]
     public void WriteKernels_IntoOrInsideALoadedDirectory_IsRefused()
     {
-        var spacecraft = Propagated(-9310, "VV");
+        var spacecraft = Propagated(-9310, "RK78");
         var loaded = Directory.CreateDirectory(Path.Combine(_root.FullName, "loaded"));
         File.WriteAllText(Path.Combine(loaded.FullName, "user.tk"), "KPL/PCK\n\\begindata\nIOA_WK_USER = 1\n\\begintext\n");
         SpiceApi.Instance.LoadKernels(loaded);
@@ -371,7 +370,7 @@ public sealed class WriteKernelsTests : IDisposable
     [Fact]
     public void WriteKernels_OverAFileSpiceHolds_IsRefused()
     {
-        var spacecraft = Propagated(-9311, "VV");
+        var spacecraft = Propagated(-9311, "RK78");
         var target = Directory.CreateDirectory(Path.Combine(_root.FullName, "held"));
         var frame = new FileInfo(Path.Combine(target.FullName, spacecraft.Name + ".tf"));
         spacecraft.Frame.Write(frame);
@@ -411,7 +410,7 @@ public sealed class WriteKernelsTests : IDisposable
     [NotOnWindowsFact("A symbolic link needs a privilege on Windows")]
     public void WriteKernels_OverAFileSpiceHoldsThroughASymbolicLink_IsRefused()
     {
-        var spacecraft = Propagated(-9312, "VV");
+        var spacecraft = Propagated(-9312, "RK78");
         var target = Directory.CreateDirectory(Path.Combine(_root.FullName, "linked"));
         var clock = new FileInfo(Path.Combine(target.FullName, spacecraft.Name + ".tsc"));
         spacecraft.Clock.Write(clock);
@@ -443,8 +442,8 @@ public sealed class WriteKernelsTests : IDisposable
     [Fact]
     public void WriteKernels_TwoSpacecraftIntoOneDirectory_BothLoaded_EachDisposeUnloadsItsOwn()
     {
-        var first = Propagated(-9313, "VV");
-        var second = Propagated(-9314, "VV");
+        var first = Propagated(-9313, "RK78");
+        var second = Propagated(-9314, "RK78");
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "shared"));
 
         var a = first.WriteKernels(target, PropagationWindow, KernelStep);
@@ -480,8 +479,8 @@ public sealed class WriteKernelsTests : IDisposable
     [Fact]
     public void WriteKernels_OfANameAnotherLoadedSetDefines_IsRefused_UntilThatSetIsUnloaded()
     {
-        var first = Propagated(-9316, "VV");
-        var second = Propagated(-9317, "VV", "WK9316_CAM");
+        var first = Propagated(-9316, "RK78");
+        var second = Propagated(-9317, "RK78", "WK9316_CAM");
         var firstTarget = new DirectoryInfo(Path.Combine(_root.FullName, "first"));
         var secondTarget = new DirectoryInfo(Path.Combine(_root.FullName, "second"));
 
@@ -525,8 +524,8 @@ public sealed class WriteKernelsTests : IDisposable
     [Fact]
     public void WriteKernels_OfANameWhoseKernelTheUserUnloaded_IsWritten()
     {
-        var first = Propagated(-9318, "VV");
-        var second = Propagated(-9319, "VV", "WK9318_SPEC");
+        var first = Propagated(-9318, "RK78");
+        var second = Propagated(-9319, "RK78", "WK9318_SPEC");
         using var a = first.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "first")), PropagationWindow, KernelStep);
         var spec = a.Instruments.Single(x => x.Instrument.Name == "SPEC");
         SpiceApi.Instance.UnloadKernels(spec.Frame);
@@ -555,11 +554,11 @@ public sealed class WriteKernelsTests : IDisposable
     {
         var (first, second, file, expected) = kind switch
         {
-            "spacecraft-over-instrument" => (Propagated(-9401, "VV"), Propagated(-9402, "VV", "WK9401_CAM"), "WK9401_CAM.tf",
+            "spacecraft-over-instrument" => (Propagated(-9401, "RK78"), Propagated(-9402, "RK78", "WK9401_CAM"), "WK9401_CAM.tf",
                 "the frame WK9401_CAM relative to WK9401_FRAME"),
-            "instrument-over-spacecraft" => (Propagated(-9403, "VV", "WK9404_CAM"), Propagated(-9404, "VV"), "WK9404_CAM.tf",
+            "instrument-over-spacecraft" => (Propagated(-9403, "RK78", "WK9404_CAM"), Propagated(-9404, "RK78"), "WK9404_CAM.tf",
                 "the frame WK9404_CAM_FRAME"),
-            _ => (Propagated(-9406, "VV", "WK9405_X", ("Y", -9407999)), Propagated(-9405, "VV", null, ("X_Y", -9407999)), "WK9405_X_Y.tf",
+            _ => (Propagated(-9406, "RK78", "WK9405_X", ("Y", -9407999)), Propagated(-9405, "RK78", null, ("X_Y", -9407999)), "WK9405_X_Y.tf",
                 "the frame WK9405_X_Y relative to WK9405_X_FRAME")
         };
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "shared"));
@@ -584,10 +583,10 @@ public sealed class WriteKernelsTests : IDisposable
     [Fact]
     public void WriteKernels_TheSameSpacecraftWithItsInstrumentsRenumbered_ReplacesItsFiles()
     {
-        var first = Propagated(-9409, "VV", null, ("A", -9409100), ("B", -9409101));
+        var first = Propagated(-9409, "RK78", null, ("A", -9409100), ("B", -9409101));
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "renumbered"));
         first.WriteKernels(target, PropagationWindow, KernelStep).Dispose();
-        var again = Propagated(-9409, "VV", null, ("B", -9409100), ("A", -9409101));
+        var again = Propagated(-9409, "RK78", null, ("B", -9409100), ("A", -9409101));
 
         using var kernels = again.WriteKernels(target, PropagationWindow, KernelStep);
 
@@ -602,7 +601,7 @@ public sealed class WriteKernelsTests : IDisposable
     [Fact]
     public void WriteKernels_OverAFileThatDefinesNoObject_ReplacesIt()
     {
-        var spacecraft = Propagated(-9408, "VV");
+        var spacecraft = Propagated(-9408, "RK78");
         var target = Directory.CreateDirectory(Path.Combine(_root.FullName, "plain"));
         File.WriteAllText(Path.Combine(target.FullName, "WK9408.tf"), "Notes, no kernel.\n");
         File.WriteAllText(Path.Combine(target.FullName, "WK9408_CAM.ti"), "KPL/IK\n\\begindata\n\\begintext\n");
@@ -629,10 +628,10 @@ public sealed class WriteKernelsTests : IDisposable
     {
         var (a, b) = kind switch
         {
-            "instrument-frame-id" => (Propagated(-9410, "VV", null, ("X", -9411000)), Propagated(-9411, "VV")),
-            "instrument-naif-id" => (Propagated(-9412, "VV", null, ("X", -9413)), Propagated(-9413, "VV")),
-            "spacecraft-frame-id" => (Propagated(-94, "VV"), Propagated(-94000, "VV")),
-            _ => (Propagated(-9418, "VV", null, ("X", -9419999)), Propagated(-9420, "VV", null, ("Y", -9419999)))
+            "instrument-frame-id" => (Propagated(-9410, "RK78", null, ("X", -9411000)), Propagated(-9411, "RK78")),
+            "instrument-naif-id" => (Propagated(-9412, "RK78", null, ("X", -9413)), Propagated(-9413, "RK78")),
+            "spacecraft-frame-id" => (Propagated(-94, "RK78"), Propagated(-94000, "RK78")),
+            _ => (Propagated(-9418, "RK78", null, ("X", -9419999)), Propagated(-9420, "RK78", null, ("Y", -9419999)))
         };
         var firstTarget = new DirectoryInfo(Path.Combine(_root.FullName, "first"));
         var secondTarget = new DirectoryInfo(Path.Combine(_root.FullName, "second"));
@@ -662,8 +661,8 @@ public sealed class WriteKernelsTests : IDisposable
     [Fact]
     public void WriteKernels_TwoSetsOfDistinctCodes_InTwoDirectories_AreBothWritten()
     {
-        var first = Propagated(-9421, "VV", null, ("X", -9421500));
-        var second = Propagated(-9422, "VV", null, ("Y", -9422500));
+        var first = Propagated(-9421, "RK78", null, ("X", -9421500));
+        var second = Propagated(-9422, "RK78", null, ("Y", -9422500));
         using var a = first.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "first")), PropagationWindow, KernelStep);
         using var b = second.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "second")), PropagationWindow, KernelStep);
         var loaded = Loaded();
@@ -840,8 +839,8 @@ public sealed class WriteKernelsTests : IDisposable
     public void WriteKernels_BesideKernelsThatDefineNoNameOrCodeOtherwise_IsWritten()
     {
         var shared = new DirectoryInfo(Path.Combine(_root.FullName, "disjoint"));
-        Propagated(-9444, "VV").WriteKernels(shared, PropagationWindow, KernelStep).Dispose();
-        var second = Propagated(-9445, "VV");
+        Propagated(-9444, "RK78").WriteKernels(shared, PropagationWindow, KernelStep).Dispose();
+        var second = Propagated(-9445, "RK78");
         second.WriteKernels(shared, PropagationWindow, KernelStep).Dispose();
         second.WriteKernels(shared, PropagationWindow, KernelStep).Dispose();
 
@@ -852,7 +851,7 @@ public sealed class WriteKernelsTests : IDisposable
         Assert.True(File.Exists(Path.Combine(removed.FullName, "WK9446_B.ti")));
 
         var copied = new DirectoryInfo(Path.Combine(_root.FullName, "copied"));
-        var spacecraft = Propagated(-9447, "VV");
+        var spacecraft = Propagated(-9447, "RK78");
         spacecraft.WriteKernels(copied, PropagationWindow, KernelStep).Dispose();
         var archive = copied.CreateSubdirectory("archive");
         foreach (var file in copied.GetFiles().Where(x => x.Extension is ".tf" or ".ti"))
@@ -1059,7 +1058,7 @@ public sealed class WriteKernelsTests : IDisposable
     [Fact]
     public void WriteKernels_AgainAfterDispose_ReplacesTheFiles_AndSpiceReadsTheNewOnes()
     {
-        var spacecraft = Propagated(-9315, "VV");
+        var spacecraft = Propagated(-9315, "RK78");
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "again"));
         spacecraft.WriteKernels(target, PropagationWindow, KernelStep).Dispose();
         var before = File.ReadAllBytes(Path.Combine(target.FullName, spacecraft.Name + ".bsp"));
@@ -1069,7 +1068,7 @@ public sealed class WriteKernelsTests : IDisposable
         var fiveMinutes = new Window(Start, Start.AddMinutes(5.0));
         spacecraft.Propagate(fiveMinutes, new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
+            Integrator = RK78IntegratorOptions.Default,
             ThirdBodies = [earth, new CelestialBody(Stars.Sun)]
         });
 
@@ -1091,7 +1090,7 @@ public sealed class WriteKernelsTests : IDisposable
     {
         // IC-4 of the lot plan: the user's directory entry takes the handle's files; Dispose unloads them and replaces the
         // entry by its other files, as UnloadKernels of a file inside it does
-        var spacecraft = Propagated(-9316, "VV");
+        var spacecraft = Propagated(-9316, "RK78");
         var parent = Directory.CreateDirectory(Path.Combine(_root.FullName, "parent"));
         var user = new FileInfo(Path.Combine(parent.FullName, "user.tk"));
         File.WriteAllText(user.FullName, "KPL/PCK\n\\begindata\nIOA_WK_PARENT = 1\n\\begintext\n");
@@ -1123,7 +1122,7 @@ public sealed class WriteKernelsTests : IDisposable
     [Fact]
     public void WriteKernels_OfAKernelBackedSpacecraft_IsRefused()
     {
-        var spacecraft = Propagated(-9318, "VV");
+        var spacecraft = Propagated(-9318, "RK78");
         using var kernels = spacecraft.WriteKernels(new DirectoryInfo(Path.Combine(_root.FullName, "source")), PropagationWindow, KernelStep);
         var twin = new Spacecraft(spacecraft.NaifId, spacecraft.Name, Start, 1000.0, 3000.0, new Clock(spacecraft.Name + "_CLK", 65536));
 
@@ -1163,7 +1162,7 @@ public sealed class WriteKernelsDeletedDirectoryTests : IDisposable
     public void Dispose_AfterTheDirectoryIsDeleted_UnloadsEverything()
     {
         // #673: the unloads of one pass repair each other's failures on the deleted text kernels
-        var spacecraft = WriteKernelsTests.Propagated(-9317, "VV");
+        var spacecraft = WriteKernelsTests.Propagated(-9317, "RK78");
         var target = new DirectoryInfo(Path.Combine(_root.FullName, "deleted"));
         var kernels = spacecraft.WriteKernels(target, WriteKernelsTests.PropagationWindow, WriteKernelsTests.KernelStep);
         var files = kernels.Files.ToArray();

@@ -112,7 +112,7 @@ public class ScenarioCentralBodyTests
         scenario.AddSpacecraft(spacecraft);
         var options = new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromTicks(1) },
+            Integrator = RK78IntegratorOptions.Default,
             AtmosphericDrag = true
         };
 

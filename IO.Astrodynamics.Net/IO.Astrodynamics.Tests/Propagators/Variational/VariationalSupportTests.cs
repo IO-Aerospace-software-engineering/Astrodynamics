@@ -42,11 +42,12 @@ public class VariationalSupportTests : IClassFixture<PartialsTestCases>
             Frames.Frame.ICRF);
 
     [Fact]
-    public void EnableVariationalEquations_WithVelocityVerlet_Throws()
+    public void EnableVariationalEquations_WithAnIntegratorOutsideTheLibrary_Throws()
     {
-        // Arrange: the default integrator of the propagator is Velocity-Verlet
+        // Arrange
         var state = PartialsTestCases.State(PartialsTestCases.Leo400, _cases.Earth);
-        var propagator = new CentralBodyPropagator(new TimeSystem.Window(Start, Start.AddHours(1.0)), PartialsTestCases.Spacecraft(state), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, ThirdBodies = new CelestialItem[] { _cases.Earth } });
+        var propagator = new CentralBodyPropagator(new TimeSystem.Window(Start, Start.AddHours(1.0)), PartialsTestCases.Spacecraft(state), 
+            OutsideIntegrator.PointMass(_cases.Earth, 10.0));
 
         // Act
         var exception = Assert.Throws<NotSupportedException>(() =>
@@ -54,7 +55,7 @@ public class VariationalSupportTests : IClassFixture<PartialsTestCases>
 
         // Assert
         Assert.Contains("RK78Integrator", exception.Message);
-        Assert.Contains(nameof(VVIntegrator), exception.Message);
+        Assert.Contains(nameof(OutsideIntegrator), exception.Message);
     }
 
     [Fact]

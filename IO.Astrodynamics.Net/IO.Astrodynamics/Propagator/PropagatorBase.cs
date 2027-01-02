@@ -304,7 +304,7 @@ public abstract class PropagatorBase : IPropagator
     /// <remarks>
     /// With <see cref="VariationalOptions.PropagateCovariance"/>, P0 is the covariance of
     /// <see cref="ILocalizable.InitialOrbitalParameters"/> of the spacecraft, as a state vector, which must be given at the start of the
-    /// window: the propagator does not carry a covariance from another epoch. It is in the frame of the propagation,
+    /// window, or at the epoch of the state that the run carries to it (<see cref="PropagationOptions.CarryInitialState"/>). It is in the frame of the propagation,
     /// which is that of the initial orbital parameters, and relative to their observer; moving the origin to the central
     /// body is a translation by a known ephemeris, of Jacobian I, which leaves P0 unchanged.
     /// </remarks>
@@ -454,8 +454,9 @@ public abstract class PropagatorBase : IPropagator
         {
             throw InitialCovarianceError(participant,
                 $"The initial covariance is given at {initial.Epoch.ToTdb()}, and the propagation starts at " +
-                $"{start}: the propagator does not carry a covariance from another epoch. Start the window " +
-                "at the epoch of the initial orbital parameters.");
+                $"{start}: without PropagationOptions.CarryInitialState, or with an integrator of your " +
+                "own, a covariance is not carried from another epoch. Start the window at the epoch of the initial orbital " +
+                "parameters, or leave CarryInitialState true.");
         }
 
         var reason = InitialCovarianceRejection(initialCovariance ?? covariance.Value, out var symmetrized);

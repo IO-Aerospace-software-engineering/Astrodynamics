@@ -66,14 +66,15 @@ The flag members of 10.x that took covariance options (the builder's `WithCovari
 of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationTask.CovariancePropagation`,
 `Scenario.SimulateAsync`) were removed in 11.0.0 (R07 of #668): the options take them.
 
-- The integrator must be RK7(8) (`RK78IntegratorOptions`, an `RK78Integrator`). Any other, Velocity-Verlet included,
+- The integrator must be RK7(8) (`RK78IntegratorOptions`, an `RK78Integrator`). An integrator outside the library
   throws `NotSupportedException` for explicit options; under Auto it propagates no covariance and says why.
 - Null options mean "off" in the constructor that takes an integrator holding its forces.
 - On the options entry points, a null `PropagationOptions.CovariancePropagation` means **Auto** (R06 of
   [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), structuring choice 3, decided by
   S. Guillet, 2026-11-19): the covariance of the initial orbital parameters is propagated in
-  `CovariancePropagationMode.Covariance`, without process noise or consider parameters, when the integrator is RK7(8) and
-  the covariance is given at the start of the window. A covariance at another epoch, under Velocity-Verlet, or none, is
+  `CovariancePropagationMode.Covariance`, without process noise or consider parameters, when the integrator is RK7(8),
+  from the date of the state, whatever it is (since 14.0.0; [A state inside the window](propagators.md#a-state-inside-the-window)).
+  With `CarryInitialState` false, a covariance at another epoch than the start of the window is
   not propagated, and `GetCovariance` says why in its message. A covariance that is not symmetric and positive
   semi-definite throws `InvalidOperationException` naming `StateVector.WithRemediatedCovariance()` and
   `CovariancePropagationOptions.None`. Auto resolves to exactly the options of an explicit request,
@@ -509,9 +510,9 @@ gives the implementation, the tests and the citation status of each equation.
   as `ApogeeHeightManeuver` does at its perigee, removes part of the deviation: in the eclipsing LEO case of the
   validation, Φ after the burn differs from that of the retargeted maneuver by 0.23 to 0.48 per block (Φ against the
   open-loop reference: 3.2e-8 at most per block).
-- **P0 at the start of the window.** By default, `Propagate` does not carry a covariance from another epoch. With
-  `PropagationOptions.CarryInitialState` it takes the covariance at the date of the state, whatever that date, and Φ and Ψ count
-  from there in both directions ([A state inside the window](propagators.md#a-state-inside-the-window)). From a later one,
+- **P0 at the date of the state.** `Propagate` takes the covariance at the date of the state, whatever that date, and Φ and Ψ count
+  from there in both directions ([A state inside the window](propagators.md#a-state-inside-the-window)); with
+  `PropagationOptions.CarryInitialState` false, at the start of the window only. From a later state,
   `Spacecraft.PropagateBackward` carries the state and its covariance back to the start, P = Φ P0 Φᵀ + Ψc Pp Ψcᵀ with Φ and
   Ψ counted from the epoch of the state, without process noise ([Going back in time](propagators.md#going-back-in-time)). A
   covariance carried there and back over 3 days comes within 3e-5 of its standard deviations in LEO at the default tolerance.
@@ -567,7 +568,7 @@ var maneuver = new ApogeeHeightManeuver(7000000.0, engine, epoch, TimeSpan.Zero,
 ## An Initial Covariance Without Activation
 
 When the initial orbital parameters carry a covariance and the propagation is not activated
-(`CovariancePropagationOptions.None`, or Auto with Velocity-Verlet or a covariance at another epoch than the start of
+(`CovariancePropagationOptions.None`, or Auto with `CarryInitialState` false and a covariance at another epoch than the start of
 the window), the covariance stays on the
 initial orbital parameters, the states of the solution carry none, and no partial derivative is evaluated: the propagation costs
 and allocates the same as without the initial covariance, and gives the same states bit for bit

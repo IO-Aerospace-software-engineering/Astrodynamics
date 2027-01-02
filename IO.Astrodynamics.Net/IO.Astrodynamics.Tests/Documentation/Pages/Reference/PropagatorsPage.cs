@@ -162,7 +162,6 @@ internal static class PropagatorsPage
         var window = new Window(state.Epoch.AddDays(-1.0), state.Epoch.AddDays(1.0));
         var solution = spacecraft.Propagate(window, new PropagationOptions
         {
-            CarryInitialState = true,
             Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
             ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody],
             Geopotential = GeopotentialModelParameters.Egm2008(20),

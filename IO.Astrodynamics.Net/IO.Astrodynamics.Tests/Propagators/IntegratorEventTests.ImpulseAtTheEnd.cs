@@ -34,37 +34,14 @@ public partial class IntegratorEventTests
     // ------------------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// An <see cref="ApogeeHeightManeuver"/> at the perigee (TT 2 963.19 s) whose crossing falls in the last step: the
-    /// impulse executes (ΔV, fuel, <c>ExecutedManeuvers</c>) and the solution ends with the state after it, a last segment of
-    /// zero length at the burn (#575: it ended with the state before, 7 829.380 m/s where the record held a burn).
-    /// <c>GetStateVector</c>, <c>InterpolateAt</c> and <c>GetEphemeris</c> at the end are the state before plus the ΔV, the
-    /// closed form of the burn. Velocity-Verlet at 1 s over 2 963.5 s and 2 964 s; at 10 s over 2 970 s.
-    /// </summary>
-    [Theory]
-    [InlineData("VV1", 2964.0)]
-    [InlineData("VV1", 2963.5)]
-    [InlineData("VV10", 2970.0)]
-    public void ImpulseInTheLastStep_TheSolutionEndsWithTheStateAfterIt(string integratorName, double length)
-    {
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
-        var (spacecraft, engine) = NewSpacecraft(-7931, MinimumEpochGateTests.Orbit(earth, System.Math.PI));
-        var maneuver = new ApogeeHeightManeuver(8378137.0, engine, S, TimeSpan.Zero, earth);
-        spacecraft.SetManeuvers(maneuver);
-        var window = new Window(S, MinimumEpochGateTests.GateAtTt(length));
-        double massBefore = spacecraft.GetTotalMass();
-        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(integratorName), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
-
-        AssertEndsAfterTheBurn(spacecraft, maneuver, solution, window, massBefore, earth);
-    }
-
-    /// <summary>
-    /// A time-like user impulse whose root is the end of the window, TT 3 000 s, through RK7(8) adaptive and fixed-step and
-    /// Velocity-Verlet: it fires at the end and the solution ends with the state after it (#575).
+    /// A time-like user impulse whose root is the end of the window, TT 3 000 s, through RK7(8) adaptive and fixed-step: it
+    /// executes (ΔV, fuel, <c>ExecutedManeuvers</c>) and the solution ends with the state after it, a last segment of zero
+    /// length at the burn (#575: it ended with the state before). <c>GetStateVector</c>, <c>InterpolateAt</c> and
+    /// <c>GetEphemeris</c> at the end are the state before plus the ΔV, the closed form of the burn.
     /// </summary>
     [Theory]
     [InlineData("RK")]
     [InlineData("RKf10")]
-    [InlineData("VV10")]
     public void ImpulseAtTheWindowEnd_TheSolutionEndsWithTheStateAfterIt(string integratorName)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
@@ -80,24 +57,27 @@ public partial class IntegratorEventTests
     }
 
     /// <summary>
-    /// The same burn in the last step through the public constructor of <see cref="CentralBodyPropagator"/> that takes a
-    /// bare <see cref="IIntegrator"/>, one that returns a segment of no step for a duration of zero (as the
-    /// <c>while (t &lt; duration)</c> loop of the Velocity-Verlet integrator did before 11.0.0): the propagator completes that
+    /// The same burn through the public constructor of <see cref="CentralBodyPropagator"/> that takes a
+    /// bare <see cref="IIntegrator"/>, one that returns a segment of no step for a duration of zero: the propagator completes that
     /// segment with one step of zero length, which holds the state after the burn, so that the solution still ends with it
     /// and <c>InterpolateAt</c> at the end does not throw (#575: it threw "Segment contains no steps.", and the last output
     /// held the state before the burn).
     /// </summary>
     [Fact]
-    public void ImpulseInTheLastStep_ACustomIntegratorWithoutAStepAtZeroDuration_TheSolutionEndsWithTheStateAfterIt()
+    public void ImpulseAtTheWindowEnd_ACustomIntegratorWithoutAStepAtZeroDuration_TheSolutionEndsWithTheStateAfterIt()
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
         var (spacecraft, engine) = NewSpacecraft(-7933, MinimumEpochGateTests.Orbit(earth, System.Math.PI));
-        var maneuver = new ApogeeHeightManeuver(8378137.0, engine, S, TimeSpan.Zero, earth);
+        var end = MinimumEpochGateTests.GateAtTt(3000.0);
+        // Just before the end: an integrator of one's own counts TDB seconds within the duration in TT seconds, microseconds
+        // apart. It is placed at the end by the integrator below
+        var maneuver = new TimeLikeImpulse(earth, S, engine, end.AddSeconds(-5e-5), 1.0);
         spacecraft.SetManeuvers(maneuver);
-        var window = new Window(S, MinimumEpochGateTests.GateAtTt(2964.0));
+        var window = new Window(S, end);
         double massBefore = spacecraft.GetTotalMass();
-        var integrator = new NoStepAtZeroDuration(new VVIntegrator([new GravitationalAcceleration(earth)], TimeSpan.FromSeconds(1.0),
-            spacecraft.InitialOrbitalParameters.ToStateVector()));
+        var inner = new RK78Integrator(10.0);
+        inner.AddForce(new GravitationalAcceleration(earth));
+        var integrator = new NoStepAtZeroDuration(inner);
         var propagator = new CentralBodyPropagator(window, spacecraft, integrator);
         var solution = propagator.Propagate();
 
@@ -112,29 +92,19 @@ public partial class IntegratorEventTests
     /// opened held the state after it at every epoch of the margin, decision 90 of #668, 7.829 m off its motion at 1 ms in
     /// LEO). The reference is the two-body motion of the state after the burn, the state before plus the ΔV of the record
     /// (the closed form of an impulse; the forces are the Earth's point mass); the read at the end itself is that state
-    /// (#575). An <see cref="ApogeeHeightManeuver"/> at the perigee in the last step of Velocity-Verlet at 1 s and 10 s, and
-    /// RK7(8) over a window that ends at the burn it finds in a longer run.
+    /// (#575). An <see cref="ApogeeHeightManeuver"/> at the perigee, over a window that ends at the burn it finds in a longer run.
     /// </summary>
     [Theory]
-    [InlineData("VV1", 2964.0)]
-    [InlineData("VV10", 2970.0)]
-    [InlineData("RK", 0.0)]
-    public void ALightTimeReadPastAnImpulseAtTheEnd_ReadsTheStateAfterIt(string integratorName, double length)
+    [InlineData("RK")]
+    [InlineData("RKf10")]
+    public void ALightTimeReadPastAnImpulseAtTheEnd_ReadsTheStateAfterIt(string integratorName)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
-        Window window;
-        if (length > 0.0)
-        {
-            window = new Window(S, MinimumEpochGateTests.GateAtTt(length));
-        }
-        else
-        {
-            // RK7(8) puts the burn at the root of its g-function: a first run finds it, the second ends there
-            var (probe, probeEngine) = NewSpacecraft(-7935, MinimumEpochGateTests.Orbit(earth, System.Math.PI));
-            probe.SetManeuvers(new ApogeeHeightManeuver(8378137.0, probeEngine, S, TimeSpan.Zero, earth));
-            var probeSolution = probe.Propagate(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), new PropagationOptions { Integrator = NewIntegrator(integratorName), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
-            window = new Window(S, probeSolution.Segments[1].BaseEpoch);
-        }
+        // The burn is at the root of its g-function: a first run finds it, the second ends there
+        var (probe, probeEngine) = NewSpacecraft(-7935, MinimumEpochGateTests.Orbit(earth, System.Math.PI));
+        probe.SetManeuvers(new ApogeeHeightManeuver(8378137.0, probeEngine, S, TimeSpan.Zero, earth));
+        var probeSolution = probe.Propagate(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), new PropagationOptions { Integrator = NewIntegrator(integratorName), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        var window = new Window(S, probeSolution.Segments[1].BaseEpoch);
 
         var (spacecraft, engine) = NewSpacecraft(-7934, MinimumEpochGateTests.Orbit(earth, System.Math.PI));
         var maneuver = new ApogeeHeightManeuver(8378137.0, engine, S, TimeSpan.Zero, earth);
@@ -172,11 +142,11 @@ public partial class IntegratorEventTests
     }
 
     /// <summary>The read up to 20 ms past an impulse at the end against the two-body motion of the state after it, m (#955,
-    /// C7): 1.473e-8 m on Linux x64, Windows x64 and macOS arm64 alike (Velocity-Verlet at 1 s, 20 ms; CI run 48881200296, 2026-12-11), the
+    /// C7): 1.473e-8 m on Linux x64, Windows x64 and macOS arm64 alike (CI run 48881200296, 2026-12-11, in Velocity-Verlet at 1 s, the integrator removed in 14.0.0, 20 ms), the
     /// rounding of the stepped state; twice the worst, rounded up.</summary>
     internal const double PastAnImpulseAtTheEnd = 3.0e-8;
 
-    /// <summary>The velocity of the same, m/s: 1.017e-11 m/s on the three platforms alike (Velocity-Verlet at 10 s, 20 ms;
+    /// <summary>The velocity of the same, m/s: 1.017e-11 m/s on the three platforms alike (Velocity-Verlet at 10 s, removed in 14.0.0, 20 ms;
     /// CI run 48881200296, 2026-12-11); twice the worst, rounded up.</summary>
     internal const double PastAnImpulseAtTheEndVelocity = 2.1e-11;
 
@@ -190,7 +160,8 @@ public partial class IntegratorEventTests
     /// it, rounded up.</summary>
     internal const double OpmFuelAgainstMassDrop = 2.9e-13;
 
-    /// <summary>A bare <see cref="IIntegrator"/> that returns a segment of no step for a duration of zero or less.</summary>
+    /// <summary>A bare <see cref="IIntegrator"/> that returns a segment of no step for a duration of zero or less, and an event within
+    /// 0.1 ms of the end of its duration at that end.</summary>
     private sealed class NoStepAtZeroDuration(IIntegrator inner) : IIntegrator
     {
         internal int ZeroDurationCalls { get; private set; }
@@ -202,7 +173,13 @@ public partial class IntegratorEventTests
         {
             if (duration > 0.0)
             {
-                return inner.IntegrateSegment(startPosition, startVelocity, baseEpoch, duration, eventDetectors);
+                var result = inner.IntegrateSegment(startPosition, startVelocity, baseEpoch, duration, eventDetectors);
+                return result.Event is { } found && duration - found.EventTime < 1e-4
+                    ? new IntegrationResult(result.Segment, found with
+                    {
+                        EventTime = duration, EventPosition = result.Segment.Steps[^1].EndPosition, EventVelocity = result.Segment.Steps[^1].EndVelocity
+                    })
+                    : result;
             }
 
             ZeroDurationCalls++;

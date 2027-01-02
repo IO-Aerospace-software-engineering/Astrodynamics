@@ -28,7 +28,7 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// <see cref="NullReferenceException"/> from the first step (no observer, frame, evaluation state or RK7(8) stages). The
 /// propagator initializes it again at the start of every run (#782, decisions 22 and 23 of lot L4 of #668, decided by
 /// S. Guillet, 2026-11-22), so an <see cref="IIntegrator.Initialize"/> by the caller between construction and
-/// <see cref="PropagatorBase.Propagate"/> has no effect on the run, under both integrators.
+/// <see cref="PropagatorBase.Propagate"/> has no effect on the run, under RK7(8).
 /// </summary>
 /// <remarks>
 /// The last state, and Φ when it is propagated, are checked against the two-body closed form (<see cref="KeplerianStm"/>)
@@ -58,10 +58,9 @@ public class IntegratorInitializationTests
 
     // Thresholds twice the worst of the MEASURE lines over Linux x64, Windows x64 and macOS arm64, the same on the three
     // (CI run 43745883709, 2026-11-15), rounded up at the second significant digit. RK7(8) at 1e-10 about the Earth: 9.947e-5 m (ICRF, with and without Φ, and ECLIPJ2000); at 1e-12
-    // about the Sun over a day: 1.221e-4 m; Velocity-Verlet at 1 s: 15.89 m, its truncation (1589 m at 10 s, h²)
+    // about the Sun over a day: 1.221e-4 m
     private const double Rk78KeplerThreshold = 2.0e-4;
     private const double SsbKeplerThreshold = 2.5e-4;
-    private const double VvKeplerThreshold = 3.2e1;
     // Φ of RK7(8) at 1e-10 at the end of the hour against the two-body closed form, the worst relative 3×3 block:
     // 6.970e-11 on each of Linux x64, Windows x64 and macOS arm64 (CI run 43745883709, 2026-11-15); twice that, rounded
     // up at the second significant digit
@@ -81,7 +80,7 @@ public class IntegratorInitializationTests
     {
         Integrator integrator = kind == "RK78"
             ? new RK78Integrator(1e-10, 1e-10)
-            : new VVIntegrator(TimeSpan.FromSeconds(1.0));
+            : new RK78Integrator(10.0);
         integrator.AddForce(new GravitationalAcceleration(body));
         return integrator;
     }
@@ -115,7 +114,7 @@ public class IntegratorInitializationTests
     {
         { "RK78", false },
         { "RK78", true },
-        { "VV", false }
+        { "RKf10", false }
     };
 
     [Theory]
@@ -136,7 +135,7 @@ public class IntegratorInitializationTests
         double elapsed = PropagationTimeArgument.Tt.SecondsBetween(window.StartDate, window.EndDate);
         double error = KeplerError(initial, solution, window, elapsed);
         _output.WriteLine($"MEASURE IntegratorInitializationTests {kind} stm={stm}: Kepler {error:E3} m");
-        Assert.True(error <= (kind == "RK78" ? Rk78KeplerThreshold : VvKeplerThreshold), $"{error:E3} m");
+        Assert.True(error <= Rk78KeplerThreshold, $"{error:E3} m");
         if (stm)
         {
             // Φ of the run against Φ of the two-body closed form after the same TT seconds, per 3×3 block
@@ -306,7 +305,6 @@ public class IntegratorInitializationTests
 
     [Theory]
     [InlineData("RK78")]
-    [InlineData("VV")]
     public void WithAnImpulse_ACallerInitializeWithTheInitialState_ChangesNothing(string kind)
     {
         // Arrange: an apogee raise at the next perigee, about 1.6 h after the start; the integrator re-initialized after
@@ -354,7 +352,7 @@ public class IntegratorInitializationTests
 
     /// <summary>
     /// An <see cref="IIntegrator.Initialize"/> by the caller after construction with another frame or another observer
-    /// than the propagation's has no effect on the run, under RK7(8) and Velocity-Verlet (#782, decision 23 of lot L4 of
+    /// than the propagation's has no effect on the run (#782, decision 23 of lot L4 of
     /// #668): the propagator initializes its integrator with its initial state at the start of every run. ECLIPJ2000 on an
     /// ICRF propagation about an EGM2008 10×10 Earth over 2 h (the options constructor); the state about the solar system
     /// barycenter of a spacecraft in SSB mode, propagated about the Sun by an integrator holding the point masses of the
@@ -365,8 +363,6 @@ public class IntegratorInitializationTests
     [Theory]
     [InlineData("RK78", "ECLIPJ2000")]
     [InlineData("RK78", "SSB")]
-    [InlineData("VV", "ECLIPJ2000")]
-    [InlineData("VV", "SSB")]
     public void ACallerInitializeWithAnotherFrameOrObserver_ChangesNothing(string kind, string state)
     {
         // Arrange
@@ -377,9 +373,7 @@ public class IntegratorInitializationTests
                 var leo = NewLeo(new CelestialBody(PlanetsAndMoons.Earth));
                 return (new CentralBodyPropagator(new Window(Epoch, Epoch.AddHours(2.0)), leo, new PropagationOptions
                 {
-                    Integrator = kind == "RK78"
-                        ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }
-                        : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
+                    Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
                     Geopotential = GeopotentialModelParameters.Egm2008(10),
                     CovariancePropagation = CovariancePropagationOptions.None
                 }), leo);
@@ -392,9 +386,7 @@ public class IntegratorInitializationTests
             var ssb = new Spacecraft(id, $"II{-id}", 100.0, heliocentric.RelativeTo(Barycenters.SolarSystemBarycenter, Aberration.None).ToStateVector(), 10000.0,
                 new Clock($"iiclk{-id}", 65536), 10.0, 2.2);
             // The gravity of the Sun and of the Earth as point masses about the observer of the state
-            Integrator integrator = kind == "RK78"
-                ? new RK78Integrator(1e-12, 1e-12)
-                : new VVIntegrator(TimeSpan.FromMinutes(10.0));
+            var integrator = new RK78Integrator(1e-12, 1e-12);
             integrator.AddForce(new GravitationalAcceleration(sun));
             integrator.AddForce(new GravitationalAcceleration(PlanetsAndMoons.EarthBody));
             return (new CentralBodyPropagator(new Window(Epoch, Epoch.AddDays(2.0)), ssb, integrator), ssb);

@@ -106,7 +106,6 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
             "0E02D318E88565FBD9705D59949E6A9F99465BD65F73A7D1ADE6EC6B64010992",
             "1BC3B0919090BFCEAF8D76834BE61401C1429EEFF652F4D88B958983C6BE0BB3"
         },
-        ["velocity-verlet-drag-srp"] = new[] { "C2D39856C224BA37E58099484AA6CDC54DC7993D371D205CD64E3F63E461121F" },
         ["moon-central-body"] = new[] { "D95FF93A3A67366A06C5E21AF3056FD8CBD5372339E5BC87F27409A7ED5BED60" },
         ["degree-70-polar"] = new[] { "114F9CC05B66B214233ACAE23E7E7EBF261288E00E4B4D09BFA7F802D5C992BC" },
         ["degree-70-field-at-the-pole"] = new[] { "E179E842BAB4425F6D0946C76CE33C6F2AB812C723CC7404747AD329C743500F" },
@@ -167,7 +166,6 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
             case "ssb-near-the-earth-srp": SsbNearTheEarth(f); break;
             case "maneuvers": Maneuvers(f); break;
             case "covariance-step-control-nrlmsise": CovarianceStepControl(f); break;
-            case "velocity-verlet-drag-srp": VelocityVerlet(f); break;
             case "moon-central-body": MoonCentralBody(f); break;
             case "degree-70-polar": Degree70Polar(f); break;
             case "degree-70-field-at-the-pole": Degree70FieldAtThePole(f); break;
@@ -322,25 +320,6 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
                 Mode = CovariancePropagationMode.Covariance, IncludeInStepControl = true,
                 ConsiderParameters = new ConsiderParameters(dragCoefficientSigma: 0.2, reflectivityCoefficientSigma: 0.1)
             }));
-    }
-
-    private static void VelocityVerlet(BitFingerprint f)
-    {
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, LeoEpoch,
-            GeopotentialModelParameters.Egm2008(20).WithoutTides(), new EarthStandardAtmosphere(), gravitationalParameter: TestHelpers.EarthKernelGm);
-        double r0 = 6800000.0;
-        double v0 = System.Math.Sqrt(earth.GM / r0);
-        var orbit = new StateVector(new Vector3(r0, 0.0, 0.0), new Vector3(0.0, 0.5 * v0, 0.866 * v0), earth, LeoEpoch,
-            Frames.Frame.ICRF);
-        var spacecraft = new Spacecraft(-1102, "FP_VV", 100.0, orbit, 10000.0, new Clock("FP_VV_CLK", 256),
-            sectionalArea: 10.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
-        RunAndRecord(f, new Window(LeoEpoch, LeoEpoch.AddSeconds(6000.0)), spacecraft, new RunSettings(new PropagationOptions
-        {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(2.0) },
-            ThirdBodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody },
-            AtmosphericDrag = true, SolarRadiationPressure = true,
-            CovariancePropagation = CovariancePropagationOptions.None
-        }, TimeSpan.FromSeconds(30.0)));
     }
 
     // A low lunar orbit: the Moon the central body, the Earth and the Sun third bodies, SRP shadowed by the Moon

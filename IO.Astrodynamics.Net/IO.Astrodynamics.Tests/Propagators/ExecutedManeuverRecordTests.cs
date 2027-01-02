@@ -95,7 +95,7 @@ public class ExecutedManeuverRecordTests
 
     private static PropagationOptions Options(Case c, string integrator = "RK") => new()
     {
-        Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
+        Integrator = new RK78IntegratorOptions(),
         ThirdBodies = c.Frame == "SSB" ? [c.Earth, new CelestialBody(Stars.Sun, Frames.Frame.ICRF, S)] : [c.Earth],
         CovariancePropagation = CovariancePropagationOptions.None
     };
@@ -154,11 +154,8 @@ public class ExecutedManeuverRecordTests
                 var before = solution.Segments[impulses - 1];
                 var after = solution.Segments[impulses];
                 LabelAssert.Equal(after.BaseEpoch, record.Epoch);
-                // The velocity before it: at the event time of RK7(8), whose last step may run past it (#574), at the end
-                // of the last step of Velocity-Verlet, integrated again to the event (#572)
-                var velocityBefore = solution.Dynamics != null && before.EventTime is { } eventTime
-                    ? solution.Dynamics.StateAt(before, eventTime).Item2
-                    : before.Steps[^1].EndVelocity;
+                // The velocity before it: at the event time of RK7(8), whose last step may run past it (#574)
+                var velocityBefore = solution.Dynamics.StateAt(before, before.EventTime!.Value).Item2;
                 var jump = after.Steps[0].StartVelocity - velocityBefore;
                 Assert.True((jump - record.DeltaV).Magnitude() < 1e-9, $"jump {jump}, delta-V {record.DeltaV}");
                 // Its OPM block names the frame of the solution, the frame of its delta-V, GCRF about the Earth and ICRF in SSB mode (#763;
@@ -193,11 +190,8 @@ public class ExecutedManeuverRecordTests
 
     [Theory]
     [InlineData("RK", "ICRF")]
-    [InlineData("VV", "ICRF")]
     [InlineData("RK", "ECLIPJ2000")]
-    [InlineData("VV", "ECLIPJ2000")]
     [InlineData("RK", "SSB")]
-    [InlineData("VV", "SSB")]
     public void SpacecraftPropagate_RecordsEveryExecutedManeuver(string integrator, string frame)
     {
         var c = Planned(frame);
@@ -210,7 +204,6 @@ public class ExecutedManeuverRecordTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void TheRecordsOfASolution_DoNotChangeWithALaterRun_OfOnePropagator(string integrator)
     {
         var c = Planned();
@@ -237,7 +230,6 @@ public class ExecutedManeuverRecordTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ABatch_RecordsEveryExecutedManeuver(string integrator)
     {
         var c = Planned();
@@ -256,7 +248,6 @@ public class ExecutedManeuverRecordTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void TheSummaryOfAScenario_IsBuiltFromTheRecords(string integrator)
     {
         var c = Planned();
@@ -293,7 +284,7 @@ public class ExecutedManeuverRecordTests
         LabelAssert.Equal(hull, summary.ManeuverWindow!.Value);
     }
 
-    // A Velocity-Verlet run keeps no solution on the spacecraft: the segments of the same run, by a fresh spacecraft
+    // The segments of the same run, by a fresh spacecraft
     private static PropagationSolution CentralBodyPropagatorRun(Case c, string integrator)
     {
         var twin = Planned(c.Frame, c.Earth);

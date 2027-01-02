@@ -382,9 +382,9 @@ standard atmosphere (its thermosphere at the default solar input, F10.7 130 and 
 default, 100 at most), with [the tides of the solid Earth](force-models.md#the-tides-of-the-earth) since 14.0.0. It writes the kernels of the spacecraft, NAIF identifier `--naif-id` (required, from -2147483 to
 -1, the library's range of a spacecraft; -1000 before
 [#1031](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1031), whatever the spacecraft), and a
-Cosmographia scenario in `--output`, and writes what it wrote ([What propagate writes](#what-propagate-writes)). `--integrator vv --step 1s --cd 0.3` gives the settings of the
-command before 11.0.0, with `--atmosphere standard` for a run with `--drag` about the Earth, and with `--naif-id -1000`
-the identifier it wrote, whose SPK it writes byte for byte. An atmosphere is read by the drag only: `--atmosphere` without `--drag`, or about another centre than the Earth, is
+Cosmographia scenario in `--output`, and writes what it wrote ([What propagate writes](#what-propagate-writes)). `--cd 0.3`, with `--atmosphere standard` for a run with `--drag` about the Earth and `--naif-id -1000`, gives the physical
+settings of the command before 11.0.0; its integrator, Velocity-Verlet, and the option `--integrator` were removed in 14.0.0
+([#1072](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1072)). An atmosphere is read by the drag only: `--atmosphere` without `--drag`, or about another centre than the Earth, is
 an input error, and so are `--drag` about another centre than the Earth and Mars, a `--body` that is the centre, a mass
 or an area of 0 or less, a negative drag coefficient, a name that is not a portable file name (a `/`, `\`, `:` or another character
 Windows refuses, a trailing dot or space, a device name such as CON or NUL; the rule of the
@@ -396,8 +396,7 @@ centre of the body below its polar radius, the smallest of its radii, no frame r
 2026-12-20). The message gives the distance and the radius and recalls that a bare length is in metres:
 `Error: --orbit: the initial position is 7000 m from the centre of EARTH, below its polar radius of 6356751.9 m; a bare
 number is in metres and radians, write 7000km and 51.6deg for km and degrees.` Before, a semi-major axis of 7000 meant as
-kilometres ended with the integrator's message on its tolerances (exit code 1) under RK7(8), wrote states of 1e34 m with
-exit code 0 under `--integrator vv`, and a start at 6000 km ran without a word. A start above the polar radius whose
+kilometres ended with the integrator's message on its tolerances (exit code 1), and a start at 6000 km ran without a word. A start above the polar radius whose
 osculating periapsis, that of the initial orbit, is below it is a reentry, which is legal: the propagation runs, exit
 code 0 when it completes, the standard output unchanged, with one line on the standard error, `Warning: --orbit: the periapsis of the
 initial orbit is 5600000 m from the centre of EARTH, below its polar radius of 6356751.9 m; the trajectory can reach the
@@ -612,10 +611,10 @@ orbital-parameters-converter k 399 "<line 1>,<line 2>" T0 ICRF -t --to-keplerian
 orbital-parameters-converter -K k --from tle --orbit "<line 1>" --orbit "<line 2>" --as keplerian
 
 propagate k Sat 399 "x y z vx vy vz" T0 ICRF B E out -r -a -n 20 100 1 0.3 10 301
-propagate Sat -K k --output out --naif-id -1000 --from state --orbit "x y z vx vy vz" --center 399 --epoch T0 --frame ICRF --begin B --end E --srp --drag --degree 20 --mass 100 --area 1 --body 10 --body 301 --integrator vv --step 1s --cd 0.3 --atmosphere standard
+propagate Sat -K k --output out --naif-id -1000 --from state --orbit "x y z vx vy vz" --center 399 --epoch T0 --frame ICRF --begin B --end E --srp --drag --degree 20 --mass 100 --area 1 --body 10 --body 301 --step 1s --cd 0.3 --atmosphere standard
 
 propagate k Sat 301 "x y z vx vy vz" T0 ICRF B E out
-propagate Sat -K k --output out --naif-id -1000 --from state --orbit "x y z vx vy vz" --center 301 --epoch T0 --frame ICRF --begin B --end E --integrator vv --step 1s --cd 0.3
+propagate Sat -K k --output out --naif-id -1000 --from state --orbit "x y z vx vy vz" --center 301 --epoch T0 --frame ICRF --begin B --end E --step 1s --cd 0.3
 
 find-windows-from-distance-constraint k 399 301 "<" 400000000 B E 1.00:00:00 LT
 find-windows-from-distance-constraint 399 301 -K k --relation "<" --value 400000km --begin B --end E --step 1d --aberration LT
@@ -636,7 +635,7 @@ find-windows-from-illumination-constraint 10 399 10 -K k --fixed-frame ITRF93 --
 Beyond the grammar, a step needs a colon or a unit (`60` was 60 days), the numbers are read in invariant culture,
 the epochs are written in the scale of the input (`--time-scale tdb` for the TDB labels of 10.x), the exit codes are 0,
 1, 2 and 3 (129 for an unknown option and for the help before), no banner precedes the data, and `propagate` runs
-with the library's defaults (`--integrator vv --step 1s --cd 0.3` for the run of 10.x, with `--atmosphere standard` for
+with the library's defaults (`--step 1s --cd 0.3` for the output step and the drag coefficient of 10.x, with `--atmosphere standard` for
 a run with `--drag` about the Earth). A positional argument a command does not take is an input error.
 
 ## Commands
@@ -1009,7 +1008,7 @@ Options:
 
 <!-- generated: astro propagate --help -->
 ```text
-Usage: astro propagate [--output <directory>] [--naif-id <id>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--verbose] [--format <text|csv|json>] [--integrator <rk78|vv>] [--drag] [--srp] [--atmosphere <nrlmsise00|standard>] [--degree <degree>] [--mass <mass>] [--area <area>] [--cd <coefficient>] [--body <body>...] [--help] name
+Usage: astro propagate [--output <directory>] [--naif-id <id>] [--from <state|keplerian|equinoctial|tle>] [--orbit <values>...] [--center <body>] [--epoch <epoch>] [--frame <frame>] [--kernels <path>...] [--eop <file>] [--begin <epoch>] [--end <epoch>] [--step <step>] [--verbose] [--format <text|csv|json>] [--drag] [--srp] [--atmosphere <nrlmsise00|standard>] [--degree <degree>] [--mass <mass>] [--area <area>] [--cd <coefficient>] [--body <body>...] [--help] name
 
 Propagates a spacecraft about its centre and writes its kernels and a Cosmographia scenario
 
@@ -1031,7 +1030,6 @@ Options:
   --step <step>                               Step of the SPK and the CK written: [d.]hh:mm:ss[.f], or a number and s, min, h or d (Default: 60s)
   --verbose                                   Write the trace of an error after its message
   --format <text|csv|json>                    Output format: text (default), one line per field of what was written, with its units, then the option that loads it; csv, a header of field names with their unit, then one row; json, one object of the same fields, the paths absolute
-  --integrator <rk78|vv>                      Integrator: rk78, RK7(8) at 1e-9 (default), or vv, Velocity-Verlet at 1 s
   --drag                                      Atmospheric drag, about the Earth or Mars
   --srp                                       Solar radiation pressure
   --atmosphere <nrlmsise00|standard>          Atmosphere of the Earth for --drag: nrlmsise00, NRLMSISE-00 at nominal space weather (default), or standard, the U.S. Standard Atmosphere 1976; Mars takes its standard atmosphere

@@ -1,6 +1,10 @@
 # Integrators
 
-Integrators advance spacecraft state through time under configured force models. Both integrators share a common interface and produce dense-output records.
+The integrator advances the state of a spacecraft through time under its force models. The library has one, the
+Prince-Dormand RK7(8) ([RK78Integrator](#rk78integrator)), with an adaptive step or a fixed one; `IIntegrator` takes one of your own.
+It is accurate to the tolerance asked, locates the events inside a step, and alone carries a covariance and goes back
+in time. The Velocity-Verlet integrator of the former versions was removed in 14.0.0
+([#1072](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1072); [what replaces it](#velocity-verlet-removed-in-1400)).
 
 ## IIntegrator Interface
 
@@ -23,8 +27,8 @@ The `durationSeconds` of `IntegrateSegment`, `PropagationSegment.DurationSeconds
 `AcceptedStep` and the time of an event count the seconds of the time argument of the propagation: TT about the Earth,
 TDB about any other central body ([#501](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/501),
 [Time & Windows](time-and-windows.md#the-time-argument-of-a-propagation)). The base epoch and the epochs the forces
-receive are TDB labels. The two built-in integrators map the seconds to the epochs through the time argument the
-propagator sets on them. A custom integrator, a bare `IIntegrator` or a subclass of `Integrator` whose
+receive are TDB labels. `RK78Integrator` maps the seconds to the epochs through the time argument the
+propagator sets on it. A custom integrator, a bare `IIntegrator` or a subclass of `Integrator` whose
 `IntegrateSegment` builds its own epochs from `baseEpoch`, keeps TDB seconds about the Earth too: its forces are then
 evaluated up to 3.4e-10 relative in time from the instants of the propagation.
 
@@ -35,7 +39,7 @@ returns no step for it gets that step from the propagator, with the acceleration
 `Integrator`, the end acceleration of the previous segment for a bare `IIntegrator` (a step of zero length is never
 interpolated).
 
-The cancellation token of a propagation ([Propagators](propagators.md#cancellation)) is read by `VVIntegrator` and
+The cancellation token of a propagation ([Propagators](propagators.md#cancellation)) is read by
 `RK78Integrator` at each accepted step, through an internal hook the propagator sets for its run, so the interface does
 not change (R28 of #668); a custom integrator, a bare `IIntegrator` or a subclass of `Integrator`, is stopped by the
 propagator between its segments, never inside one.
@@ -56,11 +60,11 @@ window, and the run returns incomplete, its solution stopped at that event.
 
 ## AcceptedStep
 
-Both integrators record `AcceptedStep` entries containing position, velocity, and acceleration at the start and end of each step. These records enable cubic Hermite interpolation between steps (internal since 11.0.0), which is exact at the step ends only.
+An integrator records `AcceptedStep` entries containing position, velocity, and acceleration at the start and end of each step. These records enable cubic Hermite interpolation between steps (internal since 11.0.0), which is exact at the step ends only.
 
 Between the steps, the states of a propagation depend on the integrator:
 
-- **Velocity-Verlet**: cubic Hermite interpolation of the accepted step.
+- **An integrator outside the library**: cubic Hermite interpolation of the accepted step.
 - **RK7(8)**: the continuous extension of the accepted step that contains the epoch ([#961](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/961), decided by S. Guillet, 2026-12-12; [The continuous extension](#the-continuous-extension-of-rk78)), with the accuracy of the integrator. `PropagationSolution.GetStateVector` and `Sample`, the reads of the propagated spacecraft, its attitude laws and the samples of its SPK read it. The cubic Hermite interpolation is off by up to about 100 m in LEO at the default tolerance, because its error grows as the fourth power of the step size (#363). Inside a run, the location of the events and the state the propagation restarts from after a maneuver keep a shortened RK7(8) step from the start of the accepted step (#363), and so do the burn state of an avoidance option ([Avoidance](avoidance.md)), so that an option is the propagation with its burn, and the variational values of both (Φ, Ψ, Q and the cross covariance of the burn, [#970](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/970), D3); a read at the event that ends a segment is the state the propagation restarted from, so the jump of the reads across an impulse is its ΔV. Φ, Ψ, Q and the covariance read at an epoch are the extension of the variational equations of the step ([below](#the-extension-of-the-variational-equations)), so a read in covariance mode takes its state and its P from one extension.
 
 ### The continuous extension of RK7(8)
@@ -83,7 +87,7 @@ A read inside the step is then a polynomial of degree 8 in θ = (t − t_k)/h_k,
   - **Why reads land there.** About the Earth a run starts at the TDB label of the start of its window and lasts the TT seconds of the window as given. So on a window given in UTC, TT, TAI or GPS, the label of its end (`PropagationSolution.Window.EndDate`) and its end as given land within a tick of the end of the run. Which side depends on the sub-tick roundings of the two labels: 2.6e-8 s before the end on the LEO of `RK78Benchmarks`. With several segments, a read can also land within an ulp of the end on any window.
   - **What a read there is.** The instant asked, from the values the last step stored at its end. The state is its Taylor expansion of order 2, r + v δ + a δ²/2 and v + a δ, with a the acceleration stored at the end. Φ, Ψ, Q, P and the extended covariance take their first-order kinematic step: the position rows move by δ times the velocity rows.
   - **Its accuracy.** Within an ulp of the extension at the same instant: 1.5e-10 m and 1.1e-13 m/s, and 5.6e-14 of the largest term of P (`Rk78WindowEndReadTests`).
-  - **What is unchanged.** The tick after the end still reads the values at the end. Velocity-Verlet keeps the Hermite of its last step, and a segment ended by an event keeps its rule.
+  - **What is unchanged.** The tick after the end still reads the values at the end. An integrator outside the library keeps the Hermite of its last step, and a segment ended by an event keeps its rule.
 - **The source.** P. Stone, Maple worksheets on interpolation for Runge-Kutta schemes, `RKinterp8c.mws`, confirmed by S. Guillet, 2026-12-14. The coefficients are those rklib (J. Williams, BSD-3) carries in `src/rklib_variable_dense.f90`, checked against the order conditions with the tableau of the library ([provenance](covariance-propagation-provenance.md#the-continuous-extension-of-rk78)).
 
 ### The extension of the variational equations
@@ -98,45 +102,9 @@ The variational equations of a propagation in RK7(8), Y = [Φ | Ψ] and Q ([Cova
 - **What moved.** Φ, Ψ, Q and P read inside a step, by the difference of the two errors: on the benchmarks' cases over a day, 8.7e-10 m to 5.5e-6 m on the 1-σ perturbations and at most 1.1e-7 of the scale of P (M2); the Pc of the conjunction analysis with the covariance propagated to TCA by 1e-14 to 3e-10 relative. The values at step ends, the runs and the states do not move.
 - **Its cost.** The reads every 60 s of R2 and R4 over a day cost 0.033 to 0.38 of those of the shortened step, and every hour 0.48 to 0.91 (M3 of the design, a shared Linux x64 container, relative figures); a later read of an extended step evaluates neither the forces nor their partials.
 
-The solution is the trajectory of the propagated spacecraft under both integrators ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S. Guillet, 2026-12-11; [The trajectory](spacecraft.md#the-trajectory)): a read of the spacecraft is the state of the solution at the epoch asked, rotated to ICRF. Within the light time of a corrected read beyond the ends of the solution, RK7(8) takes shortened steps from the end of the last accepted step, its end acceleration as first stage, and back from the start of the first, each sub-step no longer than the accepted step it continues; Velocity-Verlet takes its own steps; an integrator outside the library extrapolates the cubic Hermite of its last step.
-
-## VVIntegrator
-
-`VVIntegrator` is the fixed-step symplectic integrator using the Velocity-Verlet scheme. The options path builds one
-per run from `VVIntegratorOptions` (`PropagationOptions.Integrator`); a `CentralBodyPropagator` built without an
-integrator runs RK7(8) at its defaults (`RK78IntegratorOptions.Default`, R07 of #668).
-
-| Constructor | Description |
-|-------------|-------------|
-| `VVIntegrator(TimeSpan deltaT)` | Fixed step, without forces: no propagator adds forces to an integrator it is given, so add them with `AddForce` first (a propagator given one without forces integrates a straight line) |
-| `VVIntegrator(IEnumerable<ForceBase> forces, TimeSpan deltaT, StateVector initialState)` | Fixed step, forces given directly, initialized at `initialState`; a propagator it is given to initializes it again with the initial state of the propagation at construction and at the start of every run, which replaces `initialState` (#782, decision 23 of lot L4) |
-
-| Property | Description |
-|----------|-------------|
-| `DeltaT` | The configured step (`TimeSpan`); its seconds and their half, the internal `DeltaTs` and `HalfDeltaTs`, public before 11.0.0 (R06 of #668) |
-
-- Symplectic: conserves energy over long durations for conservative systems.
-- Second order: the global error grows with the square of the step (see below), with drag too: the acceleration at the
-  end of a step is evaluated with the predicted end velocity v + h a (#439; the half-step velocity, before 11.0.0, made it
-  of first order with a force that depends on the velocity).
-- Event detection occurs at step boundaries only (no sub-step refinement); the step that holds an event is integrated
-  again to the tick of the label of its end, the state the next segment starts from (#572).
-- Its steps are reserved exactly, and a step whose steps no array can hold is refused when the propagator is built
-  (#864) and by every run before its re-arm (#924); see [The buffers of a segment](#the-buffers-of-a-segment).
-- Its solution is kept as that of RK7(8) since 12.0.0, and the spacecraft reads it
-  ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955); before, it was not kept and the
-  reads interpolated the output states): 160 B per step, 13.8 MB for a spacecraft-day at the default step of 1 s, kept
-  until the next propagation. At the epochs of the former outputs its reads are those outputs, bit for bit.
-
-```csharp
-var integrator = new VVIntegrator(TimeSpan.FromSeconds(1.0));
-```
+The solution is the trajectory of the propagated spacecraft whatever the integrator ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S. Guillet, 2026-12-11; [The trajectory](spacecraft.md#the-trajectory)): a read of the spacecraft is the state of the solution at the epoch asked, rotated to ICRF. Within the light time of a corrected read beyond the ends of the solution, RK7(8) takes shortened steps from the end of the last accepted step, its end acceleration as first stage, and back from the start of the first, each sub-step no longer than the accepted step it continues; an integrator outside the library extrapolates the cubic Hermite of its last step.
 
 ## RK78Integrator
-
-!!! tip "Choosing an integrator"
-    `RK78Integrator` is the default choice for high-fidelity work. Prefer `VVIntegrator`
-    when a fixed step and symplectic energy behaviour matter more than accuracy per step.
 
 `RK78Integrator` implements the Prince-Dormand 7(8) method: a 13-stage, 8th-order integrator with an embedded 7th-order error estimate for adaptive step control.
 
@@ -178,20 +146,6 @@ duration and the step count: 1e-5 s over a day, or over 600 s with Φ. `Integrat
 1e-5 s over 600 s asked for 9.6 GB of steps, and with Φ threw `OverflowException` (2e-4 s: `OutOfMemoryException`), and
 over a day threw `ArgumentOutOfRangeException` before any step.
 
-Velocity-Verlet stores its accepted steps the same way and reserves their exact count, the duration of the segment over
-the step plus 2, computed in double
-([#864](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/864), decided by S. Guillet,
-2026-12-05), which it takes, up to a step of rounding, unless an event ends the segment (beyond about 1e8 steps the sum
-of its steps can drift by a few steps and the list grows): its memory is the run's, 160 B per step (13.8 MB for a day at
-the default 1 s step), and the results are bit for bit those of before. The rule bounds the count, not the memory: a
-step of 1 µs over 600 s, 6e8 steps, still reserves 96 GB and fails with `OutOfMemoryException` after the re-arm; keep a
-step of the order of a second. A window whose steps, ⌈duration / step⌉, an array cannot hold (more than about 2.1e9) is
-refused as in fixed mode, when the propagator is built, before a run re-arms the spacecraft, with an `ArgumentException`
-naming `options` (`integrator` for the constructor of an integrator instance), the step, the duration and the step
-count, and by `IntegrateSegment` (`durationSeconds`) before anything is allocated. Until #864 was fixed the count was
-taken in `int`: a step of one tick over a day threw `ArgumentOutOfRangeException` (`capacity`) after the re-arm, before
-any step.
-
 Every run checks the same rule again before it re-arms the spacecraft, whatever the subclass of `PropagatorBase`, on the
 duration its first segment is given, the longest of the run, so that no segment of a run is refused after the re-arm
 ([#924](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/924)): it is the last of the run's
@@ -202,7 +156,7 @@ refused by its constructor first (`options`, or `integrator`), so its runs meet 
 measure the window as the seconds of its time argument between its TDB labels, within a tick of the first segment's in
 TT, the same in TDB. Until #924 was fixed only those constructors checked: a subclass of your own met the refusal of its
 first segment, by `IntegrateSegment`, after the re-arm, the spacecraft left re-armed and partial. A segment that
-`IntegrateSegment` refuses has accepted no step, in RK7(8) as in Velocity-Verlet since #864: before #924 RK7(8) checked
+`IntegrateSegment` refuses has accepted no step since #924: before, it checked
 its capacity before it reset the end of its last accepted step, which a run never reached (the first segment of a run
 starts from a fresh count, and no later segment is longer than the first), only a call of `IntegrateSegment` of your own
 before the integrator is given to a propagator.
@@ -252,8 +206,8 @@ stars again.
   again up to the earliest zero, located on its cubic Hermite with no force evaluation, before the controller judges
   it; the step after it is at least the rest of the step first attempted. A zero within 1 ms of an end, or that would
   make a step shorter than `MinStep`, does not cut the step; nor does a contact passed twice within one step (a grazing
-  penumbra shorter than the step), nor the point where the shadows of two bodies cross. The fixed-step mode and
-  Velocity-Verlet take their steps across the shadow as before. The cost: each cut computes one step again, so a LEO
+  penumbra shorter than the step), nor the point where the shadows of two bodies cross. The fixed-step mode
+  takes its steps across the shadow. The cost: each cut computes one step again, so a LEO
   day with SRP evaluates the forces about 20 % more at 1e-9 (444 accepted steps instead of 401 to 407, about 534
   computed instead of 438) and about 21 % less at 1e-11 (715 to 720 accepted instead of 801 to 822), where the
   controller rejected many steps across the contacts; a GEO day fewer at both (see
@@ -262,7 +216,7 @@ stars again.
 - **States between the steps**: each state inside a step (`GetStateVector`, `Sample`, a read of the spacecraft) costs one RK7(8) step, 12 force evaluations: its first stage is the acceleration the accepted step stored at its start, the same doubles (#956); a state at a step boundary reads the stored state. Since 12.0.0 a propagation computes no output state (#955): the cost is paid by the reads, 9.3 µs a read over a LEO day with EGM2008 10×10, the Moon and the Sun at the default tolerance, 51 µs with NRLMSISE-00 drag and solar radiation pressure, and the propagation itself took 16.3 ms with the ends only against 29.8 ms with outputs every 60 s (measured for the design of #955). Before, over one day with that model, the propagation took about the same time with outputs every 600 s, about twice as long with outputs every 60 s, and seven to nine times as long with outputs every 10 s, as with the former cubic interpolation (measured on 2026-10-08, Linux x64, .NET 10).
 - **State transition matrix and covariance**: the variational equations are integrated with the state, on the same
   stages, when the propagation asks for them ([Covariance Propagation](covariance-propagation.md)). By default the step is
-  controlled on the state only, so the trajectory is the same bit for bit. Velocity-Verlet does not integrate them
+  controlled on the state only, so the trajectory is the same bit for bit. A bare `IIntegrator` does not integrate them
   (`NotSupportedException`).
 - **Failures**: the adaptive step fails with an `InvalidOperationException` after 100 consecutive rejections; with the
   variational equations in the step control (`IncludeInStepControl`), a step at the minimum step size that their error
@@ -289,11 +243,11 @@ var fixedIntegrator = new RK78Integrator(fixedStepSizeSeconds: 10.0);
 
 ## Integrator options
 
-The options entry points take the integrator as values (`PropagationOptions.Integrator`, R06 of
+The options entry points take the settings of RK7(8) as values (`PropagationOptions.Integrator`, an
+`RK78IntegratorOptions`, a sealed record; R06 of
 [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), 11.0.0), from which each run builds
-its own integrator: the closed hierarchy `IntegratorOptions` (a record no type outside the library derives from), with
-two sealed records. To change one setting of an options record's integrator, go through a typed local: `with` on the
-abstract property does not compile (CS0117).
+its own integrator. Before 14.0.0 the property was of the type `IntegratorOptions`, the base of the options of the two
+integrators, removed with Velocity-Verlet (#1072).
 
 | `RK78IntegratorOptions` | Type | Default | `RK78Integrator` parameter |
 |-------------------------|------|---------|----------------------------|
@@ -311,11 +265,9 @@ abstract property does not compile (CS0117).
 steps are exact (60 s, 10 ticks, 86400 s), and an entry point that takes no integrator runs RK7(8) at these tolerances
 (a point-mass LEO day 1.36 m from Kepler; structuring choice 5 of #668, decided by S. Guillet, 2026-11-19). A step given
 through `TimeSpan.FromSeconds` may be a tick short of its decimal value; the exact factories avoid it.
-`VVIntegratorOptions.Step` is 1 s by default, the integration step (the solution keeps every step, read by its cubic
-Hermite; a grid of states is `PropagationSolution.Sample`, #955): a point-mass LEO day ends 271 m from Kepler at 1 s, 27.1 km at 10 s and 974 km at 60 s.
-These figures are the MEASURE lines of `DefaultIntegratorFiguresTests` (decision 12 of lot L4 of #668: 974.02 km,
-27.12 km, 271.24 m and 1.364 m on Linux x64, Windows x64 and macOS arm64, and at 1e-12 1.062 mm on Linux and 1.067 mm on
-Windows and macOS arm64, in the CI of #789 at aefd6c2b). In SSB mode about the Earth (a LEO about the Solar System
+These figures are the MEASURE lines of `DefaultIntegratorFiguresTests` (1.364 m at the default tolerances on Linux x64,
+Windows x64 and macOS arm64, and at 1e-12 1.062 mm on Linux and 1.067 mm on Windows and macOS arm64, in the CI of #789
+at aefd6c2b). In SSB mode about the Earth (a LEO about the Solar System
 barycentre with the Earth, the Moon and the Sun), RK7(8) costs about 1 ms per propagated hour at 1e-9 (1.0 to 1.1 ms,
 111 steps over 6 h; 1.11 ms and 101 steps since #389 on Linux x64; 87 steps since #904) and 64 to 76 ms at 1e-12, which completes since #576
 (92 907 to 93 267 steps over 6 h, the count differing by platform, then the floor of the step control below 1e-10 in SSB
@@ -324,36 +276,32 @@ mode, a state component near zero measured against atol alone while the heliocen
 Earth at the exact time of the stage, 57 ms and 56 105 steps over these 6 h on Linux x64, 136 for that hour; since
 [#904](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/904), the error of the state relative to the Earth, 1.6 to 1.9 ms per propagated hour and
 1 070 to 1 095 steps over these 6 h on Linux x64, Windows x64 and macOS arm64, CI run 47631111926, 193 for that hour on
-Linux x64), and
-Velocity-Verlet 0.6 to 0.8 ms at 60 s (360 steps) and 0.8 to 0.9 ms at 10 s
-(2 160 steps) (the best of two propagations, measured alone in the CI of #789 at aefd6c2b on Linux x64, Windows x64 and
+Linux x64) (the best of two propagations, measured alone in the CI of #789 at aefd6c2b on Linux x64, Windows x64 and
 macOS arm64, no threshold; decision 30 of lot L4).
 A value out of range (not finite, zero or negative) throws `ArgumentOutOfRangeException` naming the property, in `init`.
 
 ## Choosing the integrator
 
-RK7(8) at the tolerances of 1e-9 is the default of every options entry point (`Spacecraft.Propagate`,
+RK7(8) at the tolerances of 1e-9 is the integrator of every options entry point (`Spacecraft.Propagate`,
 `CentralBodyPropagator(window, spacecraft, options)`, `Scenario.Simulate`, `PropagationTask` and
-`MonteCarloConfiguration.Propagation`; structuring choice 5 of #668): `PropagationOptions.Integrator` takes another
-one, as a value, and each run builds its own integrator from it, so one value serves every spacecraft of a scenario, a
+`MonteCarloConfiguration.Propagation`; structuring choice 5 of #668): `PropagationOptions.Integrator` takes other
+settings, as a value, and each run builds its own integrator from it, so one value serves every spacecraft of a scenario, a
 batch or a campaign.
 
 | Entry point | How to choose the integrator |
 |-------------|------------------------------|
-| Every options entry point | `PropagationOptions.Integrator`: `RK78IntegratorOptions` or `VVIntegratorOptions` |
+| Every options entry point | `PropagationOptions.Integrator`: an `RK78IntegratorOptions`, adaptive or with a `FixedStep` |
 | `CentralBodyPropagator` | The constructor taking an `IIntegrator` already configured with its forces and given to no other propagator, which it initializes with the initial state of the propagation at construction, at the start of every run and after each event (an `Initialize` by the caller has no effect on the run, #782); the integrator is claimed by the first constructor it is given to, and stays claimed when a later check rejects that constructor (a central body of GM 0, covariance options): build a new one (decision 27 of lot L4 of #668) |
 
 The members that took an integrator instance, a factory or no integrator at all were removed in 11.0.0 (R07 of #668:
 the flag overloads of `Spacecraft.Propagate`, the flag constructors of `CentralBodyPropagator`, the builder,
 `Scenario.SimulateAsync`, `PropagationTask.IntegratorFactory`, `MonteCarloConfiguration.IntegratorFactory`): with no
-integrator they stepped Velocity-Verlet at the output step, 974 km from Kepler after a LEO day at 60 s; `new
-VVIntegratorOptions { Step = step }` keeps their results bit for bit, read by `PropagationSolution.Sample` every step
-(a TT window about the Earth). The step of
-`VVIntegrator` and every step of the options must be positive (`ArgumentOutOfRangeException` otherwise).
+integrator they stepped Velocity-Verlet at the output step, 974 km from Kepler after a LEO day at 60 s. Every step of
+the options must be positive (`ArgumentOutOfRangeException` otherwise).
 
 RK7(8) also goes back in time, for `Spacecraft.PropagateBackward` ([Going back in time](propagators.md#going-back-in-time)) and
 for the past of a state dated inside the window ([`CarryInitialState`](propagators.md#a-state-inside-the-window)):
-the same steps, tolerances and shadow contacts, with a negative step. Velocity-Verlet does not.
+the same steps, tolerances and shadow contacts, with a negative step.
 
 ```csharp
 // Inputs: scenario (Scenario)
@@ -365,39 +313,16 @@ var summary = scenario.Simulate(new PropagationOptions
 
 ## Accuracy And Cost
 
-Velocity-Verlet is second order: halving the step divides the global error by four. Measured on
-2026-10-04 on the LEO orbit of conformance case `propagator_24h_leo_grav10_001`:
-
-| Integrator | Two-body position error after 24 h | Time per orbit, EGM2008 10x10 + Moon + Sun |
-|------------|------------------------------------|--------------------------------------------|
-| Velocity-Verlet, 0.5 s | 69.9 m | 18.0 ms |
-| Velocity-Verlet, 1 s | 279.5 m | 8.4 ms |
-| Velocity-Verlet, 2 s | 1,118 m | 4.4 ms |
-| RK7(8), tolerances 1e-11 | not measured in two-body; 0.027 m from the full-model reference over the TT day (0.11 m over the TDB seconds before #501; 13.2 m from the JGM3 golden before conformance-tests#25) | 7.5 ms |
-
-Sources: errors from `VVIntegratorTests.GlobalErrorIsSecondOrderInTheStep`, against the analytic
-Keplerian solution; times from `VVBenchmarks` and `RK78Benchmarks.LeoOneOrbit_EGM10_SunMoon` in steady state
-(`SteadyStateJob`, BenchmarkDotNet 0.14.0, Intel Xeon 2.10 GHz, 4 cores, Ubuntu 24.04, .NET 10.0.16, 2026-12-11,
-`873637d`, [#956](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/956); on the same machine
-and the same day `main` (`7d42418`) took 38.6, 18.6, 7.9 and 17.7 ms, and the other RK7(8) benchmarks, outputs every
-10 s, went from 20.4 to 8.6 ms (SSO), 577 to 167 ms (GEO, ten bodies), 41.6 to 13.5 ms (LEO with drag and SRP) and 80.3
-to 41.8 ms (LEO with NRLMSISE-00 drag); before #956, AMD Ryzen 7 5800X, Fedora Linux 45, .NET 10.0.15, 2026-12-04,
-`2530886`: 20.3, 10.0, 5.0 and 12.0 ms; first measured with this job at `68fa7a5e` on 2026-12-01 in
-[#876](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/876): 20.5, 10.0, 5.0 and 11.9 ms). The step of
-`VVIntegrator` was also the output step of the benchmark, and RK7(8) output every 10 s: the figures above are those of
-11.x, whose propagation computed its outputs. Since 12.0.0 (#955, C14) a propagation computes none: `RK78Benchmarks`
-measures each scenario three times, the propagation alone, then its states every 10 s (`Sample`, the former load) and
-then one read at the window end, and `VVBenchmarks` each step twice (`Reads`), the propagation alone and then the
-propagation followed by `Sample` at its step (`SampleAtStep`, the former load); the figures of 12.0.0 are
-measured on the machine of the figures above, at 11.4.0, after #956 and after #955, before the release. The Velocity-Verlet figures of
-2026-10-04 (medium run: 21.0, 10.5, and about 5 or about 24 ms) measured some launches before tiered compilation had
-promoted the integration loop: the 2 s step looked bimodal and slower than 1 s
-([#346](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/346)). Measured again on 2026-12-03
-in a Linux x64 container under the medium run, the median of each of six launches of the 2 s step fell anywhere from 7.1 to
-25.5 ms; with tiered compilation off (`DOTNET_TieredCompilation=0`) all six were at 6.3 ms, and the three steps cost
-25.0, 12.3 and 6.3 ms, in proportion to their number of steps. `SteadyStateJob` measures after the promotion. The
-RK7(8) row read 5.5 ms on 2026-10-04: the job does not explain its difference from 11.9 ms on 2026-12-01 (a run before the promotion
-is slower, not faster), and the changes between the two runs were not measured one by one.
+On the LEO orbit of conformance case `propagator_24h_leo_grav10_001`, RK7(8) with tolerances of 1e-11 ends 0.027 m from
+the full-model reference after a TT day (0.11 m over the TDB seconds before #501; 13.2 m from the JGM3 golden before
+conformance-tests#25). An orbit with EGM2008 10×10, the Moon and the Sun took 7.5 ms
+(`RK78Benchmarks.LeoOneOrbit_EGM10_SunMoon` in steady state, `SteadyStateJob`, BenchmarkDotNet 0.14.0, Intel Xeon
+2.10 GHz, 4 cores, Ubuntu 24.04, .NET 10.0.16, 2026-12-11, `873637d`,
+[#956](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/956), its states every 10 s included; on the
+same machine and the same day `main` (`7d42418`) took 17.7 ms, and the other benchmarks went from 20.4 to 8.6 ms (SSO),
+577 to 167 ms (GEO, ten bodies), 41.6 to 13.5 ms (LEO with drag and SRP) and 80.3 to 41.8 ms (LEO with NRLMSISE-00 drag)).
+Since 12.0.0 (#955, C14) a propagation computes no output state: `RK78Benchmarks` measures each scenario three times, the
+propagation alone, then its states every 10 s (`Sample`), then one read at the window end.
 
 Across the shadow ([#445](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/445)): the
 position error of RK7(8) against the same propagation at 1e-14, over the step placements of 12 initial steps of the
@@ -417,16 +342,23 @@ controller (8 for one day), with SRP (A/m 0.1 m²/kg in LEO, 0.01 m²/kg at GEO)
 Without SRP the error of the same LEO over 3 h is 1.8 to 2.1 cm at 1e-9 and 0.17 to 0.19 mm at 1e-11. Two 1e-14
 references at different placements agree to 4 µm over 3 h and 0.13 mm over the LEO day.
 
-With drag the order holds: on a dense perigee pass (perigee 20 km and apogee 400 km above the equatorial radius, 45°,
-10 min from 300 s before the perigee, 1 000 kg, 1e-4 m², Cd 2.2, the U.S. Standard Atmosphere 1976) the position error
-against RK7(8) at 1e-13 is 6.09 m, 6.09e-2 m and 6.11e-4 m at 1, 0.1 and 0.01 s
-(`VVIntegratorTests.GlobalErrorIsSecondOrderWithDrag`, Linux x64, 2026-11-17); before 11.0.0, 272.6 m, 27.8 m and 2.78 m,
-first order (#439).
+## Velocity-Verlet, removed in 14.0.0
 
-With the full force model, the 1 s Velocity-Verlet error on this case is 281 m, of which 280 m is
-truncation (281.1 m against the GMAT golden of conformance propagator 001 over the TT day, Linux, Windows and macOS
-arm64, 2026-11-01; 294 m against the JGM3 golden before conformance-tests#25). For results below about ten meters, use `RK78Integrator`: on this case it is four orders of magnitude
-more accurate than Velocity-Verlet at 1 s, at 1.2 times its cost.
+`VVIntegrator`, `VVIntegratorOptions` and the option `--integrator` of `astro propagate` were removed in 14.0.0
+([#1072](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1072), decided by S. Guillet, 2027-01-02).
+This fixed-step integrator of the second order ended 281 m from the GMAT golden of conformance propagator 001 after a LEO
+day at a step of 1 s, where RK7(8) at 1e-11 ends at 2.7 cm for about the same time. It placed a burn at the end of a step,
+carried no covariance and did not go back in time.
+
+| Before | Now |
+|--------|-----|
+| `Integrator = new VVIntegratorOptions { Step = s }` | Nothing: `RK78IntegratorOptions.Default` adapts its step and is more accurate at every step. For a constant step, `new RK78IntegratorOptions { FixedStep = s }` |
+| An instance of the removed integrator, with its forces | `new RK78Integrator()`, or `new RK78Integrator(fixedStepSizeSeconds: s)`, with the same `AddForce` calls |
+| A variable typed `IntegratorOptions` | `RK78IntegratorOptions` |
+| `astro propagate --integrator vv --step 1s` | `astro propagate`; `--step` stays the step of the states written |
+
+The results move by the error of Velocity-Verlet. The figures of these pages and of the changelog that name it are measurements
+of the versions that had it.
 
 ## See Also
 

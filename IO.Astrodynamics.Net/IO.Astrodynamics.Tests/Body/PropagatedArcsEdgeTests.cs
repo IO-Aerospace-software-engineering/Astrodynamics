@@ -29,7 +29,7 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 
 /// <summary>
 /// The edges of the stored states across an impulse (#540, §7.2 of the design of #554): an impulse at the end of the
-/// propagation, the covariance mode with an execution error, a filled arc, a Velocity-Verlet output at the impulse,
+/// propagation, the covariance mode with an execution error, a filled arc, a grid point at the impulse,
 /// <c>AddPropagatedStates</c>, the Cosmographia export, a conjunction with a maneuvering <see cref="ILocalizable"/>, and
 /// the managed occultation and field-of-view searches near a burn against <c>gfoclt</c> and <c>gftfov</c>; the managed
 /// writer against CSPICE's <c>spkw09</c> and the layout of its file by <c>dafus</c>.
@@ -54,12 +54,6 @@ public class PropagatedArcsEdgeTests
     /// and the occultation in RK7(8); CI run 41651463194).</summary>
     internal const double EdgesAgainstSpice = 8.0e-7;
 
-    /// <summary>The same in Velocity-Verlet since #955: the managed search reads the solution, the cubic Hermite of its
-    /// steps, and <c>gfoclt</c> and <c>gftfov</c> the Lagrange of the SPK at the output grid, 0.154 m apart in LEO at a step
-    /// of 10 s. 1.93e-5 s on Linux x64, Windows x64 and macOS arm64 alike (the occultation; CI run 48881200296, 2026-12-11); twice the
-    /// worst, rounded up.</summary>
-    internal const double EdgesAgainstSpiceVv = 3.9e-5;
-
     /// <summary>The TCA of a conjunction read through the stored states against the same analysis on the RK7(8) solutions:
     /// measured 0 on the three platforms (CI run 41651463194), below the resolution of a <see cref="Time"/>, one tick of 100 ns, which is
     /// the limit.</summary>
@@ -71,17 +65,6 @@ public class PropagatedArcsEdgeTests
     /// (2.80e-9 m and 6.05e-9 m before on Linux, a few ulps of a LEO position, 9.3e-10 m), whose outputs now sit on other
     /// ticks: twice the worst, rounded up at the second significant digit.</summary>
     internal const double ConjunctionMiss = 6.3e-9;
-
-    /// <summary>The read at a Velocity-Verlet output within 2 µs of an impulse, which is not stored, against that output,
-    /// m: the Lagrange of the later arc from the state after the impulse. Worst 7.22e-7 m, the same on the three platforms (the
-    /// chain of four, 60 s; CI run 41651463194).</summary>
-    internal const double OutputAtTheImpulse = 1.5e-6;
-
-    /// <summary>The read at a Velocity-Verlet output a tick before an impulse against that output, m: the Lagrange of the
-    /// earlier arc, whose closing state is at its label (#572; on 2026-11-10, up to half a tick of motion, 3.96e-4 m on
-    /// this chain, #638, the test allowing it). Worst 1.50e-8 m on Linux x64 (the chain of four, 10 s), the read of
-    /// the interpolation alone: twice the worst over the three platforms (MEASURE lines of the CI, 2026-12-02).</summary>
-    internal const double OutputBeforeTheImpulse = 3.0e-8;
 
     /// <summary>The SPK at the end of a propagation that ends at, or just after, an impulse, against the solution there, m and
     /// m/s, and at the start and the end of a window with an impulse within 2 µs of either. Worst 9.31e-10 m, the same on the
@@ -135,16 +118,14 @@ public class PropagatedArcsEdgeTests
     }
 
     /// <summary>
-    /// An impulse at the end of the propagation (review probe E3): Velocity-Verlet locates the perigee crossing at the end of
-    /// its last step, the impulse executes and the solution ends with the state after it, a last segment of zero length
+    /// An impulse at the end of the propagation (review probe E3): when it is located at the end of the last step, the
+    /// impulse executes and the solution ends with the state after it, a last segment of zero length
     /// (#575; before, it ended with the state before it, one segment). That segment opens a last arc of one state, the
     /// state after: the managed reads end as the solution does. The SPK cannot hold a segment of one epoch: it ends with the
     /// arc before, the state before the impulse at the end (WriteEphemeris threw on the one-state arc of the prototype of
     /// #540). RK7(8) over 2 970 s locates the impulse 6.8 s before the end: a short arc, filled.
     /// </summary>
     [Theory]
-    [InlineData("VVd", 10.0, 2964.0, -5501)]
-    [InlineData("VVd", 4.0, 2964.0, -5502)]
     [InlineData("RK78", 10.0, 2970.0, -5503)]
     public void ImpulseAtTheEnd_NoArcOfZeroLength(string integrator, double step, double length, int naifId)
     {
@@ -152,7 +133,7 @@ public class PropagatedArcsEdgeTests
         var (sc, apogee) = Apogee(naifId, Leo(earth), earth);
         var window = new Window(Start, Start.AddSeconds(length));
         var outputStep = TimeSpan.FromSeconds(step);
-        var solution = sc.Propagate(window, new PropagationOptions { Integrator = integrator == "VVd" ? new VVIntegratorOptions { Step = outputStep } : new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = sc.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         var arcs = sc.KernelArcs(window, outputStep);
         var spk = NewSpk(sc.Name.ToLowerInvariant());
         sc.WriteEphemeris(spk, window, outputStep);
@@ -536,7 +517,6 @@ public class PropagatedArcsEdgeTests
     /// </summary>
     [Theory]
     [InlineData("RK78", -5521)]
-    [InlineData("VVd", -5522)]
     public void ShortArc_IsFilledFromTheSolution(string integrator, int naifId)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);
@@ -548,7 +528,7 @@ public class PropagatedArcsEdgeTests
         spacecraft.SetManeuvers(new CombinedManeuver(7078137.0, 45.0 * IO.Astrodynamics.Constants.Deg2Rad, engine, Start, TimeSpan.Zero, earth));
         var step = TimeSpan.FromSeconds(60.0);
         var window = new Window(Start, Start.AddHours(2.0));
-        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = integrator == "RK78" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = step }, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = integrator == "RK78" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : RK78IntegratorOptions.Default, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         var arc = spacecraft.KernelArcs(window, step)[0];
         var tc = solution.Segments[1].BaseEpoch;
         Assert.Equal(SpkArcs.FilledArcStates, arc.Length);
@@ -567,61 +547,31 @@ public class PropagatedArcsEdgeTests
     }
 
     /// <summary>
-    /// Velocity-Verlet puts an output at the impulse or a tick from it (events at the end of a step on the grid, the labels
-    /// of the output and of the impulse each the nearest tick of its own seconds since #625; at the impulse or one tick
-    /// after it, 1.19e-7 s in the ET double, when they truncated): the output is not stored, the states of the impulse
-    /// are; the read at an output at or after the impulse is the state after it, against the output state. An output a
-    /// tick before the impulse reads the earlier arc, whose closing state, the state before the impulse at the end of its
-    /// segment, carries the label of the impulse; Velocity-Verlet integrates its step to the tick of that label (#572), so
-    /// the closing state is at its label and the read is the output to the interpolation (on 2026-11-10 the label was up
-    /// to half a tick off the end of the segment, 0.46, 0.08 and 0.03 tick here, the read 3.96e-4 m off at 8.6 km/s, #638;
-    /// the label offset measured 0 on 1 995 events of both integrators, 2026-12-02). The grid is that of a TT window, whose
-    /// steps are those of Velocity-Verlet about the Earth (#955, C10): its labels are TT labels, rounded to their tick, where
-    /// the outputs of 11.x carried the TDB labels of the time argument, so that on the chain of four a grid point the TDB
-    /// label put at tc lies a tick before it (at 10 s 1, 0 and 3 at tc, one tick after and one tick before with the TDB
-    /// labels, 0, 0 and 4 now; at 60 s 4, 0, 0 and 3, 0, 1), every point within a tick of its impulse as before.
+    /// A burn dated at a point of the grid of the SPK, or a tick from it: the grid point is not written, the two states of
+    /// the impulse are, at its epoch. The read at a grid point at or after the impulse is the state after it, one a tick
+    /// before it the state before (the spacecraft reads its solution, #955).
     /// </summary>
     [Theory]
-    [InlineData("Apogee|VVd|10|Propagate|ICRF|Earth", 1, 0, 0)]
-    [InlineData("Chain4|VVd|10|Propagate|ICRF|Earth", 0, 0, 4)]
-    [InlineData("Chain4|VVd|60|Propagate|ICRF|Earth", 3, 0, 1)]
-    public void VelocityVerletOutputAtTheImpulse_IsNotStored(string key, int expectedAtTc, int expectedTickAfter, int expectedTickBefore)
+    [InlineData(0L, -5530)]
+    [InlineData(1L, -5531)]
+    [InlineData(-1L, -5532)]
+    public void GridPointAtTheImpulse_IsNotStored(long ticks, int naifId)
     {
-        using var run = PropagatedArcsTests.ArcRun.Run(-(5530 + Array.IndexOf(PropagatedArcsTests.AllCases, key)), key, writeKernel: false);
-        // The grid of the SPK in TT, the time argument about the Earth, whose steps Velocity-Verlet takes from the start: the
-        // instants of the outputs of 11.x (#955, C10)
-        var ttWindow = new Window(run.Window.StartDate.ToTT(), run.Window.EndDate.ToTT());
-        var stored = run.Spacecraft.KernelArcs(ttWindow, run.Step).SelectMany(arc => arc).ToArray();
-        var grid = run.Solution.Sample(ttWindow, run.Step);
-        int atImpulses = 0;
-        double worst = 0.0, worstBefore = 0.0;
-        foreach (var output in grid)
-        {
-            var tc = run.ImpulseEpochs.FirstOrDefault(x => System.Math.Abs((output.Epoch - x).TotalSeconds) <= SpkArcs.SameEpochTolerance);
-            if (tc == default) continue;
-            atImpulses++;
-            Assert.DoesNotContain(stored, x => x.Epoch == output.Epoch && x.Epoch != tc);
-            Assert.True(System.Math.Abs((output.Epoch - tc).Ticks) <= 1, $"an output {(output.Epoch - tc).TotalSeconds:E3} s from the impulse");
-            var read = run.Spacecraft.GetEphemeris(output.Epoch, run.ReadCenter, Frame.ICRF, Aberration.None);
-            double error = (read.Position - output.Position).Magnitude();
-            if (output.Epoch < tc)
-                worstBefore = System.Math.Max(worstBefore, error);
-            else
-                worst = System.Math.Max(worst, error);
-        }
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, Start);
+        var (spacecraft, apogee) = Apogee(naifId, Leo(earth), earth);
+        var window = new Window(Start, TimeSpan.FromMinutes(30.0));
+        var step = TimeSpan.FromSeconds(10.0);
+        var point = Start + TimeSpan.FromSeconds(600.0);
+        spacecraft.SetManeuvers(new DeltaVManeuver(point + TimeSpan.FromTicks(ticks), new Vector3(0.0, 50.0, 0.0), DeltaVAxes.Rtn, apogee.Engine));
+        var solution = spacecraft.Propagate(window, new PropagationOptions());
+        var tc = Assert.Single(solution.Maneuvers).Epoch;
+        Assert.Equal(ticks, (tc - point).Ticks);
 
-        int atTc = grid.Count(o => run.ImpulseEpochs.Contains(o.Epoch));
-        int tickAfter = grid.Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(1)));
-        int tickBefore = grid.Count(o => run.ImpulseEpochs.Any(tc => o.Epoch == tc.AddTicks(-1)));
-        _output.WriteLine($"MEASURE #540 VV outputs at the impulse {key.Replace('|', ' ')}: {atImpulses} of {run.ImpulseEpochs.Length} impulses ({atTc} at tc, {tickAfter} one tick after, {tickBefore} one tick before), read - output {worst:E2} m, before the impulse {worstBefore:E3} m");
-        Assert.True(atImpulses > 0);
-        Assert.Equal(expectedAtTc, atTc);
-        Assert.Equal(expectedTickAfter, tickAfter);
-        Assert.Equal(expectedTickBefore, tickBefore);
-        // Both states of each impulse are stored at its epoch
-        foreach (var tc in run.ImpulseEpochs) Assert.Equal(2, stored.Count(x => x.Epoch == tc));
-        Assert.True(worst <= OutputAtTheImpulse, $"read - output {worst:E3} m");
-        Assert.True(worstBefore <= OutputBeforeTheImpulse, $"read - output before the impulse {worstBefore:E3} m");
+        var stored = spacecraft.KernelArcs(window, step).SelectMany(arc => arc).ToArray();
+        Assert.Equal(2, stored.Count(x => x.Epoch == tc));
+        Assert.DoesNotContain(stored, x => x.Epoch == point && x.Epoch != tc);
+        double speedChange = (spacecraft.GetEphemeris(point, earth, Frame.ICRF, Aberration.None).Velocity - solution.Segments[1].Steps[0].StartVelocity).Magnitude();
+        Assert.Equal(point < tc ? 50.0 : 0.0, speedChange, 1e-5);
     }
 
     /// <summary>
@@ -777,12 +727,11 @@ public class PropagatedArcsEdgeTests
 
     /// <summary>
     /// The managed occultation of the Sun by the Earth seen from a spacecraft whose impulse falls at the edge of the shadow
-    /// (#540's orbit turned in its plane), RK7(8) and Velocity-Verlet, against <c>gfoclt</c> on the SPK the library writes
+    /// (#540's orbit turned in its plane), RK7(8), against <c>gfoclt</c> on the SPK the library writes
     /// (a kernel-backed spacecraft): every edge within ±150 s of the impulse.
     /// </summary>
     [Theory]
     [InlineData("Apogee|RK78|10|Propagate|ICRF|Eclipse", -5571)]
-    [InlineData("Apogee|VVd|10|Propagate|ICRF|Eclipse", -5572)]
     public void ManagedOccultation_NearABurn_IsThatOfGfoclt(string key, int naifId)
     {
         using var run = PropagatedArcsTests.ArcRun.Run(naifId, key);
@@ -810,7 +759,7 @@ public class PropagatedArcsEdgeTests
 
         _output.WriteLine($"MEASURE #540 occultation near a burn {key.Replace('|', ' ')}: edges at tc + [{string.Join(", ", edges.Select(x => x.ToString("F3")))}] s, managed - gfoclt {worst:E2} s");
         Assert.NotEmpty(edges);
-        Assert.True(worst <= (run.Integrator == "RK78" ? EdgesAgainstSpice : EdgesAgainstSpiceVv), $"managed - gfoclt {worst:E3} s");
+        Assert.True(worst <= EdgesAgainstSpice, $"managed - gfoclt {worst:E3} s");
     }
 
     /// <summary>

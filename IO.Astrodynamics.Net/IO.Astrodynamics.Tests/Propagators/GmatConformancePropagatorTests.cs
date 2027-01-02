@@ -53,36 +53,30 @@ public class GmatConformancePropagatorTests
     }
 
     /// <summary>
-    /// The case, the integrator (Velocity-Verlet when true, RK7(8) otherwise), and the bounds of the largest position
+    /// The case and the bounds of the largest position
     /// component (m) and of the largest velocity component (m/s).
     /// </summary>
     /// <remarks>
     /// Bounds, twice the worst over Linux, Windows and macOS arm64, rounded up at the second significant digit, with the TT
     /// time argument of #501 (CI run 41268715428, 2026-11-01; Linux, Windows, macOS arm64): RK7(8) 001 1.911e-2,
     /// 1.910e-2 and 1.911e-2 m, 2.323e-5, 2.323e-5 and 2.324e-5 m/s; 002 8.279e-3 m and 7.025e-7 m/s on the three; 003
-    /// 1.144e-2, 1.144e-2 and 1.143e-2 m, 8.729e-6, 8.732e-6 and 8.724e-6 m/s; Velocity-Verlet 002 3.973e-1 m and
-    /// 2.830e-5 m/s on the three. Velocity-Verlet only for 002: in LEO its error at 1 s, about 300 m a day, hides the
-    /// central term. Over the TDB seconds before #501 (CI of 77b509c, 2026-10-27; the same on the three platforms or
+    /// 1.144e-2, 1.144e-2 and 1.143e-2 m, 8.729e-6, 8.732e-6 and 8.724e-6 m/s. Over the TDB seconds before #501 (CI of 77b509c, 2026-10-27; the same on the three platforms or
     /// worst on Linux): RK7(8) 001 8.834e-2 m and 1.015e-4 m/s, 002 5.951e-2 m and 4.287e-6 m/s, 003 1.562e-1 m and
-    /// 1.728e-4 m/s; Velocity-Verlet 002 3.371e-1 m and 2.397e-5 m/s; bounds 0.18 m and 2.1e-4 m/s, 0.12 m and
-    /// 8.6e-6 m/s, 0.32 m and 3.5e-4 m/s, 0.68 m and 4.8e-5 m/s. The change of TDB − TT had been most of the RK7(8)
+    /// 1.728e-4 m/s; bounds 0.18 m and 2.1e-4 m/s, 0.12 m and
+    /// 8.6e-6 m/s, 0.32 m and 3.5e-4 m/s. The change of TDB − TT had been most of the RK7(8)
     /// residual; of the RK7(8) figures of before, the integration at 1e-11 was about 5 mm (1e-13: 9.36 cm, 5.95 cm and
-    /// 16.3 cm), the rest the models of the two tools. The bounds of Velocity-Verlet rise with #501, from 0.68 m and
-    /// 4.8e-5 m/s to 0.80 m and 5.7e-5 m/s: its error grew by 0.060 m as the TT time argument took the δ term out of the
-    /// RK7(8) error of the same case (5.95 cm to 0.83 cm); probably, the δ term had cancelled part of the error of the
-    /// 1 s step, an inference from the magnitudes alone, not traced.
+    /// 16.3 cm), the rest the models of the two tools.
     /// </remarks>
-    public static TheoryData<string, bool, double, double> Cases => new()
+    public static TheoryData<string, double, double> Cases => new()
     {
-        { "001", false, 0.039, 4.7e-5 },
-        { "002", false, 0.017, 1.5e-6 },
-        { "003", false, 0.023, 1.8e-5 },
-        { "002", true, 0.80, 5.7e-5 }
+        { "001", 0.039, 4.7e-5 },
+        { "002", 0.017, 1.5e-6 },
+        { "003", 0.023, 1.8e-5 }
     };
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void ByDefault_ReproducesGmat(string name, bool verlet, double positionBound,
+    public void ByDefault_ReproducesGmat(string name, double positionBound,
         double velocityBound)
     {
         // Arrange
@@ -90,8 +84,8 @@ public class GmatConformancePropagatorTests
         var (gmatInitial, gmatFinal) = ReadReport(gmatCase.Report);
 
         // Act
-        var byDefault = Propagate(gmatCase, null, verlet);
-        var withKernelGm = Propagate(gmatCase, TestHelpers.EarthKernelGm, verlet);
+        var byDefault = Propagate(gmatCase, null);
+        var withKernelGm = Propagate(gmatCase, TestHelpers.EarthKernelGm);
 
         // Assert
         var initial = new[]
@@ -102,9 +96,8 @@ public class GmatConformancePropagatorTests
         var (initialPosition, initialVelocity) = LargestComponents(initial, gmatInitial);
         var (position, velocity) = LargestComponents(byDefault, gmatFinal);
         var (kernelPosition, kernelVelocity) = LargestComponents(withKernelGm, gmatFinal);
-        string integrator = verlet ? "Velocity-Verlet 1 s" : "RK7(8) 1e-11";
         _output.WriteLine($"MEASURE GM of a geocentric orbit (#1136), propagator {name}, " +
-                          $"{integrator} against GMAT R2026a: largest component {position:E3} m, {velocity:E3} m/s " +
+                          "RK7(8) 1e-11 against GMAT R2026a: largest component {position:E3} m, {velocity:E3} m/s " +
                           $"(bounds {positionBound:E2} m, {velocityBound:E2} m/s); the GM of the kernels: " +
                           $"{kernelPosition:E3} m, {kernelVelocity:E3} m/s; the initial state of the report " +
                           $"{initialPosition:E2} m, {initialVelocity:E2} m/s from the input");
@@ -153,19 +146,17 @@ public class GmatConformancePropagatorTests
 
     /// <summary>
     /// The final state (m, m/s, ICRF) of <paramref name="gmatCase"/> propagated over one day, EGM2008 and
-    /// the Earth of the library, or of <paramref name="gm"/>, at the UTC end of the window converted to TDB: by RK7(8) at 1e-11
-    /// as the conformance runner, or by the default Velocity-Verlet at a fixed step of 1 s.
+    /// the Earth of the library, or of <paramref name="gm"/>, at the UTC end of the window converted to TDB, by RK7(8) at 1e-11
+    /// as the conformance runner.
     /// </summary>
-    private static double[] Propagate(GmatCase gmatCase, GravitationalParameter? gm, bool verlet)
+    private static double[] Propagate(GmatCase gmatCase, GravitationalParameter? gm)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, gmatCase.Epoch,
             GeopotentialModelParameters.Egm2008(gmatCase.Degree).WithoutTides(), gravitationalParameter: gm);
         var orbit = new StateVector(gmatCase.Position, gmatCase.Velocity, earth, gmatCase.Epoch, Frames.Frame.ICRF);
         var spacecraft = new Spacecraft(-1001, "GMAT_CONFORMANCE", 1000.0, orbit, 10000.0, new Clock("clock", 256));
         var window = new Window(gmatCase.Epoch, gmatCase.Epoch.AddDays(1));
-        var propagator = verlet
-            ? new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = gmatCase.ThirdBodies() })
-            : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11, InitialStep = TimeSpan.FromSeconds(60.0), MinStep = TimeSpan.FromSeconds(1e-3), MaxStep = TimeSpan.FromSeconds(300.0) }, ThirdBodies = gmatCase.ThirdBodies(), CovariancePropagation = CovariancePropagationOptions.None });
+        var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11, InitialStep = TimeSpan.FromSeconds(60.0), MinStep = TimeSpan.FromSeconds(1e-3), MaxStep = TimeSpan.FromSeconds(300.0) }, ThirdBodies = gmatCase.ThirdBodies(), CovariancePropagation = CovariancePropagationOptions.None });
         var (position, velocity) = propagator.Propagate().InterpolateAt(window.EndDate);
         return new[] { position.X, position.Y, position.Z, velocity.X, velocity.Y, velocity.Z };
     }

@@ -55,14 +55,13 @@ public class CdmMassTests
     [Theory]
     [InlineData("rk78")]
     [InlineData("rk78-covariance")]
-    [InlineData("velocity-verlet")]
     public void ToCdm_Mass_IsThatAtTheEncounter_NotAtTheEndOfThePropagation(string path)
     {
         // Arrange: the protected object burns 1 m/s an hour before the encounter and 2 m/s 30 min after it, the other
         // object 1 m/s 30 min after it
         var options = new PropagationOptions
         {
-            Integrator = path == "velocity-verlet" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(5.0) } : RK78IntegratorOptions.Default,
+            Integrator = RK78IntegratorOptions.Default,
             CovariancePropagation = path == "rk78-covariance" ? Propagated : CovariancePropagationOptions.None
         };
         var covariance = Matrix.Diagonal(2500.0, 2500.0, 2500.0, 0.01, 0.01, 0.01);

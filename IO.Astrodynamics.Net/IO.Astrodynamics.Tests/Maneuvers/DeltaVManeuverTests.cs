@@ -45,7 +45,7 @@ public class DeltaVManeuverTests
         Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }
     };
 
-    private static PropagationOptions Verlet(double step) => new() { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(step) } };
+    private static readonly PropagationOptions FixedStep = new() { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(60.0) } };
 
     private static double[] Doubles(JsonElement e) => e.EnumerateArray().Select(x => x.GetDouble()).ToArray();
 
@@ -152,43 +152,6 @@ public class DeltaVManeuverTests
     }
 
     [Theory]
-    [InlineData("on a step", 3600.0, 0.0)]
-    [InlineData("inside a step", 3600.4, 0.6)]
-    [InlineData("at the end", 7200.0, 0.0)]
-    [InlineData("at the start", 0.0, 1.0)]
-    public void VelocityVerlet_BurnsAtTheFirstStepEndAtOrAfterTheDate(string what, double seconds, double late)
-    {
-        foreach (var scale in new[] { TimeScale.UTC, TimeScale.TT, TimeScale.TAI, TimeScale.TDB })
-        {
-            var spacecraft = Leo(-77010);
-            var date = (Start + TimeSpan.FromSeconds(seconds)).ConvertTo(scale);
-            spacecraft.SetManeuvers(new DeltaVManeuver(date, new Vector3(0.0, 10.0, 0.0), DeltaVAxes.Rtn));
-            var executed = Assert.Single(spacecraft.Propagate(new Window(Start, TimeSpan.FromHours(2.0)), Verlet(1.0)).Maneuvers);
-            double ticks = Ticks(executed.Epoch, date);
-            _output.WriteLine($"MEASURE F Verlet {what} {scale}: {ticks} ticks after the date");
-            Assert.InRange(ticks - late * TimeSpan.TicksPerSecond, late > 0.0 ? -1.0 : 0.0, late > 0.0 ? 1.0 : 0.0);
-        }
-    }
-
-    [Theory]
-    [InlineData(1.0)]
-    [InlineData(0.1)]
-    [InlineData(10.0)]
-    public void VelocityVerlet_DoesNotMissADateOnItsSteps_ByTheRoundingOfTheLabels(double step)
-    {
-        // Several starts and dates on the grid: a label one tick before the date is the date, not one step before it
-        for (int k = 0; k < 20; k++)
-        {
-            var start = Start + TimeSpan.FromSeconds(1234.5678901 * k);
-            var spacecraft = Leo(-77011, start);
-            var date = start.ConvertTo(k % 2 == 0 ? TimeScale.UTC : TimeScale.TT) + TimeSpan.FromSeconds(10.0 * (7 + k));
-            spacecraft.SetManeuvers(new DeltaVManeuver(date, new Vector3(1.0, 0.0, 0.0), DeltaVAxes.Icrf));
-            var executed = Assert.Single(spacecraft.Propagate(new Window(start, TimeSpan.FromSeconds(400.0)), Verlet(step)).Maneuvers);
-            Assert.Equal(0.0, Ticks(executed.Epoch, date));
-        }
-    }
-
-    [Theory]
     [InlineData(399, 0.0)]
     [InlineData(399, 60.0)]
     [InlineData(301, 0.0)]
@@ -247,11 +210,10 @@ public class DeltaVManeuverTests
     [InlineData(399, TimeScale.UTC, true)]
     [InlineData(399, TimeScale.TT, true)]
     [InlineData(301, TimeScale.TDB, true)]
-    public void ABurnBehindAHoldUpToItsDate_IsAtItsDate(int body, TimeScale scale, bool verlet)
+    public void ABurnBehindAHoldUpToItsDate_IsAtItsDate(int body, TimeScale scale, bool fixedStep)
     {
         // #1081, "hold the attitude until the burn", in the scale the hold counts: its end, a tick after the date in 11 to 12 %
-        // of the runs about the Earth, moved the burn there; a step end of Velocity-Verlet on the date, a tick before that end in
-        // about 15 %, found the gate closed, and the burn was a whole step late
+        // of the runs about the Earth, moved the burn there
         var centre = new CelestialBody(body);
         double radius = body == 399 ? 7.0e6 : 1.9e6, speed = System.Math.Sqrt(centre.GM / radius);
         for (int seconds = 100; seconds <= 1700; seconds += 8)
@@ -262,9 +224,7 @@ public class DeltaVManeuverTests
             var spacecraft = Craft(-77029, new StateVector(new Vector3(radius, 0.0, 0.0), new Vector3(0.0, 0.7 * speed, 0.7 * speed), centre, start, Frames.Frame.ICRF));
             var date = start + TimeSpan.FromSeconds(seconds);
             spacecraft.SetManeuvers(new ProgradeAttitude(start, TimeSpan.FromSeconds(seconds)), new DeltaVManeuver(date, new Vector3(0.0, 100.0, 0.0), DeltaVAxes.Rtn));
-            var solution = spacecraft.Propagate(window, verlet
-                ? new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) } }
-                : new PropagationOptions());
+            var solution = spacecraft.Propagate(window, fixedStep ? FixedStep : new PropagationOptions());
             Assert.True(solution.Maneuvers[1].Epoch == date, $"{solution.Maneuvers[1].Epoch} for {date}");
             Assert.True((solution.GetStateVector(date).Velocity - solution.Segments[^1].Steps[0].StartVelocity).Magnitude() < 1e-6);
         }
@@ -302,8 +262,7 @@ public class DeltaVManeuverTests
 
     [Theory]
     [InlineData("fixed step")]
-    [InlineData("outside the library, RK7(8)")]
-    [InlineData("outside the library, Velocity-Verlet")]
+    [InlineData("outside the library")]
     public void TheOtherIntegrators_BurnAtTheDates_AndRefuseALostOne(string which)
     {
         // Dates at the start, on a step, one after it, inside a step and at the end, which an integrator outside the library,
@@ -311,7 +270,6 @@ public class DeltaVManeuverTests
         bool outside = which.StartsWith("outside");
         var window = new Window(Start, TimeSpan.FromHours(1.0));
         double[] dates = [0.0, 600.0, 700.0, 1234.5, outside ? 3590.0 : 3600.0];
-        double step = which.EndsWith("Verlet") ? 1.0 : 0.0;
 
         PropagationSolution Run(int id, params double[] seconds)
         {
@@ -322,7 +280,7 @@ public class DeltaVManeuverTests
                 return spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(60.0) } });
             }
 
-            Integrator inner = step > 0.0 ? new VVIntegrator(TimeSpan.FromSeconds(step)) : new RK78Integrator();
+            var inner = new RK78Integrator();
             inner.AddForce(new GravitationalAcceleration((CelestialItem)spacecraft.InitialOrbitalParameters.Observer));
             return new CentralBodyPropagator(window, spacecraft, new Outside(inner)).Propagate();
         }
@@ -334,7 +292,7 @@ public class DeltaVManeuverTests
             double ticks = Ticks(executed[i].Epoch, Start + TimeSpan.FromSeconds(dates[i]));
             _output.WriteLine($"MEASURE F {which}, date at {dates[i]} s: {ticks} ticks after it");
             double labels = outside ? 12.0 : 1.0; // 3.3e-10 of an hour, the rate of TDB - TT
-            Assert.InRange(ticks, -labels, labels + step * TimeSpan.TicksPerSecond);
+            Assert.InRange(ticks, -labels, labels);
         }
 
         Assert.Throws<MissedManeuverException>(() => Run(-77023, -10.0));
@@ -360,7 +318,7 @@ public class DeltaVManeuverTests
     {
         // The holds count TT seconds about the Earth: the end of a hold and a date in TDB differ, up to 3.4 ms over six months
         double worst = 0;
-        foreach (var integrator in new[] { new PropagationOptions(), Verlet(10.0) })
+        foreach (var integrator in new[] { new PropagationOptions(), FixedStep })
         {
             foreach (var scale in new[] { TimeScale.UTC, TimeScale.TT, TimeScale.TDB })
             {
@@ -374,15 +332,8 @@ public class DeltaVManeuverTests
                     var solution = spacecraft.Propagate(new Window(Start, hold + TimeSpan.FromMinutes(10.0)), integrator);
                     Assert.Equal(3, solution.Maneuvers.Count);
                     double late = Ticks(solution.Maneuvers[1].Epoch, date) / TimeSpan.TicksPerSecond;
-                    if (integrator.Integrator is RK78IntegratorOptions)
-                    {
-                        worst = System.Math.Max(worst, System.Math.Abs(late));
-                        Assert.InRange(late, -1.01e-7, 4e-3);
-                    }
-                    else
-                    {
-                        Assert.InRange(late, -1.01e-7, 10.0 + 4e-3);
-                    }
+                    worst = System.Math.Max(worst, System.Math.Abs(late));
+                    Assert.InRange(late, -1.01e-7, 4e-3);
                 }
             }
         }
@@ -395,7 +346,7 @@ public class DeltaVManeuverTests
     {
         var spacecraft = Leo(-77013);
         var end = Start + TimeSpan.FromHours(1.0);
-        foreach (var options in new[] { new PropagationOptions(), Verlet(1.0) })
+        foreach (var options in new[] { new PropagationOptions(), FixedStep })
         {
             spacecraft.SetManeuvers(new NadirAttitude(Start, TimeSpan.FromHours(1.0)), new DeltaVManeuver(end, new Vector3(0.0, 5.0, 0.0), DeltaVAxes.Rtn));
             var solution = spacecraft.Propagate(new Window(Start, end), options);
@@ -407,10 +358,8 @@ public class DeltaVManeuverTests
     [Theory]
     [InlineData(399, "adaptive")]
     [InlineData(399, "fixed step")]
-    [InlineData(399, "Verlet")]
     [InlineData(301, "adaptive")]
     [InlineData(301, "fixed step")]
-    [InlineData(301, "Verlet")]
     public void ADateAtTheEnd_BehindAHoldThatEndsThereOrJustAfter_Burns(int body, string integrator)
     {
         // #1085: a hold of the length of the window ends a few ticks after it when it counts TT seconds and the window TDB
@@ -419,7 +368,6 @@ public class DeltaVManeuverTests
         double radius = body == 399 ? 7.0e6 : 1.9e6, speed = System.Math.Sqrt(centre.GM / radius);
         var options = integrator switch
         {
-            "Verlet" => Verlet(10.0),
             "fixed step" => new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(60.0) } },
             _ => new PropagationOptions()
         };
@@ -472,9 +420,9 @@ public class DeltaVManeuverTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ADateThatCanNoLongerHappen_StopsTheRun_NamingTheManeuver(bool verlet)
+    public void ADateThatCanNoLongerHappen_StopsTheRun_NamingTheManeuver(bool fixedStep)
     {
-        var options = verlet ? Verlet(1.0) : new PropagationOptions();
+        var options = fixedStep ? FixedStep : new PropagationOptions();
         var window = new Window(Start, TimeSpan.FromHours(2.0));
         DeltaVManeuver Burn(double seconds, double holdSeconds = 0.0) => new(Start + TimeSpan.FromSeconds(seconds), new Vector3(0.0, 5.0, 0.0), DeltaVAxes.Rtn,
             holdDuration: TimeSpan.FromSeconds(holdSeconds));

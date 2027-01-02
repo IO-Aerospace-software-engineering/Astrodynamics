@@ -389,7 +389,7 @@ public class DocumentationPagesExamplesTests
             {
                 ("docs/get-started.md", 4), ("docs/get-started.md", 5),
                 ("docs/reference/force-models.md", 2), ("docs/reference/force-models.md", 5), ("docs/reference/force-models.md", 6), ("docs/reference/force-models.md", 8),
-                ("docs/reference/integrators.md", 1), ("docs/reference/integrators.md", 2), ("docs/reference/integrators.md", 3),
+                ("docs/reference/integrators.md", 1), ("docs/reference/integrators.md", 2),
                 ("docs/reference/math.md", 1), ("docs/reference/math.md", 2), ("docs/reference/math.md", 3),
                 ("docs/reference/predefined-objects.md", 1),
                 ("docs/reference/spacecraft.md", 5), ("docs/reference/spacecraft.md", 7), ("docs/reference/stars.md", 1),
@@ -768,25 +768,26 @@ public class DocumentationPagesExamplesTests
         return (position, velocity);
     }
 
-    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (the same on all three, CI runs 43906476725 and
-    // 43926830045; MEASURE lines below), rounded up at the second significant digit: the example's Velocity-Verlet
-    // propagation at 5 min against the reference with GM_Earth + GM_Moon after 25 days, 4.684e2 m and 1.197e-3 m/s, the
-    // integrator's own error (second order; the reference's own spread over its steps, 600 to 60 s, is about 1e-4 m)
-    private const double DeepSpaceExamplePositionLimit = 9.4e2;
-    private const double DeepSpaceExampleVelocityLimit = 2.4e-3;
+    // Twice the worst (MEASURE lines below, Linux x64, 2027-01-02), rounded up at the second significant digit: the example's
+    // RK7(8) propagation at its default tolerances against the reference with GM_Earth + GM_Moon after 25 days, 6.541e1 m and
+    // 1.693e-4 m/s, the integrator's own error (the reference's own spread over its steps, 600 to 60 s, is about 1e-4 m);
+    // 4.684e2 m with Velocity-Verlet at 5 min, the integrator of the example until 14.0.0
+    private const double DeepSpaceExamplePositionLimit = 1.4e2;
+    private const double DeepSpaceExampleVelocityLimit = 3.4e-4;
 
-    // Twice the worst over the three platforms (the same on all three), as above: the reference with GM_Earth + GM_Moon
+    // Twice the worst over Linux x64, Windows x64 and macOS arm64 (the same on all three, CI runs 43906476725 and
+    // 43926830045): the reference with GM_Earth + GM_Moon
     // against the Moon's SPK (de440s) after 25 days, 1.514e3 m, the perturbations the reference leaves out (the Earth's
     // and the Moon's figures, the other planets, relativity), and the example's propagated Moon against the SPK,
-    // 1.972e3 m, both errors together
+    // 1.450e3 m (Linux x64, 2027-01-02), both errors together
     private const double DeepSpaceMoonMassLimit = 3.1e3;
-    private const double DeepSpaceExampleMoonLimit = 4.0e3;
+    private const double DeepSpaceExampleMoonLimit = 2.9e3;
 
     /// <summary>
     /// The deep space example of high-fidelity-propagation.md, the guide's before lot L9 of #668, propagates the Moon (#704): a massless probe at the Moon's state of J2000 TDB,
     /// 25 days about an Earth of GM_Earth + GM_Moon (a field of degree 0 with the model's GM), with the Sun and the
     /// barycentres of Jupiter and Saturn as point masses. It ends where an independent integration of these forces ends,
-    /// the error of Velocity-Verlet at 5 min, and that integration ends within 1.5 km of the Moon's SPK, the physical
+    /// the error of RK7(8) at its default tolerances, and that integration ends within 1.5 km of the Moon's SPK, the physical
     /// reference the example prints its difference to. With the Earth's GM alone the reference ends about 54 310 km from
     /// the Moon, the Moon's own mass, which is what the example printed before #704 as its "position difference". Red on
     /// 46e6975: the block returned nothing to compare; red on the example of the first version of #704, which kept the

@@ -289,8 +289,7 @@ public sealed class PropagationSolution
                 (CovarianceAbsence != null
                     ? "because " + CovarianceAbsence
                     : "which needs the RK7(8) integrator, CovariancePropagationOptions in Covariance mode (or, through " +
-                      "PropagationOptions, Auto) and a covariance on the initial orbital parameters at the start of the " +
-                      "window."));
+                      "PropagationOptions, Auto) and a covariance on the initial orbital parameters."));
         }
     }
 

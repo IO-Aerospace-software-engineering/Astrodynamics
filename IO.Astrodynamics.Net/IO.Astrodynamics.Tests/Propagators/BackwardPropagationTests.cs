@@ -616,11 +616,6 @@ public class BackwardPropagationTests
     }
 
     [Fact]
-    public void TheOtherIntegrator_IsRefused() =>
-        Assert.Throws<NotSupportedException>(() => Craft(Leo(Epoch)).PropagateBackward(Epoch.AddHours(-1.0),
-            new PropagationOptions { Integrator = new VVIntegratorOptions() }));
-
-    [Fact]
     public void AProcessNoise_IsRefused()
     {
         var options = new PropagationOptions

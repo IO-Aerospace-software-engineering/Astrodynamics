@@ -65,7 +65,7 @@ public class RunResultsSurfaceTests
     private static PropagationOptions Options(CelestialBody earth, string integrator = "RK",
         CovariancePropagationOptions covariance = null) => new()
     {
-        Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
+        Integrator = new RK78IntegratorOptions(),
         ThirdBodies = [earth], CovariancePropagation = covariance ?? CovariancePropagationOptions.None
     };
 
@@ -139,7 +139,6 @@ public class RunResultsSurfaceTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void TheCollectionsOfASolution_AreReadOnly(string integrator)
     {
         var earth = Earth();
@@ -175,7 +174,6 @@ public class RunResultsSurfaceTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ASolutionWithoutVariationalEquations_HasCovariancePropagationNone(string integrator)
     {
         var earth = Earth();
@@ -218,7 +216,6 @@ public class RunResultsSurfaceTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void AHeldExecutedManeuversList_KeepsItsMembers_AfterTheNextRun(string integrator)
     {
         var earth = Earth();

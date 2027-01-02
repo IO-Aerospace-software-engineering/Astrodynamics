@@ -233,12 +233,12 @@ public class OrientationCacheConcurrencyTests
         var bodies = new CelestialItem[] { earth };
         var windowA = new TimeSystem.Window(EpochA, EpochA + Duration);
         var windowB = new TimeSystem.Window(EpochB, EpochB + Duration);
-        var aloneA = new CentralBodyPropagator(windowA, LeoSpacecraft(earth, EpochA, -1979), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies, AtmosphericDrag = true }).Propagate();
-        var aloneB = new CentralBodyPropagator(windowB, LeoSpacecraft(earth, EpochB, -1980), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies, AtmosphericDrag = true }).Propagate();
+        var aloneA = new CentralBodyPropagator(windowA, LeoSpacecraft(earth, EpochA, -1979), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, AtmosphericDrag = true }).Propagate();
+        var aloneB = new CentralBodyPropagator(windowB, LeoSpacecraft(earth, EpochB, -1980), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, AtmosphericDrag = true }).Propagate();
 
-        // Act: both built, then both propagated (Velocity-Verlet, the default)
-        var propagatorA = new CentralBodyPropagator(windowA, LeoSpacecraft(earth, EpochA, -1981), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies, AtmosphericDrag = true });
-        var propagatorB = new CentralBodyPropagator(windowB, LeoSpacecraft(earth, EpochB, -1982), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies, AtmosphericDrag = true });
+        // Act: both built, then both propagated
+        var propagatorA = new CentralBodyPropagator(windowA, LeoSpacecraft(earth, EpochA, -1981), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, AtmosphericDrag = true });
+        var propagatorB = new CentralBodyPropagator(windowB, LeoSpacecraft(earth, EpochB, -1982), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, AtmosphericDrag = true });
         var builtFirstA = propagatorA.Propagate();
         var builtFirstB = propagatorB.Propagate();
 

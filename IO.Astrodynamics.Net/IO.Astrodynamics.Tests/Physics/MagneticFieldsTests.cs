@@ -66,22 +66,22 @@ public class MagneticFieldsTests
         var tle = new Spacecraft(-10011, "MAG10011", 1000.0, Iss);
         AssertModelAtPosition(tle, epoch, tle.GetMagneticField(epoch, Model));
 
-        // RK7(8) and Velocity-Verlet
+        // RK7(8), adaptive and at a fixed step
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start);
         var orbit = new KeplerianElements(6778137.0, 0.001, 0.9, 0.4, 1.1, 0.3, earth, start, Frame.ICRF).ToStateVector();
         var rk = new Spacecraft(-10012, "MAG10012", 1000.0, orbit);
         rk.Propagate(window, new PropagationOptions());
         AssertModelAtPosition(rk, epoch, rk.GetMagneticField(epoch, Model));
-        var vv = new Spacecraft(-10013, "MAG10013", 1000.0, orbit);
-        vv.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(5.0) } });
-        AssertModelAtPosition(vv, epoch, vv.GetMagneticField(epoch, Model));
+        var fixedStep = new Spacecraft(-10013, "MAG10013", 1000.0, orbit);
+        fixedStep.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(10.0) } });
+        AssertModelAtPosition(fixedStep, epoch, fixedStep.GetMagneticField(epoch, Model));
 
         // An unpropagated spacecraft of a state in another frame (its two-body motion), read in the Earth's frame
         var twoBody = new Spacecraft(-10014, "MAG10014", 1000.0, orbit.ToFrame(Frame.ECLIPJ2000));
         AssertModelAtPosition(twoBody, epoch, twoBody.GetMagneticField(epoch, Model));
 
-        // The magnitude windows on both integrators: each end inside the window a crossing of the threshold
-        foreach (var spacecraft in new[] { rk, vv })
+        // The magnitude windows in RK7(8): each end inside the window a crossing of the threshold
+        foreach (var spacecraft in new[] { rk, fixedStep })
         {
             AssertCrossings(spacecraft, window);
         }

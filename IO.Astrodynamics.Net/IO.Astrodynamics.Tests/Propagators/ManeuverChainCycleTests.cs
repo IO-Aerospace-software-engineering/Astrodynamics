@@ -196,8 +196,8 @@ public class ManeuverChainCycleTests
         Assert.Equal(new[] { head }, Maneuver.Maneuver.Chain(head));
     }
 
-    private static IntegratorOptions Integrator(string integrator) =>
-        integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) } : new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 };
+    private static RK78IntegratorOptions Integrator(string integrator) =>
+        new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 };
 
     /// <summary>
     /// The head of the chain set in standby, then the chain closed on it: the cycle the propagation meets. The head is an
@@ -237,13 +237,9 @@ public class ManeuverChainCycleTests
 
     [Theory]
     [InlineData("nadir>nadir", "RK")]
-    [InlineData("nadir>nadir", "VV")]
     [InlineData("apo>apo", "RK")]
-    [InlineData("apo>apo", "VV")]
     [InlineData("apo>nadir>nadir", "RK")]
-    [InlineData("apo>nadir>nadir", "VV")]
     [InlineData("apo>nadir>apo", "RK")]
-    [InlineData("apo>nadir>apo", "VV")]
     public void SpacecraftPropagate_ACycle_Throws_AndKeepsThePreviousPropagation(string kind, string integrator)
     {
         var setup = Create();
@@ -261,17 +257,15 @@ public class ManeuverChainCycleTests
         Assert.Same(solution, setup.Spacecraft.LastPropagation);
 
         // The overload without an integrator and the one with the covariance options
-        Assert.Throws<InvalidOperationException>(() => setup.Spacecraft.Propagate(SixHours, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }, ThirdBodies = bodies }));
+        Assert.Throws<InvalidOperationException>(() => setup.Spacecraft.Propagate(SixHours, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies }));
         Assert.Throws<InvalidOperationException>(() =>
             setup.Spacecraft.Propagate(SixHours, new PropagationOptions { Integrator = Integrator(integrator), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }));
     }
 
     [Theory]
     [InlineData("nadir>nadir", "RK")]
-    [InlineData("nadir>nadir", "VV")]
     [InlineData("apo>apo", "RK")]
     [InlineData("apo>nadir>nadir", "RK")]
-    [InlineData("apo>nadir>nadir", "VV")]
     [InlineData("apo>nadir>apo", "RK")]
     public void Constructor_ACycle_Throws(string kind, string integrator)
     {
@@ -283,11 +277,8 @@ public class ManeuverChainCycleTests
 
     [Theory]
     [InlineData("nadir>nadir", "RK")]
-    [InlineData("nadir>nadir", "VV")]
     [InlineData("apo>apo", "RK")]
-    [InlineData("apo>apo", "VV")]
     [InlineData("apo>nadir>nadir", "RK")]
-    [InlineData("apo>nadir>apo", "VV")]
     public void Constructor_ACycleMadeAfterTheConstruction_ThrowsAtPropagate(string kind, string integrator)
     {
         var setup = Create();

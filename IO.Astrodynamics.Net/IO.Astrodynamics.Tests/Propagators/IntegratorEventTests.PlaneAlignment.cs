@@ -39,8 +39,7 @@ public partial class IntegratorEventTests
     /// 0.05 rad about the line of nodes, within 1e-6 |r| of the node for |δ| ≤ 19 ms: it fires at the node ahead, the
     /// closed form's, with that node's ΔV, 2 |v_h| sin(Δi/2) (#581: δ = 1, 5 and 10 ms locked onto the node just passed and
     /// fired a period after it). Starts 1, 5 and 10 ms past each node and 10 ms before it, the minimum epoch at the start
-    /// and 100 s before it. RK7(8) within the node family of <see cref="MinimumEpochGateTests"/>; Velocity-Verlet at the
-    /// end of the step that holds the node ahead, within its lag limit.
+    /// and 100 s before it. RK7(8) within the node family of <see cref="MinimumEpochGateTests"/>.
     /// </summary>
     [Theory]
     [MemberData(nameof(PlaneCases))]
@@ -81,21 +80,13 @@ public partial class IntegratorEventTests
         double dv = maneuver.DeltaV.Magnitude() - expectedDeltaV;
         _output.WriteLine($"MEASURE #581 plane {integratorName} {(ascending ? "ascending" : "descending")} δ {delta} s gate −{gateBefore} s: burn − node ahead {error:E3} s (node at {tc:F3} s), ΔV − closed form {dv:E3} m/s, ascending {maneuver.IsAscendingNode} (ahead {aheadAscending})");
         Assert.Equal(aheadAscending, maneuver.IsAscendingNode);
-        if (IsVelocityVerlet(integratorName))
-        {
-            double limit = MinimumEpochGateTests.VelocityVerletLagLimit["node|" + integratorName];
-            Assert.InRange(error, -limit, Step(integratorName) + limit);
-        }
-        else
-        {
-            Assert.True(System.Math.Abs(error) <= MinimumEpochGateTests.Rk78Epoch["node"], $"{error:E3} s");
-            Assert.True(System.Math.Abs(dv) <= MinimumEpochGateTests.Rk78DeltaV["node"], $"{dv:E3} m/s");
-        }
+        Assert.True(System.Math.Abs(error) <= MinimumEpochGateTests.Rk78Epoch["node"], $"{error:E3} s");
+        Assert.True(System.Math.Abs(dv) <= MinimumEpochGateTests.Rk78DeltaV["node"], $"{dv:E3} m/s");
     }
 
     public static IEnumerable<object[]> PlaneCases()
     {
-        foreach (var integrator in new[] { "VV1", "VV10", "RK" })
+        foreach (var integrator in new[] { "RK", "RKf10" })
         foreach (var ascending in new[] { true, false })
         foreach (var delta in new[] { 0.001, 0.005, 0.01, -0.01 })
         foreach (var gateBefore in new[] { 0.0, 100.0 })

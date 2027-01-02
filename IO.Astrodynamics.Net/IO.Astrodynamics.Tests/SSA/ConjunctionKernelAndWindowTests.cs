@@ -31,14 +31,14 @@ public class CrossingEncounterCase : IDisposable
     {
     }
 
-    protected CrossingEncounterCase(int id1, int id2, string name, Func<IntegratorOptions> integrator)
+    protected CrossingEncounterCase(int id1, int id2, string name, Func<RK78IntegratorOptions> integrator)
         : this(id1, id2, name, CrossingStates, integrator, integrator)
     {
     }
 
     protected CrossingEncounterCase(int id1, int id2, string name,
-        Func<CelestialBody, TimeSystem.Time, (StateVector, StateVector)> states, Func<IntegratorOptions> integrator1,
-        Func<IntegratorOptions> integrator2)
+        Func<CelestialBody, TimeSystem.Time, (StateVector, StateVector)> states, Func<RK78IntegratorOptions> integrator1,
+        Func<RK78IntegratorOptions> integrator2)
     {
         ProtectedId = id1;
         SecondaryId = id2;
@@ -147,7 +147,7 @@ public sealed class SlowPassEncounterCase : CrossingEncounterCase
     {
     }
 
-    internal static IntegratorOptions Steps60() => new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13, InitialStep = TimeSpan.FromSeconds(60.0), MinStep = TimeSpan.FromSeconds(1e-3), MaxStep = TimeSpan.FromSeconds(60.0) };
+    internal static RK78IntegratorOptions Steps60() => new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13, InitialStep = TimeSpan.FromSeconds(60.0), MinStep = TimeSpan.FromSeconds(1e-3), MaxStep = TimeSpan.FromSeconds(60.0) };
 }
 
 /// <summary>
@@ -191,13 +191,13 @@ public abstract class CwPassEncounterCase : CrossingEncounterCase
     {
     }
 
-    protected CwPassEncounterCase(int id1, int id2, string name, double y0, Func<IntegratorOptions> integrator1,
-        Func<IntegratorOptions> integrator2)
+    protected CwPassEncounterCase(int id1, int id2, string name, double y0, Func<RK78IntegratorOptions> integrator1,
+        Func<RK78IntegratorOptions> integrator2)
         : base(id1, id2, name, CwStates(y0), integrator1, integrator2)
     {
     }
 
-    private static Func<IntegratorOptions> Steps(bool defaultSteps) =>
+    private static Func<RK78IntegratorOptions> Steps(bool defaultSteps) =>
         defaultSteps ? () => RK78IntegratorOptions.Default : SlowPassEncounterCase.Steps60;
 
     /// <summary>
@@ -261,8 +261,8 @@ public abstract class CwPassFoldEncounterCase : CwPassEncounterCase
     {
     }
 
-    protected CwPassFoldEncounterCase(int id1, int id2, string name, Func<IntegratorOptions> integrator1,
-        Func<IntegratorOptions> integrator2)
+    protected CwPassFoldEncounterCase(int id1, int id2, string name, Func<RK78IntegratorOptions> integrator1,
+        Func<RK78IntegratorOptions> integrator2)
         : base(id1, id2, name, 1502.358, integrator1, integrator2)
     {
     }

@@ -50,9 +50,9 @@ internal static class RunIntegrityFixtures
     // An Earth of its own, without an atmospheric model, so that the option fills it
     internal static CelestialBody NewEarth() => new(PlanetsAndMoons.Earth);
 
-    internal static IntegratorOptions Integrator(string kind) => kind == "RK"
+    internal static RK78IntegratorOptions Integrator(string kind) => kind == "RK"
         ? RK78IntegratorOptions.Default
-        : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) };
+        : RK78IntegratorOptions.Default;
 
     internal static PropagationOptions RunOptions(string kind, IAtmosphericModel atmosphere = null) => new()
     {

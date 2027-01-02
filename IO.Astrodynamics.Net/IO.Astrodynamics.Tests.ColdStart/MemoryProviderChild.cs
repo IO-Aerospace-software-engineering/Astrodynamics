@@ -449,11 +449,11 @@ internal static class MemoryProviderChild
         CheckThirdBodiesOfAGmThatIsNotAboveZero();
     }
 
-    // The integrators of the third-body checks: RK7(8) at its defaults and Velocity-Verlet at 10 s
-    private static readonly (string Name, IO.Astrodynamics.Propagator.Integrators.IntegratorOptions Options)[] ThirdBodyIntegrators =
+    // The integrators of the third-body checks: RK7(8) at its defaults and at a fixed step of 10 s
+    private static readonly (string Name, IO.Astrodynamics.Propagator.Integrators.RK78IntegratorOptions Options)[] ThirdBodyIntegrators =
     [
         ("RK7(8)", IO.Astrodynamics.Propagator.Integrators.RK78IntegratorOptions.Default),
-        ("Velocity-Verlet", new IO.Astrodynamics.Propagator.Integrators.VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) })
+        ("fixed-step RK7(8)", new IO.Astrodynamics.Propagator.Integrators.RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(10.0) })
     ];
 
     // The states of the third-body checks, about the solar system barycentre every 300 s from T0 - 1800 s to T0 + 5400 s:
@@ -580,7 +580,7 @@ internal static class MemoryProviderChild
         }
 
         // A third body of GM 0, a body of the kernels without BODYnnn_GM, or of -0: accepted, a point-mass run with it bit for
-        // bit the run without it, about the Earth and in SSB mode, under both integrators, through the options, an integrator
+        // bit the run without it, about the Earth and in SSB mode, under RK7(8), through the options, an integrator
         // with its forces and a scenario
         foreach (double zero in new[] { 0.0, -0.0 })
         {

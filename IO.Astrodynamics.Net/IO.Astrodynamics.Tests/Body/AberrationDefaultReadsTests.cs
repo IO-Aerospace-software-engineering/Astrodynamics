@@ -96,7 +96,7 @@ public class AberrationDefaultReadsTests
             new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7656.0, 1000.0), earth, Epoch, Frames.Frame.ICRF), 1000.0,
             new Clock("AberrationDefaultsClk", 65536));
         spacecraft.Propagate(new Window(Epoch, Epoch.AddSeconds(600.0)),
-            new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = [earth] });
+            new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [earth] });
 
         AssertDefaultEphemeris(spacecraft, earth, Epoch.AddSeconds(100.0));
         AssertDefaultEphemeris(spacecraft, new CelestialBody(PlanetsAndMoons.Moon), Epoch.AddSeconds(100.0));

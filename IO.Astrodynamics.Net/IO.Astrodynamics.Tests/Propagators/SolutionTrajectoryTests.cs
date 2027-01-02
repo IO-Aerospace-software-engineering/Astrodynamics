@@ -56,11 +56,6 @@ public class SolutionTrajectoryTests
     /// of the margin to the bit.</summary>
     internal const double MarginXltRk = 0.0;
 
-    /// <summary>The same in Velocity-Verlet at 1 s, m: 1.097e-3 m on the three platforms alike (past the end and the XLT
-    /// read; CI run 48881200296, 2026-12-11), the difference of two Velocity-Verlet integrations whose steps fall differently; twice the
-    /// worst, rounded up.</summary>
-    internal const double MarginVv = 2.2e-3;
-
     private static readonly Time Start = new(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
     private static readonly Window OneHour = new(Start, Start.AddHours(1.0));
     private static int _nextId = -955100;
@@ -84,9 +79,7 @@ public class SolutionTrajectoryTests
 
     private static PropagationOptions Options(string integrator) => new()
     {
-        Integrator = integrator == "VV"
-            ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }
-            : new RK78IntegratorOptions(),
+        Integrator = integrator == "RK78" ? RK78IntegratorOptions.Default : new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(30.0) },
         CovariancePropagation = CovariancePropagationOptions.None
     };
 
@@ -95,14 +88,13 @@ public class SolutionTrajectoryTests
 
     /// <summary>
     /// The read of a propagated spacecraft from its central body is its solution, bit for bit, at the former outputs and
-    /// between them, both integrators (C2, C3: a Velocity-Verlet solution is kept), in the frame of the propagation rotated
+    /// between them, adaptive and fixed-step (C2, C3), in the frame of the propagation rotated
     /// by the constant rotation of the run (here ECLIPJ2000).
     /// </summary>
     [Theory]
     [InlineData("RK78", false)]
     [InlineData("RK78", true)]
-    [InlineData("VV", false)]
-    [InlineData("VV", true)]
+    [InlineData("RK78 fixed", false)]
     public void Read_IsTheSolution_BitForBit(string integrator, bool eclipticFrame)
     {
         var earth = Earth();
@@ -161,11 +153,10 @@ public class SolutionTrajectoryTests
 
     /// <summary>
     /// At an impulse a read gives the state after it, the solution's later segment (C6, #540), just before it the state
-    /// before it, both integrators.
+    /// before it, RK7(8).
     /// </summary>
     [Theory]
     [InlineData("RK78")]
-    [InlineData("VV")]
     public void Read_AtAnImpulse_IsTheStateAfterIt(string integrator)
     {
         var earth = Earth();
@@ -261,7 +252,6 @@ public class SolutionTrajectoryTests
     /// </summary>
     [Theory]
     [InlineData("RK78")]
-    [InlineData("VV")]
     public void Margin_SteppedBeyondBothEnds(string integrator)
     {
         var earth = Earth();
@@ -280,28 +270,17 @@ public class SolutionTrajectoryTests
         var backward = lateStart.StateWithin(before, 2.0)!.Value;
 
         // RK7(8): against the same dynamics converged by 32 sub-steps from that end (#961: a read of the longer propagation
-        // is the extension of its step, whose own error the bound would measure); Velocity-Verlet: against the longer
-        // propagation, the difference of two Velocity-Verlet integrations
-        Vector3 expectedPast, expectedBefore;
-        if (integrator == "VV")
-        {
-            expectedPast = reference.GetStateVector(past).Position;
-            expectedBefore = reference.GetStateVector(before).Position;
-        }
-        else
-        {
-            expectedPast = ConvergedBeyond(solution, forward: true, past);
-            expectedBefore = ConvergedBeyond(lateStart, forward: false, before);
-        }
+        // is the extension of its step, whose own error the bound would measure)
+        var expectedPast = ConvergedBeyond(solution, forward: true, past);
+        var expectedBefore = ConvergedBeyond(lateStart, forward: false, before);
 
         double endDifference = (stepped.Position - expectedPast).Magnitude();
         double startDifference = (backward.Position - expectedBefore).Magnitude();
         _output.WriteLine($"MEASURE #955 C7 {integrator}: past the end {endDifference:E3} m, before the start {startDifference:E3} m");
 
         // The difference of two integrations (the former Lagrange extrapolation was 1.02e3 m 1.28 s past a dense window)
-        double bound = integrator == "VV" ? MarginVv : MarginRk;
-        Assert.InRange(endDifference, 0.0, bound);
-        Assert.InRange(startDifference, 0.0, bound);
+        Assert.InRange(endDifference, 0.0, MarginRk);
+        Assert.InRange(startDifference, 0.0, MarginRk);
 
         // Outside the margin: none, and the read of the spacecraft throws
         Assert.Null(solution.StateWithin(OneHour.EndDate.AddSeconds(2.5), 2.0));
@@ -311,32 +290,21 @@ public class SolutionTrajectoryTests
         // up to its light time past the end
         var moon = new CelestialBody(PlanetsAndMoons.Moon, Frame.ICRF, Start);
         var transmitted = spacecraft.GetEphemeris(OneHour.EndDate, moon, Frame.ICRF, Aberration.XLT);
-        double xltDifference;
-        if (integrator == "VV")
-        {
-            var transmittedReference = NewSpacecraft(Leo(earth));
-            transmittedReference.Propagate(new Window(Start, Start.AddHours(1.0).AddSeconds(60.0)), options);
-            xltDifference = (transmitted.Position - transmittedReference
-                .GetEphemeris(OneHour.EndDate, moon, Frame.ICRF, Aberration.XLT).Position).Magnitude();
-        }
-        else
-        {
-            // The state of the margin at the epoch the transmission reaches the spacecraft, less the Moon at the end, both
-            // from the solar system barycentre (the Earth moves 38 km in the 1.28 s of the light time); XLT is one
-            // iteration, its light time that of the geometric range at the end
-            var moonFromEarth = moon.GetGeometricStateRelativeTo(OneHour.EndDate, earth);
-            double lightTime = (spacecraft.GetGeometricStateRelativeTo(OneHour.EndDate, earth).Position -
-                                moonFromEarth.Position).Magnitude() / IO.Astrodynamics.Constants.SpeedOfLight;
-            var arrival = OneHour.EndDate.AddSeconds(lightTime);
-            var target = spacecraft.GetGeometricStateRelativeTo(arrival, earth, 2.0);
-            var ssb = Barycenters.SolarSystemBarycenter;
-            var earthMotion = earth.GetGeometricStateRelativeTo(arrival, ssb).Position -
-                              earth.GetGeometricStateRelativeTo(OneHour.EndDate, ssb).Position;
-            xltDifference = (transmitted.Position - (target.Position + earthMotion - moonFromEarth.Position)).Magnitude();
-        }
+        // The state of the margin at the epoch the transmission reaches the spacecraft, less the Moon at the end, both
+        // from the solar system barycentre (the Earth moves 38 km in the 1.28 s of the light time); XLT is one
+        // iteration, its light time that of the geometric range at the end
+        var moonFromEarth = moon.GetGeometricStateRelativeTo(OneHour.EndDate, earth);
+        double lightTime = (spacecraft.GetGeometricStateRelativeTo(OneHour.EndDate, earth).Position -
+                            moonFromEarth.Position).Magnitude() / IO.Astrodynamics.Constants.SpeedOfLight;
+        var arrival = OneHour.EndDate.AddSeconds(lightTime);
+        var target = spacecraft.GetGeometricStateRelativeTo(arrival, earth, 2.0);
+        var ssb = Barycenters.SolarSystemBarycenter;
+        var earthMotion = earth.GetGeometricStateRelativeTo(arrival, ssb).Position -
+                          earth.GetGeometricStateRelativeTo(OneHour.EndDate, ssb).Position;
+        double xltDifference = (transmitted.Position - (target.Position + earthMotion - moonFromEarth.Position)).Magnitude();
 
         _output.WriteLine($"MEASURE #955 C7 {integrator}: XLT read from the Moon at the end {xltDifference:E3} m");
-        Assert.InRange(xltDifference, 0.0, integrator == "VV" ? MarginVv : MarginXltRk);
+        Assert.InRange(xltDifference, 0.0, MarginXltRk);
     }
 
     // The solution of the dynamics of an RK7(8) solution beyond its end (forward) or before its start, to `epoch`, in 32

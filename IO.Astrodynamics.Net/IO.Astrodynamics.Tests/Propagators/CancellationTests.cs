@@ -61,9 +61,9 @@ public class CancellationTests
     // An Earth of its own per test, without an atmospheric model, so that the option fills it
     private static CelestialBody NewEarth() => new(PlanetsAndMoons.Earth);
 
-    private static IntegratorOptions Integrator(string kind) => kind == "RK"
+    private static RK78IntegratorOptions Integrator(string kind) => kind == "RK"
         ? RK78IntegratorOptions.Default
-        : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) };
+        : throw new ArgumentOutOfRangeException(nameof(kind));
 
     // The perigee at the start (6700 km, 8000 m/s), an apogee raise at the next perigee, about 1.6 h after the start
     private static Spacecraft NewSpacecraft(CelestialBody earth, bool withManeuver = true, Matrix? covariance = null)
@@ -197,7 +197,6 @@ public class CancellationTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void AnAlreadyCancelledToken_ChangesNothing(string kind)
     {
         // Arrange: a spacecraft propagated once, its impulse executed
@@ -375,7 +374,6 @@ public class CancellationTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ALiveToken_GivesTheRunWithoutToken_BitForBit(string kind)
     {
         // Arrange
@@ -400,7 +398,6 @@ public class CancellationTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void AStopInsideASegment_ThrowsWithinTheStep_AndLeavesTheSpacecraftReArmed(string kind)
     {
         // Arrange: the token cancelled 30 min into the first segment, before the impulse
@@ -418,11 +415,10 @@ public class CancellationTests
         // Assert: within the step in progress (RK7(8): its remaining stages, at most 12 of 13 when the step in progress is
         // accepted, as measured: 2 and 4 about the Earth, 8 in SSB mode, the same on Linux x64, Windows x64 and macOS
         // arm64, CI of #789, run 45145382114; a rejection would add one
-        // attempt, at most 101 in all, C1 of lot L4; Velocity-Verlet: none, the one evaluation of the step being the one
-        // that cancels), the spacecraft re-armed, its impulse not fired
+        // attempt, at most 101 in all, C1 of lot L4), the spacecraft re-armed, its impulse not fired
         _output.WriteLine($"MEASURE {kind} density evaluations after the cancellation: {atmosphere.CallsAfterCancel}");
         Assert.Equal(cts.Token, exception.CancellationToken);
-        Assert.True(atmosphere.CallsAfterCancel <= (kind == "RK" ? 12 : 0), $"{atmosphere.CallsAfterCancel}");
+        Assert.True(atmosphere.CallsAfterCancel <= 12, $"{atmosphere.CallsAfterCancel}");
         AssertLeftAsAStoppedRun(spacecraft);
         Assert.Empty(spacecraft.ExecutedManeuvers);
         Assert.Equal(1000.0, Fuel(spacecraft));
@@ -445,7 +441,6 @@ public class CancellationTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void AStopAfterTheImpulse_LeavesTheFuelTheExecutedManeuversAndTheChainAdvanced(string kind)
     {
         // Arrange: the impulse of the uncancelled run, then a run stopped 10 min after it
@@ -466,7 +461,7 @@ public class CancellationTests
         // Assert: the maneuver part advanced up to the stop, as the uncancelled run left it at its end
         _output.WriteLine($"MEASURE {kind} density evaluations after the cancellation: {atmosphere.CallsAfterCancel}");
         Assert.Equal(cts.Token, exception.CancellationToken);
-        Assert.True(atmosphere.CallsAfterCancel <= (kind == "RK" ? 12 : 0), $"{atmosphere.CallsAfterCancel}");
+        Assert.True(atmosphere.CallsAfterCancel <= 12, $"{atmosphere.CallsAfterCancel}");
         AssertLeftAsAStoppedRun(spacecraft);
         Assert.Single(spacecraft.ExecutedManeuvers);
         Assert.Equal(Fuel(reference), Fuel(spacecraft));
@@ -530,7 +525,6 @@ public class CancellationTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void AStop_DropsTheStatesAndAttitudesAddedByHand_OfASpacecraftNeverPropagated(string kind)
     {
         // Arrange: a spacecraft never propagated that holds states (AddPropagatedStates, the second 1 km off the initial
@@ -721,9 +715,7 @@ public class CancellationTests
     [Fact]
     public void AScenarioStoppedInItsSecondSpacecraft_ReturnsNoSummary_AndIsNotSimulated()
     {
-        // Arrange: a star and two spacecraft, the second stopped 30 min into its run; in Velocity-Verlet, whose reads
-        // are the cubic Hermite of its steps, so that the forces are read in the order of the epochs (an RK7(8) read is a
-        // shortened step from the start of its accepted step, whose forces the model would take for a new run)
+        // Arrange: a star and two spacecraft, the second stopped 30 min into its run
         var earth = NewEarth();
         var scenario = new Scenario("Cancel", new IO.Astrodynamics.Mission.Mission("Cancel"), TwoHours);
         var first = NewSpacecraft(earth, withManeuver: false);
@@ -736,11 +728,11 @@ public class CancellationTests
         var atmosphere = new CancellingAtmosphere(cts, Epoch.AddMinutes(30.0), afterRuns: 1);
 
         // Act
-        var exception = Assert.Throws<OperationCanceledException>(() => scenario.Simulate(Options("VV", atmosphere), cts.Token));
+        var exception = Assert.Throws<OperationCanceledException>(() => scenario.Simulate(Options("RK", atmosphere), cts.Token));
 
         // Assert: the star and the first spacecraft complete, the second re-armed, the scenario not simulated
         Assert.Equal(cts.Token, exception.CancellationToken);
-        Assert.Equal(0, atmosphere.CallsAfterCancel);
+        Assert.True(atmosphere.CallsAfterCancel <= 12, $"{atmosphere.CallsAfterCancel}");
         Assert.True(star.IsPropagated);
         Assert.True(first.IsPropagated);
         Assert.Equal(TwoHours.EndDate, first.TrajectoryCoverage!.Value.EndDate);
@@ -835,17 +827,17 @@ public class CancellationTests
     }
 
     /// <summary>
-    /// An integrator implemented outside the library, over a Velocity-Verlet at 10 s of the central gravity: it does not
-    /// read the token, and cancels it at the end of its first segment.
+    /// An integrator implemented outside the library, over a fixed-step RK7(8) at 10 s of the central gravity, which it gives no
+    /// token: it does not read it, and cancels it at the end of its first segment.
     /// </summary>
     private sealed class OuterIntegrator : IIntegrator
     {
-        private readonly VVIntegrator _inner;
+        private readonly RK78Integrator _inner;
         private readonly CancellationTokenSource _source;
 
         internal OuterIntegrator(CelestialItem body, CancellationTokenSource source)
         {
-            _inner = new VVIntegrator(TimeSpan.FromSeconds(10.0));
+            _inner = new RK78Integrator(10.0);
             _inner.AddForce(new GravitationalAcceleration(body));
             _source = source;
         }

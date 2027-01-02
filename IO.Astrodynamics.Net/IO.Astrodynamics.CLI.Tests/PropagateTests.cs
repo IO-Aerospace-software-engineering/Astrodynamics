@@ -24,14 +24,14 @@ public class PropagateTests
     }
 
     /// <summary>
-    /// The settings of propagate before 11.0.0, the migration line of its Breaking entry: Velocity-Verlet at 1 s with outputs
-    /// every 1 s, Cd 0.3, and with --drag about the Earth the U.S. Standard Atmosphere 1976 (<see cref="LegacyDrag"/>; R29 of
-    /// #668, decision 100).
+    /// Settings that are not the defaults: the SPK every 1 s, Cd 0.3, and with --drag about the Earth the U.S. Standard
+    /// Atmosphere 1976 (<see cref="ExplicitDrag"/>), those of propagate before 11.0.0 but for its integrator, Velocity-Verlet,
+    /// removed in 14.0.0 (R29 of #668, decision 100; #1072).
     /// </summary>
-    internal static readonly string[] Legacy = ["--integrator", "vv", "--step", "1s", "--cd", "0.3"];
+    internal static readonly string[] Explicit = ["--step", "1s", "--cd", "0.3"];
 
-    /// <summary>The settings of propagate before 11.0.0 with the drag about the Earth.</summary>
-    internal static readonly string[] LegacyDrag = ["--drag", .. Legacy, "--atmosphere", "standard"];
+    /// <summary><see cref="Explicit"/> with the drag about the Earth.</summary>
+    internal static readonly string[] ExplicitDrag = ["--drag", .. Explicit, "--atmosphere", "standard"];
 
     /// <summary>
     /// The NAIF identifier the tests give their spacecraft with <c>--naif-id</c>, required since #1031: -1000, the identifier
@@ -59,7 +59,7 @@ public class PropagateTests
         using (await Configuration.LockAsync())
         {
             var res = CliRun.Ok(Propagate("MyBody", "PropagatorExport", "state", "6800000.0 0.0 0.0 0.0 8000.0 0.0", "ICRF", "0.0", "3600.0",
-                ["--srp", "--degree", "20", "--body", "10", "--body", "MOON", .. LegacyDrag]));
+                ["--srp", "--degree", "20", "--body", "10", "--body", "MOON", .. ExplicitDrag]));
             Assert.StartsWith(Written("PropagatorExport"), res);
         }
     }
@@ -79,7 +79,7 @@ public class PropagateTests
             using (await Configuration.LockAsync())
             {
                 // Act
-                var error = CliRun.Fails(1, Propagate("K673", output, "state", "6800000.0 0.0 0.0 0.0 8000.0 0.0", "ICRF", "0.0", "60.0", Legacy));
+                var error = CliRun.Fails(1, Propagate("K673", output, "state", "6800000.0 0.0 0.0 0.0 8000.0 0.0", "ICRF", "0.0", "60.0", Explicit));
 
                 // Assert: the library's error (its parameter outputDirectory), nothing written
                 Assert.Contains("(Parameter 'outputDirectory')", error);
@@ -107,7 +107,7 @@ public class PropagateTests
             var output = Path.Combine(root.FullName, "out");
             using (await Configuration.LockAsync())
             {
-                var res = CliRun.Ok(Propagate("E824", output, "state", "6800000.0 0.0 0.0 0.0 12000.0 0.0", "ICRF", "0.0", "600.0", Legacy));
+                var res = CliRun.Ok(Propagate("E824", output, "state", "6800000.0 0.0 0.0 0.0 12000.0 0.0", "ICRF", "0.0", "600.0", Explicit));
                 Assert.StartsWith(Written(output), res);
             }
 
@@ -139,7 +139,7 @@ public class PropagateTests
         using (await Configuration.LockAsync())
         {
             // Act: propagate, then read the exported ephemeris of the spacecraft (-1000) at the start of the window
-            res = CliRun.Ok(Propagate("P452", outputDirectory, "equinoctial", c.CliValues, "ICRF", "0.0", "60.0", Legacy));
+            res = CliRun.Ok(Propagate("P452", outputDirectory, "equinoctial", c.CliValues, "ICRF", "0.0", "60.0", Explicit));
             var ephemeris = new FileInfo(Directory.GetFiles(outputDirectory, "P452.spk", SearchOption.AllDirectories)
                 .Single());
             try
@@ -181,7 +181,7 @@ public class PropagateTests
 
     /// <summary>
     /// Before #681, <c>-n</c> was read by no code: every run was the run of degree 10 (the SPKs of -n 2, 10 and 50
-    /// byte-identical). The SPK the CLI writes must be the library run of the same scenario (Velocity-Verlet 1 s, no
+    /// byte-identical). The SPK the CLI writes must be the library run of the same scenario (no
     /// drag or SRP) with <see cref="GeopotentialModelParameters"/> of the requested degree, on each activation path and
     /// on a non-ICRF input frame, and more than 1 m from the run of degree 10 (32.66 m for n = 2 and 4.514 m for n = 50
     /// at the end of this 600 s window, measured on the state of <see cref="PropagateWithPerturbations"/>).
@@ -255,7 +255,7 @@ public class PropagateTests
             }
 
             var refused = CliRun.Fails(2, Propagate(output, output, "state", StateValues, "ICRF", "0.0", "10.0",
-                ["--degree", (maximum + 1).ToString(CultureInfo.InvariantCulture), .. Legacy]));
+                ["--degree", (maximum + 1).ToString(CultureInfo.InvariantCulture), .. Explicit]));
             Assert.Contains(maximum.ToString(CultureInfo.InvariantCulture), refused);
             Assert.False(Directory.Exists(output));
 
@@ -369,7 +369,7 @@ public class PropagateTests
             ? ["--from", "tle", "--orbit", values.Split(',')[0], "--orbit", values.Split(',')[1]]
             : ["--from", activation switch { "s" => "state", "k" => "keplerian", _ => "equinoctial" }, "--orbit", values,
                 "--center", center.ToString(CultureInfo.InvariantCulture), "--epoch", "0.0", "--frame", frame];
-        string[] args = ["propagate", bodyName, "-K", "Data", "--output", output, "--naif-id", NaifId, .. orbit, "--begin", begin, "--end", stop, .. Legacy];
+        string[] args = ["propagate", bodyName, "-K", "Data", "--output", output, "--naif-id", NaifId, .. orbit, "--begin", begin, "--end", stop, .. Explicit];
         if (degree.HasValue)
         {
             args = [.. args, "--degree", degree.Value.ToString(CultureInfo.InvariantCulture)];
@@ -430,7 +430,7 @@ public class PropagateTests
         return LibraryRunEnd(initial, earth, start, end);
     }
 
-    /// <summary>The scenario of the command from <paramref name="initial"/>: Velocity-Verlet 1 s, no drag or SRP.</summary>
+    /// <summary>The scenario of the command from <paramref name="initial"/>: no drag or SRP.</summary>
     private static Vector3 LibraryRunEnd(IO.Astrodynamics.OrbitalParameters.OrbitalParameters initial, CelestialBody earth, Time start,
         Time end)
     {
@@ -440,7 +440,7 @@ public class PropagateTests
         scenario.AddCelestialItem(earth);
         scenario.Simulate(new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }
+            Integrator = RK78IntegratorOptions.Default
         });
         return spacecraft.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None).Position;
     }
@@ -457,7 +457,7 @@ public class PropagateTests
         // Arrange: -t with -r and -a over 30 min (#675: the command threw "must be defined in inertial frame"). The
         // reference: the library run of a spacecraft built by the test from the SGP4 state at the TDB start of the window
         // (CSPICE evsgp4_c), rotated to ICRF by the managed TEME, on the Earth of the CLI (EGM2008 at degree 10,
-        // EarthStandardAtmosphere), with the settings of the command (Scenario.SimulateAsync, Velocity-Verlet 1 s, mass 100,
+        // EarthStandardAtmosphere), with the settings of the command (mass 100,
         // area 1, Cd 0.3). The output directory is short: CSPICE loads a kernel path of at most 255 characters
         const string outputDirectory = "P675T";
         string res;
@@ -469,7 +469,7 @@ public class PropagateTests
         {
             // Act
             res = CliRun.Ok(["propagate", "P675", "-K", "Data", "--output", outputDirectory, "--naif-id", NaifId, "--from", "tle", "--orbit", IssLine1, "--orbit", IssLine2,
-                "--begin", "2021-01-20T13:00:00Z", "--end", "2021-01-20T13:30:00Z", "--srp", .. LegacyDrag]);
+                "--begin", "2021-01-20T13:00:00Z", "--end", "2021-01-20T13:30:00Z", "--srp", .. ExplicitDrag]);
 
             var tle = new OrbitalParameters.Tle("ISS", IssLine1, IssLine2);
             var t0 = window.StartDate.ToTdb();
@@ -511,8 +511,7 @@ public class PropagateTests
     }
 
     /// <summary>
-    /// The library run of the command: a scenario of the spacecraft and its centre, SRP, drag as <paramref name="drag"/> says,
-    /// Velocity-Verlet 1 s.
+    /// The library run of the command: a scenario of the spacecraft and its centre, SRP, drag as <paramref name="drag"/> says.
     /// </summary>
     private static Body.Spacecraft.Spacecraft Simulate(OrbitalParameters.OrbitalParameters orbit, Body.CelestialBody center, int naifId,
         TimeSystem.Window window, bool drag)
@@ -524,7 +523,7 @@ public class PropagateTests
         scenario.AddCelestialItem(center);
         scenario.Simulate(new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
+            Integrator = RK78IntegratorOptions.Default,
             AtmosphericDrag = drag, SolarRadiationPressure = true
         });
         return spacecraft;
@@ -534,8 +533,8 @@ public class PropagateTests
     /// Without options, propagate runs with the library's defaults (choice 12 of #668): RK7(8) at 1e-9, its SPK every 60 s
     /// (the default --step, #955), Cd 2.2, and with --drag NRLMSISE-00 at nominal space weather for the Earth (the atmosphere of an Earth without
     /// a model, #674). Its SPK is the library run of those settings on the Earth of the CLI (EGM2008 at degree 10, no
-    /// atmospheric model), read at the epochs of its grid, within the rounding of the SPK; and it moves from the run of 10.x, which
-    /// --integrator vv --step 1s --cd 0.3 --atmosphere standard gives.
+    /// atmospheric model), read at the epochs of its grid, within the rounding of the SPK; and it moves from the run
+    /// without drag.
     /// </summary>
     [Fact]
     public async Task Defaults_AreTheLibrarysRun()
@@ -580,11 +579,11 @@ public class PropagateTests
                 SpiceApi.Instance.UnloadKernels(spk);
             }
 
-            var legacy = await RunAndReadEnd("s", StateValues, "ICRF", "PLEG", outputs[^1], 10);
+            var withoutDrag = await RunAndReadEnd("s", StateValues, "ICRF", "PLEG", outputs[^1], 10);
             _output.WriteLine($"MEASURE R29 propagate defaults: CLI SPK to the library run {worst:E2} m at the outputs; " +
-                              $"{(end - legacy).Magnitude():F3} m from the run of 10.x (no drag in the latter) after 30 min");
+                              $"{(end - withoutDrag).Magnitude():F3} m from the run without drag after 30 min");
             Assert.True(worst < DefaultsSpkThreshold, $"CLI SPK {worst:E2} m from the library run");
-            Assert.True((end - legacy).Magnitude() > 1.0);
+            Assert.True((end - withoutDrag).Magnitude() > 1.0);
         }
     }
 
@@ -596,15 +595,12 @@ public class PropagateTests
     private const double DefaultsSpkThreshold = 9.5e-9;
 
     /// <summary>
-    /// --integrator vv --step 1s --cd 0.3 --atmosphere standard, the migration line of the Breaking entry, runs the settings
-    /// of propagate before 11.0.0, with drag and SRP, from a state and from a TLE at -n 20: the library runs of those
-    /// settings, which this test checks against the SPK (<see cref="PropagateFromTle_RunsOnTheCliEarth"/>,
-    /// <see cref="EarthGeopotentialDegree_IsTheDegreeOfTheRun"/>) and here between two runs: the same bytes. Its SPK was the
-    /// file of 10.x byte for byte until 12.0.0 (the files of main at 76e02ed7, cmp, 2026-11-24); since #955 its grid is
-    /// that of the window, TDB here, where the outputs about the Earth were uniform in TT, so the files differ.
+    /// Two runs of one command, with drag and SRP, write the same SPK, byte for byte; what they write is compared with the
+    /// runs of the library by <see cref="PropagateFromTle_RunsOnTheCliEarth"/> and
+    /// <see cref="EarthGeopotentialDegree_IsTheDegreeOfTheRun"/>.
     /// </summary>
     [Fact]
-    public async Task Legacy_WritesTheSameSpkTwice()
+    public async Task TheSameCommand_WritesTheSameSpkTwice()
     {
         using (await Configuration.LockAsync())
         {
@@ -616,7 +612,7 @@ public class PropagateTests
                 }
 
                 Assert.StartsWith(Written(output), CliRun.Ok(Propagate("Sat", output, "state", "6800000.0 0.0 0.0 0.0 7600.0 0.0", "ICRF", "0.0", "600.0",
-                    ["--srp", .. LegacyDrag])));
+                    ["--srp", .. ExplicitDrag])));
                 return File.ReadAllBytes(Directory.GetFiles(output, "Sat.spk", SearchOption.AllDirectories).Single());
             }
 
@@ -667,7 +663,8 @@ public class PropagateTests
             Assert.Equal($"Error: --atmosphere: an atmosphere is read by the drag only; give --drag.{Environment.NewLine}",
                 CliRun.Fails(2, About("EARTH", "--atmosphere", "standard")));
             Assert.StartsWith("Error: --atmosphere: 'msis' is not one of nrlmsise00, standard.", CliRun.Fails(2, About("MOON", "--drag", "--atmosphere", "msis")));
-            Assert.StartsWith("Error: --integrator: 'rk4' is not one of rk78, vv.", CliRun.Fails(2, About("MOON", "--integrator", "rk4")));
+            // The option of the former integrators, removed in 14.0.0 (#1072)
+            Assert.Contains("--integrator", CliRun.Fails(2, About("MOON", "--integrator", "rk78")));
             // --format is read before anything runs, text, csv or json as on every command (#1037; before, propagate had none)
             Assert.Equal($"Error: --format: 'xml' is not one of text, csv, json.{Environment.NewLine}", CliRun.Fails(2, About("MOON", "--format", "xml")));
             Assert.False(Directory.Exists("PMOON"));

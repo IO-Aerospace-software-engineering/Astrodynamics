@@ -33,11 +33,9 @@ public sealed class AvoidanceFallbackCase
         { ResolutionSigma = 0.05, ShutoffSigma = 0.01, AutopilotSigma = 0.02, PointingSigma = 0.005 };
 
     // The options at 1e-13 in RK7(8), their references at 1e-14 (the reference resolves to about 1e-6 m at the TCA, against
-    // a reference at 1e-15; the integration error at 1e-13 ranges from 5e-7 to 1.0e-4 m over draws one ulp apart); by
-    // Velocity-Verlet at 1 s
+    // a reference at 1e-15; the integration error at 1e-13 ranges from 5e-7 to 1.0e-4 m over draws one ulp apart)
     internal const double Tolerance = 1e-13;
     internal const double ReferenceTolerance = 1e-14;
-    internal static readonly TimeSpan VelocityVerletStep = TimeSpan.FromSeconds(1.0);
 
     public AvoidanceFallbackCase()
     {
@@ -54,7 +52,7 @@ public sealed class AvoidanceFallbackCase
 
         // Relative to the point-mass Earth, the central body of its propagation on its two-body orbit
         var reference = ReferenceCase.NewSpacecraft(-6700, ProtectedStart);
-        Propagate(reference, true);
+        Propagate(reference);
         var secondary = SecondaryNear(reference.GetEphemeris(Tca, Earth, Frames.Frame.ICRF, Aberration.None));
         SecondaryAtTca = new StateVector(secondary.Position, secondary.Velocity, PointMassEarth, Tca, secondary.Frame,
             secondary.Covariance);
@@ -105,13 +103,11 @@ public sealed class AvoidanceFallbackCase
         return spacecraft;
     }
 
-    /// <summary>The spacecraft propagated over the window, in RK7(8) or by Velocity-Verlet, with drag and SRP.</summary>
-    internal PropagationSolution Propagate(Spacecraft spacecraft, bool rk78, CovariancePropagationOptions options = null,
+    /// <summary>The spacecraft propagated over the window, in RK7(8), with drag and SRP.</summary>
+    internal PropagationSolution Propagate(Spacecraft spacecraft, CovariancePropagationOptions options = null,
         double tolerance = Tolerance)
     {
-        return rk78
-            ? spacecraft.Propagate(PropagationWindow, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = options ?? CovariancePropagationOptions.None })
-            : spacecraft.Propagate(PropagationWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = VelocityVerletStep }, ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true });
+        return spacecraft.Propagate(PropagationWindow, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = Bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = options ?? CovariancePropagationOptions.None });
     }
 }
 
@@ -143,16 +139,15 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
     private Spacecraft Secondary(int naifId) => ReferenceCase.NewSpacecraft(naifId, _case.SecondaryAtTca);
 
     [Theory]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    public void EvaluateAvoidance_CovarianceHeldInRtn_EachOptionIsThePropagationWithItsBurn(bool rk78, bool stateTransitionOnly)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EvaluateAvoidance_CovarianceHeldInRtn_EachOptionIsThePropagationWithItsBurn(bool stateTransitionOnly)
     {
-        // Arrange: the protected spacecraft with an initial covariance, the analysis with the covariance held in RTN; in
-        // RK7(8) its own propagation may carry the state transition matrix, which the fallback does not read
-        int id = rk78 ? (stateTransitionOnly ? -6710 : -6720) : -6730;
+        // Arrange: the protected spacecraft with an initial covariance, the analysis with the covariance held in RTN; its
+        // own propagation may carry the state transition matrix, which the fallback does not read
+        int id = stateTransitionOnly ? -6710 : -6720;
         var protectedCraft = AvoidanceFallbackCase.WithEngine(id, _case.ProtectedStart, out _);
-        _case.Propagate(protectedCraft, rk78,
+        _case.Propagate(protectedCraft,
             stateTransitionOnly ? new CovariancePropagationOptions { Mode = CovariancePropagationMode.StateTransitionOnly } : null);
         var secondary = Secondary(id - 1);
         var encounter = ConjunctionAssessment.Analyze(protectedCraft, secondary,
@@ -163,32 +158,30 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         var avoidance = ConjunctionAssessment.EvaluateAvoidance(encounter, Options).Options;
 
         // Assert
-        AssertOptionsAreTheirReferences(avoidance, rk78, secondary, id - 2, _case.ProtectedStart);
+        AssertOptionsAreTheirReferences(avoidance, secondary, id - 2, _case.ProtectedStart);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void EvaluateAvoidance_TrajectoryOverload_EachOptionIsThePropagationWithItsBurn(bool rk78)
+    [Fact]
+    public void EvaluateAvoidance_TrajectoryOverload_EachOptionIsThePropagationWithItsBurn()
     {
         // Arrange: the solutions passed to the analysis, both propagated by the same integrator
-        int id = rk78 ? -6740 : -6750;
+        const int id = -6740;
         var protectedCraft = AvoidanceFallbackCase.WithEngine(id, _case.ProtectedStart, out _);
-        var protectedTrajectory = _case.Propagate(protectedCraft, rk78);
+        var protectedTrajectory = _case.Propagate(protectedCraft);
         var secondary = Secondary(id - 1);
         var secondaryTrajectory = _case.PropagateTwoBody(secondary);
         var encounter = ConjunctionAssessment.AnalyzeAll(protectedCraft, protectedTrajectory,
                 secondary, secondaryTrajectory, AvoidanceFallbackCase.ScreeningWindow, HeldInRtn)
             .OrderBy(e => e.EncounterState.MissDistanceMeters).First();
 
-        // Act: the protected spacecraft propagated again afterwards, with another window: the options follow the
+        // Act: the protected spacecraft propagated again afterwards, at another tolerance: the options follow the
         // trajectory passed to the analysis, not the last propagation of the spacecraft
-        _case.Propagate(protectedCraft, !rk78);
+        _case.Propagate(protectedCraft, tolerance: 1e-9);
         var avoidance = ConjunctionAssessment.EvaluateAvoidance(encounter, Options).Options;
 
         // Assert
         Assert.Same(protectedTrajectory, encounter.ProtectedSolution);
-        AssertOptionsAreTheirReferences(avoidance, rk78, secondary, id - 2, _case.ProtectedStart);
+        AssertOptionsAreTheirReferences(avoidance, secondary, id - 2, _case.ProtectedStart);
     }
 
     [Fact]
@@ -196,7 +189,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
     {
         // Arrange
         var protectedCraft = AvoidanceFallbackCase.WithEngine(-6760, _case.ProtectedStartWithoutCovariance, out _);
-        _case.Propagate(protectedCraft, true);
+        _case.Propagate(protectedCraft);
         var secondary = Secondary(-6761);
         var encounter = ConjunctionAssessment.Analyze(protectedCraft, secondary,
             AvoidanceFallbackCase.ScreeningWindow);
@@ -206,7 +199,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         var avoidance = ConjunctionAssessment.EvaluateAvoidance(encounter, Options).Options;
 
         // Assert: propagated, without a protected covariance (the single-covariance maximum Pc)
-        AssertOptionsAreTheirReferences(avoidance, true, secondary, -6762, _case.ProtectedStartWithoutCovariance);
+        AssertOptionsAreTheirReferences(avoidance, secondary, -6762, _case.ProtectedStartWithoutCovariance);
         Assert.All(avoidance, o => Assert.Equal(CovarianceSource.None,
             o.PostManeuverEncounter.EncounterState.ProtectedCovariance.Source));
     }
@@ -222,7 +215,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         protectedCraft.SetManeuvers(first,
             new FixedImpulse(_case.Earth, AvoidanceFallbackCase.Start,
             AvoidanceFallbackCase.Start.AddHours(1.5), _case.ProtectedStart.Velocity.Normalize() * 300.0, engine));
-        _case.Propagate(protectedCraft, true);
+        _case.Propagate(protectedCraft);
         var secondary = Secondary(-6771);
         var encounter = ConjunctionAssessment.Analyze(protectedCraft, secondary,
             new Window(AvoidanceFallbackCase.Start.AddMinutes(30.0), AvoidanceFallbackCase.ScreeningWindow.EndDate), HeldInRtn);
@@ -241,8 +234,8 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
             reference.SetManeuvers(referenceFirst,
                 new FixedImpulse(_case.Earth, AvoidanceFallbackCase.Start,
                 option.BurnEpoch, option.DeltaVInertial, referenceEngine));
-            var referenceSolution = _case.Propagate(reference, true, tolerance: AvoidanceFallbackCase.ReferenceTolerance);
-            AssertOptionIsItsReference(option, reference, referenceSolution, secondary, true);
+            var referenceSolution = _case.Propagate(reference, tolerance: AvoidanceFallbackCase.ReferenceTolerance);
+            AssertOptionIsItsReference(option, reference, referenceSolution, secondary);
         }
     }
 
@@ -308,10 +301,18 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
     [Fact]
     public void EvaluateAvoidance_Fallback_IgnoresTheExecutionErrorAndKeepsThePropagatedSecondaryCovariance()
     {
-        // Arrange: the protected spacecraft by Velocity-Verlet (covariance held in RTN), the secondary in RK7(8) with its
-        // initial covariance (propagated at the encounter, the default options)
-        var protectedCraft = AvoidanceFallbackCase.WithEngine(-6800, _case.ProtectedStart, out _);
-        _case.Propagate(protectedCraft, false);
+        // Arrange: the protected spacecraft with a covariance that its propagation does not carry, given 1 s after the start
+        // of its window with CarryInitialState false (held in RTN), the secondary with its initial covariance (propagated at
+        // the encounter, the default options)
+        var later = _case.ProtectedStart.ToStateVector(AvoidanceFallbackCase.Start.AddSeconds(1.0));
+        var protectedCraft = AvoidanceFallbackCase.WithEngine(-6800, new StateVector(later.Position, later.Velocity, later.Observer,
+            later.Epoch, later.Frame, _case.ProtectedStart.Covariance), out _);
+        protectedCraft.Propagate(AvoidanceFallbackCase.PropagationWindow, new PropagationOptions
+        {
+            CarryInitialState = false,
+            Integrator = new RK78IntegratorOptions { AbsoluteTolerance = AvoidanceFallbackCase.Tolerance, RelativeTolerance = AvoidanceFallbackCase.Tolerance },
+            ThirdBodies = _case.Bodies, AtmosphericDrag = true, SolarRadiationPressure = true
+        });
         var secondaryAtStart = _case.SecondaryAtTca.ToStateVector(AvoidanceFallbackCase.Start);
         var secondary = ReferenceCase.NewSpacecraft(-6801, new StateVector(secondaryAtStart.Position, secondaryAtStart.Velocity,
             secondaryAtStart.Observer, secondaryAtStart.Epoch, secondaryAtStart.Frame, _case.ProtectedStart.Covariance));
@@ -338,7 +339,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
 
     public static System.Collections.Generic.IEnumerable<object[]> InheritanceRows()
     {
-        foreach (var model in new[] { "TwoBody", "VelocityVerlet", "Rk78" })
+        foreach (var model in new[] { "TwoBody", "Rk78" })
         {
             foreach (var entry in new[] { "Analyze", "AnalyzeAll", "AnalyzeDense", "Screen" })
             {
@@ -357,7 +358,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         SecondaryHardBodyRadiusMeters = 2.0
     };
 
-    // The encounter of the protected spacecraft (two-body, or propagated by Velocity-Verlet or in RK7(8)) analyzed by the
+    // The encounter of the protected spacecraft (two-body, or propagated in RK7(8)) analyzed by the
     // entry point with the settings above (Screen: its radius, the stale threshold its 60 s)
     private (EncounterCase Encounter, TimeSpan StaleThreshold) InheritanceEncounter(string model, string entry, int id)
     {
@@ -373,7 +374,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         else
         {
             protectedCraft = AvoidanceFallbackCase.WithEngine(id, _case.ProtectedStart, out _);
-            protectedTrajectory = _case.Propagate(protectedCraft, model == "Rk78");
+            protectedTrajectory = _case.Propagate(protectedCraft);
             secondary = Secondary(id - 1);
         }
 
@@ -405,7 +406,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
     public void EvaluateAvoidance_InheritsTheEncounterSettings(string model, string entry)
     {
         // Arrange
-        int id = -6900 - 100 * Array.IndexOf(new[] { "TwoBody", "VelocityVerlet", "Rk78" }, model) -
+        int id = -6900 - 100 * Array.IndexOf(new[] { "TwoBody", "Rk78" }, model) -
                  10 * Array.IndexOf(new[] { "Analyze", "AnalyzeAll", "AnalyzeDense", "Screen" }, entry);
         var (encounter, staleThreshold) = InheritanceEncounter(model, entry, id);
         Assert.Equal(2.0, encounter.CollisionRisk.CombinedHardBodyRadiusMeters);
@@ -459,7 +460,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         else
         {
             protectedCraft = AvoidanceFallbackCase.WithEngine(id, _case.ProtectedStart, out _);
-            _case.Propagate(protectedCraft, true);
+            _case.Propagate(protectedCraft);
             secondary = Secondary(id - 1);
         }
 
@@ -559,15 +560,13 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void EvaluateAvoidance_ConcurrentStudiesOfOneEncounter_GiveTheSequentialResults(bool rk78)
+    [Fact]
+    public void EvaluateAvoidance_ConcurrentStudiesOfOneEncounter_GiveTheSequentialResults()
     {
         // Arrange
-        int id = rk78 ? -6810 : -6820;
+        const int id = -6810;
         var protectedCraft = AvoidanceFallbackCase.WithEngine(id, _case.ProtectedStart, out _);
-        _case.Propagate(protectedCraft, rk78);
+        _case.Propagate(protectedCraft);
         var encounter = ConjunctionAssessment.Analyze(protectedCraft, Secondary(id - 1),
             AvoidanceFallbackCase.ScreeningWindow, HeldInRtn);
         var sequential = ConjunctionAssessment.EvaluateAvoidance(encounter, Options).Options;
@@ -587,79 +586,52 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
     }
 
     [Fact]
-    public void Propagate_VelocityVerlet_KeepsTheSolutionAndItsForceModel()
+    public void Propagate_KeepsTheSolutionAndItsForceModel()
     {
         // Arrange
         var spacecraft = AvoidanceFallbackCase.WithEngine(-6830, _case.ProtectedStart, out _);
 
         // Act
-        var solution = _case.Propagate(spacecraft, false);
+        var solution = _case.Propagate(spacecraft);
 
         // Assert: the force model is kept (#401, H3 B2), and the solution with it, the trajectory of the spacecraft (#955,
-        // C3: before, the solution was not kept); an RK7(8) propagation then keeps both, the force model with the lock of
-        // its dynamics
+        // C3), the force model with the lock of its dynamics; a second propagation replaces both
         Assert.Same(solution, spacecraft.LastPropagation);
         Assert.Same(solution.ForceModel, spacecraft.LastForceModel);
         LabelAssert.Equal(AvoidanceFallbackCase.Start, spacecraft.LastForceModel.Start);
         LabelAssert.Equal(AvoidanceFallbackCase.PropagationWindow.EndDate, spacecraft.LastForceModel.End);
         Assert.Equal(spacecraft.GetTotalMass(), spacecraft.LastForceModel.ContextAt(AvoidanceFallbackCase.Tca).TotalMass);
-        _case.Propagate(spacecraft, true);
+        var again = _case.Propagate(spacecraft);
+        Assert.NotSame(solution, again);
+        Assert.Same(again, spacecraft.LastPropagation);
         Assert.Same(spacecraft.LastPropagation.ForceModel, spacecraft.LastForceModel);
         Assert.Same(spacecraft.LastPropagation.Dynamics.SyncRoot, spacecraft.LastForceModel.SyncRoot);
     }
 
-    private void AssertOptionsAreTheirReferences(System.Collections.Generic.IReadOnlyList<AvoidanceOption> avoidance, bool rk78,
+    private void AssertOptionsAreTheirReferences(System.Collections.Generic.IReadOnlyList<AvoidanceOption> avoidance,
         Spacecraft secondary, int referenceId, StateVector start)
     {
         Assert.Equal(6, avoidance.Count);
         foreach (var option in avoidance.Take(2))
         {
-            var (reference, referenceSolution) = rk78
-                ? BurnPropagatedFromTheStart(option, start, referenceId--)
-                : BurnPropagatedInTwoParts(option, start, referenceId--);
-            AssertOptionIsItsReference(option, reference, referenceSolution, secondary, rk78);
+            var (reference, referenceSolution) = BurnPropagatedFromTheStart(option, start, referenceId--);
+            AssertOptionIsItsReference(option, reference, referenceSolution, secondary);
         }
     }
 
-    // In RK7(8), the spacecraft propagated from the start with the burn of the option, located by the event detection
+    // The spacecraft propagated from the start with the burn of the option, located by the event detection
     private (Spacecraft, PropagationSolution) BurnPropagatedFromTheStart(AvoidanceOption option, StateVector start, int naifId)
     {
         var reference = AvoidanceFallbackCase.WithEngine(naifId, start, out var engine);
         reference.SetManeuvers(new FixedImpulse(_case.Earth, AvoidanceFallbackCase.Start, option.BurnEpoch,
             option.DeltaVInertial, engine));
-        return (reference, _case.Propagate(reference, true, tolerance: AvoidanceFallbackCase.ReferenceTolerance));
-    }
-
-    // By Velocity-Verlet, which executes a burn only at the end of a step while the burn of an option is off the grid of the
-    // steps: the spacecraft propagated from the start to the burn (the last step shortened to end there), then a new
-    // spacecraft, with its mass less the fuel of the option, from the state after the burn, each with forces of its own
-    private (Spacecraft, PropagationSolution) BurnPropagatedInTwoParts(AvoidanceOption option, StateVector start, int naifId)
-    {
-        var before = AvoidanceFallbackCase.WithEngine(naifId, start, out _);
-        before.Propagate(new Window(AvoidanceFallbackCase.Start, option.BurnEpoch), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = AvoidanceFallbackCase.VelocityVerletStep }, ThirdBodies = _case.Bodies, AtmosphericDrag = true, SolarRadiationPressure = true });
-        // The solution runs to the burn, the window end, whether the step divides the window or not
-        var atBurn = before.GetEphemeris(option.BurnEpoch, _case.Earth, Frames.Frame.ICRF, Aberration.None);
-        var afterBurn = new StateVector(atBurn.Position, atBurn.Velocity + option.DeltaVInertial, _case.Earth, option.BurnEpoch,
-            Frames.Frame.ICRF);
-
-        // With the initial covariance held in RTN, as the option carries it
-        if (start.Covariance.HasValue)
-        {
-            afterBurn = new StateVector(afterBurn.Position, afterBurn.Velocity, afterBurn.Observer, afterBurn.Epoch, afterBurn.Frame,
-                afterBurn.RotateCovarianceFromRtn(start.RotateCovarianceToRtn(start.Covariance.Value)));
-        }
-        var after = ReferenceCase.NewSpacecraft(naifId - 50, afterBurn);
-        var tank = new FuelTank("tank" + -naifId, 100.0, 100.0 - option.FuelCostEstimateKilograms, "model", "sn1");
-        after.AddFuelTank(tank);
-        after.AddEngine(new Engine("engine" + -naifId, 300.0, 10.0, tank, "model", "sn1"));
-        var solution = after.Propagate(new Window(option.BurnEpoch, AvoidanceFallbackCase.PropagationWindow.EndDate), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = AvoidanceFallbackCase.VelocityVerletStep }, ThirdBodies = _case.Bodies, AtmosphericDrag = true, SolarRadiationPressure = true });
-        return (after, solution);
+        return (reference, _case.Propagate(reference, tolerance: AvoidanceFallbackCase.ReferenceTolerance));
     }
 
     // The option against the reference spacecraft propagated from the start with its burn, analyzed with the covariance
     // held in RTN: the state on the steps of the reference, the TCA, the miss distance and the probability of its analysis
     private void AssertOptionIsItsReference(AvoidanceOption option, Spacecraft reference, PropagationSolution referenceSolution,
-        Spacecraft secondary, bool rk78)
+        Spacecraft secondary)
     {
         var post = option.PostManeuverEncounter;
         var expected = ConjunctionAssessment.Analyze(reference, secondary,
@@ -675,7 +647,7 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         double pcError = System.Math.Abs(TwoDimensionalProbability.Of(post) / TwoDimensionalProbability.Of(expected) - 1.0);
         _output.WriteLine($"probability {post.ProbabilityOfCollision!.Value / expected.ProbabilityOfCollision!.Value - 1.0:E2} from the reference");
         Assert.Equal(1.0, post.ProbabilityOfCollision!.Value / expected.ProbabilityOfCollision!.Value, 2.0e-5);
-        _output.WriteLine($"{(rk78 ? "RK7(8)" : "VV")} option {option.DeltaVInertial}: TCA {tcaError:E2} s, state {stateError:E2} m, " +
+        _output.WriteLine($"option {option.DeltaVInertial}: TCA {tcaError:E2} s, state {stateError:E2} m, " +
                           $"miss {post.EncounterState.MissDistanceMeters:F3} m ({missError:E2} m), Pc {post.CollisionRisk.ProbabilityOfCollision:E4} " +
                           $"({pcError:E2}), fuel {option.FuelCostEstimateKilograms:E4} kg");
         Assert.Equal(TrajectorySource.Propagated, option.Trajectory);
@@ -699,15 +671,10 @@ public class AvoidanceFallbackTests : IClassFixture<AvoidanceFallbackCase>
         //   ulp apart on Linux x64 (the tolerance or the start moved by 1 to 40 ulps), the state error ranges from 4.9e-7 to
         //   1.02e-4 m after #561 (median 2.50e-5 m) and from 7.3e-7 to 9.62e-5 m before (median 2.07e-5 m); the option and
         //   its reference share the force model, and the reference resolves to 1.1e-6 m against one at 1e-15;
-        // - Velocity-Verlet at 1 s, against the reference in two parts: state 2.05e-4 m, miss distance 1.86e-4 m, Pc
-        //   2.19e-6 on the three platforms (1.86e-4 m, 1.52e-4 m and 1.53e-6 on main, moved by the Velocity-Verlet changes
-        //   of #439 and #572; thresholds 3.8e-4 m, 3.1e-4 m and 3.1e-6), the burn state of a trajectory passed to the
-        //   analysis being its cubic Hermite interpolation (9e-8 m at most from the ephemeris of the spacecraft);
         // - the TCA within 1e-5 s on the three platforms.
         // Before: RK7(8) 5e-5 m, 4e-5 m and 3e-7, set on Linux alone (and first 1e-5 m, 1e-5 m and 1e-7 against references at
-        // 1e-13, which measured how close the steps of two propagations at one tolerance fall); Velocity-Verlet 4e-4 m,
-        // 3e-4 m and 3e-6
-        var (stateThreshold, missThreshold, pcThreshold) = rk78 ? (1.9e-4, 1.6e-4, 1.6e-6) : (4.1e-4, 3.8e-4, 4.4e-6);
+        // 1e-13, which measured how close the steps of two propagations at one tolerance fall)
+        const double stateThreshold = 1.9e-4, missThreshold = 1.6e-4, pcThreshold = 1.6e-6;
         Assert.True(tcaError < 1e-5, $"{tcaError:E2} s");
         Assert.True(stateError < stateThreshold, $"{stateError:E2} m");
         Assert.True(missError < missThreshold, $"{missError:E2} m");

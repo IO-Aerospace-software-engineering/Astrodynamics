@@ -31,7 +31,7 @@ using OrbitalParams = IO.Astrodynamics.OrbitalParameters.OrbitalParameters;
 
 /// <summary>
 /// An impulse gated by its minimum epoch fires at the first crossing of its g-function in its direction at or after it,
-/// searched from the integrated state there (#569, PR 2 of #554): every impulse maneuver, both integrators, RK7(8)
+/// searched from the integrated state there (#569, PR 2 of #554): every impulse maneuver, RK7(8)
 /// adaptive and fixed-step, covariance mode with and without the step control, <c>Spacecraft.Propagate</c> and
 /// <c>Scenario.Simulate</c>, ICRF and ECLIPJ2000, SSB mode, the Moon.
 /// </summary>
@@ -50,16 +50,7 @@ using OrbitalParams = IO.Astrodynamics.OrbitalParameters.OrbitalParameters;
 /// </para>
 /// <para>
 /// <b>RK7(8)</b> fires within <see cref="Rk78Epoch"/> of the closed form, the 100 ns quantization of the epochs included,
-/// with its delta-V within <see cref="Rk78DeltaV"/>, per family. <b>Velocity-Verlet</b> fires at the end of the step that
-/// holds its own crossing, the root of the g-function on its cubic Hermite, which lags the closed form. Every row with a
-/// solution is asserted on its own g-function: the first crossing in the maneuver's direction at or after the minimum
-/// epoch (its cubic Hermite there, the state the gate evaluates, then its step ends) is at the step end of the burn. Where
-/// the minimum epoch is at least 10 times that lag from the crossing, the row is also asserted on the closed form: the
-/// burn less its own crossing in [0, h), the lag within <see cref="VelocityVerletLagLimit"/> of its family, and the burn
-/// less the closed form in [−limit, h + limit) (after a Velocity-Verlet burn, the next crossing is that of
-/// Velocity-Verlet's orbit, and can fall within the lag before a step end). Closer, the closed form does not decide the
-/// side Velocity-Verlet's trajectory is on, and the row is asserted on its own g-function only. A row without a solution
-/// (<c>Scenario</c>) is asserted on the closed form only, the burn less the closed form in [−limit, h + limit).
+/// with its delta-V within <see cref="Rk78DeltaV"/>, per family.
 /// <b>SSB mode</b> is checked for the rule only, on the solution's own g-function: the closed form omits the Sun.
 /// </para>
 /// <para>
@@ -94,23 +85,6 @@ public class MinimumEpochGateTests
         ["apsis"] = 1.4e-8, ["node"] = 5.1e-11, ["intersection"] = 1.5e-6, ["time"] = 3.6e-15, ["moon"] = 7.3e-11
     };
 
-    /// <summary>
-    /// Velocity-Verlet, its own crossing (the root of the g-function on its cubic Hermite) less the closed form, s, per
-    /// family and step: apsis 1.75e-3 / 1.76e-1 s at 1 / 10 s (the second burn of the chain with a hold of 4 000 s, on the
-    /// orbit after Velocity-Verlet's first burn); node 2.19e-3 / 9.53e-2 s; intersection −1.44e-2 / −1.44 s (the g-function
-    /// of the apsidal alignment swings fast there); time −2.27e-13 / −2.27e-13 s (a time-like g has no dynamics: its root is
-    /// Velocity-Verlet's crossing, found to the resolution of t in double, an ulp at 1 100 s), and since the labels round to
-    /// the nearest tick (#625) half a tick more: g, read on the labels of t, reaches the label of the root half a tick
-    /// before its TT, so its limit is half a tick plus twice the ulp; moon 2.57e-4 / 2.55e-2 s. The
-    /// reference root is bisected to the resolution of t in double, below every lag it bounds. Twice 1.75e-3 (apsis, VV1) and
-    /// 2.55e-2 s (moon, VV10) fall on a rounding boundary, on the three platforms: the step above.
-    /// </summary>
-    internal static readonly IReadOnlyDictionary<string, double> VelocityVerletLagLimit = new Dictionary<string, double>
-    {
-        ["apsis|VV1"] = 3.6e-3, ["apsis|VV10"] = 3.6e-1, ["node|VV1"] = 4.4e-3, ["node|VV10"] = 2.0e-1, ["intersection|VV1"] = 2.9e-2,
-        ["intersection|VV10"] = 2.9, ["time|VV1"] = 0.5e-7 + 4.6e-13, ["time|VV10"] = 0.5e-7 + 4.6e-13, ["moon|VV1"] = 5.2e-4, ["moon|VV10"] = 5.2e-2
-    };
-
     internal static readonly Time S = new(2024, 3, 1, 12, 0, 0, TimeScale.TDB);
     internal const double Apogee0 = 7378137.0;
     internal const double Perigee0 = 6778137.0;
@@ -142,7 +116,7 @@ public class MinimumEpochGateTests
     private static string[] BuildCases()
     {
         var keys = new List<string>();
-        string[] integrators = ["VV1", "VV10", "RK", "RKf60"];
+        string[] integrators = ["RK", "RKf60"];
         void Add(string name, IEnumerable<string> integs, string path = "Propagate", string frame = "ICRF")
         {
             foreach (var i in integs) keys.Add($"{name}|{i}|{path}|{frame}");
@@ -165,7 +139,7 @@ public class MinimumEpochGateTests
 
         // Face B': the plane alignment gated before a node, and near it (choice 7)
         foreach (var x in new[] { "-60", "-30", "-3", "-0.5" }) Add("plane/node" + x, integrators);
-        foreach (var x in new[] { "-0.01", "-0.001", "+0", "+0.001", "+0.01", "+0.03" }) Add("plane/node" + x, ["VV1", "VV10", "RK"]);
+        foreach (var x in new[] { "-0.01", "-0.001", "+0", "+0.001", "+0.01", "+0.03" }) Add("plane/node" + x, ["RK"]);
 
         // Chains: the gate at the end of the previous window
         foreach (var h in new[] { "0", "600", "4000" }) Add("chain-apo-peri/hold" + h, integrators);
@@ -186,8 +160,8 @@ public class MinimumEpochGateTests
 
         // Paths and frames
         string[] paths = ["perigee/m1000", "apogee/peri-3", "apogee/peri-30", "chain-apo-peri/hold4000"];
-        foreach (var p in paths) Add(p, ["VV1", "VV10", "RK"], "Scenario");
-        foreach (var p in paths.Concat(["plane/node-3", "plane/node-30"])) Add(p, ["VV1", "VV10", "RK"], frame: "ECLIPJ2000");
+        foreach (var p in paths) Add(p, ["RK"], "Scenario");
+        foreach (var p in paths.Concat(["plane/node-3", "plane/node-30"])) Add(p, ["RK"], frame: "ECLIPJ2000");
         foreach (var p in paths.Concat(["combined/m1000", "plane/node-3", "apsidal/int-3", "phasing/peri-3"]))
         {
             Add(p, ["RK", "RKf60"], "Cov");
@@ -202,11 +176,11 @@ public class MinimumEpochGateTests
             foreach (var path in new[] { "CovConstructorStep", "CovScenarioStep", "CovTaskStep" }) Add(p, ["RK"], path);
         }
 
-        foreach (var p in paths) Add(p, ["VV1", "VV10", "RK"], frame: "SSB");
+        foreach (var p in paths) Add(p, ["RK"], frame: "SSB");
 
         // The Moon (TDB time argument)
         foreach (var m in new[] { "moon-perigee/m1000", "moon-perigee/apo-3", "moon-apogee/m1000", "moon-apogee/peri-3", "moon-apogee/peri-30" })
-            Add(m, ["VV1", "VV10", "RK"]);
+            Add(m, ["RK"]);
         return keys.ToArray();
     }
 
@@ -237,35 +211,8 @@ public class MinimumEpochGateTests
                 continue;
             }
 
-            if (run.IsVelocityVerlet)
-            {
-                // Velocity-Verlet fires at the first step end at or after its own crossing, which lags the closed form; a
-                // gate closer to the closed-form crossing than 10 times that lag is decided on its own g-function only
-                double h = run.Step;
-                double lagLimit = VelocityVerletLagLimit[$"{family}|{run.Integrator}"];
-                string ownG = run.Solution != null ? AssertRuleOnOwnG(run, k) : "no solution (Scenario)";
-                var (lag, crossing) = run.Solution != null ? VelocityVerletLag(run, k, tc, period) : (double.NaN, tc);
-                double separation = System.Math.Abs(run.Seconds(run.Gate(k)) - crossing);
-                bool withinLag = run.Solution != null && (double.IsNaN(lag) || separation < 10.0 * System.Math.Abs(lag));
-                parts.Add($"VV own g: {ownG}, VV lag {lag:E2} s{(withinLag ? ", gate within 10 lags: its own g only" : "")}");
-                if (!withinLag)
-                {
-                    if (!double.IsNaN(lag))
-                    {
-                        Assert.True(System.Math.Abs(lag) <= lagLimit, $"VV lag {lag:E3} s");
-                        Assert.Equal(tc, crossing);
-                        Assert.InRange(error - lag, 0.0, h);
-                        Assert.True(error - lag < h, $"burn {k}: {error - lag:R} s after its own crossing, a step of {h} s");
-                    }
-
-                    Assert.InRange(error, -lagLimit, h + lagLimit);
-                }
-            }
-            else
-            {
-                Assert.True(System.Math.Abs(error) <= Rk78Epoch[family], $"burn {k}: {error:E3} s from the closed form");
-                Assert.True(System.Math.Abs(dvError) <= Rk78DeltaV[family], $"burn {k}: dV {dvError:E3} m/s");
-            }
+            Assert.True(System.Math.Abs(error) <= Rk78Epoch[family], $"burn {k}: {error:E3} s from the closed form");
+            Assert.True(System.Math.Abs(dvError) <= Rk78DeltaV[family], $"burn {k}: dV {dvError:E3} m/s");
         }
 
         _output.WriteLine($"MEASURE #569 gate {key.Replace('|', ' ')}: {run.Burns.Count} burns; {string.Join("; ", parts)}");
@@ -278,8 +225,6 @@ public class MinimumEpochGateTests
     /// same across the holds, 0 included, byte for byte, and at the apogee of the orbit after the first.
     /// </summary>
     [Theory]
-    [InlineData("VV1")]
-    [InlineData("VV10")]
     [InlineData("RK")]
     [InlineData("RKf60")]
     public void AttitudeBetweenTwoImpulses_TheSecondBurnIsTheSameForEveryHold(string integrator)
@@ -288,7 +233,7 @@ public class MinimumEpochGateTests
         // dropped the gate of the impulse before it, and in RK7(8) the second impulse fired one tick after the first
         var holds = new[] { "0", "60", "65.1", "66", "600" };
         var runs = holds.Select((h, i) =>
-            GateRun.Run(-(7900 + 10 * Array.IndexOf(new[] { "VV1", "VV10", "RK", "RKf60" }, integrator) + i), $"f5/hold{h}|{integrator}|Propagate|ICRF")).ToArray();
+            GateRun.Run(-(7900 + 10 * Array.IndexOf(new[] { "RK", "RKf60" }, integrator) + i), $"f5/hold{h}|{integrator}|Propagate|ICRF")).ToArray();
         var first = runs[0];
         var expected = first.Case.Expected(first);
         double error0 = first.Seconds(first.Burns[0].Epoch) - expected[0].Tc;
@@ -305,26 +250,14 @@ public class MinimumEpochGateTests
         }
 
         _output.WriteLine($"MEASURE #569 gate F5 {integrator}: first burn - closed form {error0:E2} s, dV - closed form {dvError0:E2} m/s; second burn - closed form {error:E2} s, dV {first.Burns[1].DeltaV:F4} m/s (closed form {expected[1].DeltaV:F4}), dV - closed form {dvError:E2} m/s; the same for the holds {string.Join(", ", holds)} s");
-        if (first.IsVelocityVerlet)
-        {
-            // The first burn on the initial orbit, within Velocity-Verlet's lag of its step end; the second at the step end
-            // after the apogee of the orbit after the first
-            double lagLimit = VelocityVerletLagLimit[$"apsis|{integrator}"];
-            Assert.InRange(error0, -lagLimit, first.Step + lagLimit);
-            Assert.InRange(error, 0.0, first.Step);
-        }
-        else
-        {
-            Assert.True(System.Math.Abs(error0) <= Rk78Epoch["apsis"], $"first burn {error0:E3} s");
-            Assert.True(System.Math.Abs(dvError0) <= Rk78DeltaV["apsis"], $"first burn dV {dvError0:E3} m/s");
-            Assert.True(System.Math.Abs(error) <= Rk78Epoch["apsis"], $"{error:E3} s");
-            Assert.True(System.Math.Abs(dvError) <= Rk78DeltaV["apsis"], $"dV {dvError:E3} m/s");
-        }
+        Assert.True(System.Math.Abs(error0) <= Rk78Epoch["apsis"], $"first burn {error0:E3} s");
+        Assert.True(System.Math.Abs(dvError0) <= Rk78DeltaV["apsis"], $"first burn dV {dvError0:E3} m/s");
+        Assert.True(System.Math.Abs(error) <= Rk78Epoch["apsis"], $"{error:E3} s");
+        Assert.True(System.Math.Abs(dvError) <= Rk78DeltaV["apsis"], $"dV {dvError:E3} m/s");
     }
 
     // The burn k is the first crossing in the maneuver's direction at or after its minimum epoch on the solution's own
-    // g-function: in Velocity-Verlet, the g at the gate on its cubic Hermite, then the step ends of the segment that ends
-    // at the burn; in RK7(8) (SSB mode), the g at the gate and every 10 s after it, the crossing in the interval of the
+    // g-function (SSB mode): the g at the gate and every 10 s after it, the crossing in the interval of the
     // burn. A zero at the gate is a crossing there when the sign that follows it is the target sign
     private static string AssertRuleOnOwnG(GateRun run, int k)
     {
@@ -356,30 +289,6 @@ public class MinimumEpochGateTests
         var start = gate > segment.BaseEpoch ? gate : segment.BaseEpoch;
         double gGate = GAt(start);
         var burn = run.Burns[k].Epoch;
-        if (run.IsVelocityVerlet)
-        {
-            double tGate = run.Solution.TimeArgument.SecondsBetween(segment.BaseEpoch, start);
-            double previous = gGate;
-            bool zero = gGate == 0.0 && !(gate < segment.BaseEpoch);
-            foreach (var step in segment.Steps)
-            {
-                double end = step.CumulativeTime + step.StepSizeSeconds;
-                if (end <= tGate) continue;
-                var epoch = run.Solution.TimeArgument.EpochAt(segment.BaseEpoch, end);
-                double g = G(epoch, step.EndPosition, step.EndVelocity);
-                if (Crossing(previous, g) || (zero && TargetSign(g)))
-                {
-                    LabelAssert.Equal(epoch, burn);
-                    return $"g at the gate {gGate:E3}, first crossing at the step end {end:F3}";
-                }
-
-                if (g != 0.0) zero = false;
-                previous = g;
-            }
-
-            Assert.Fail($"no crossing on the Velocity-Verlet steps after the gate, burn at {run.Seconds(burn):R}");
-        }
-
         // RK7(8): sampled every 10 s from the gate; the first sampled crossing brackets the burn
         double tPrevious = 0.0, gPrevious = gGate;
         for (double dt = 10.0; ; dt += 10.0)
@@ -402,60 +311,6 @@ public class MinimumEpochGateTests
         Assert.True(gGate == 0.0 || !TargetSign(gGate) || direction == CrossingDirection.Any || burn > gate.AddSeconds(run.Case.MinimumCycle),
             $"g at the gate {gGate:E3}");
         return $"g at the gate {gGate:E3}, 1 ms before the burn {before:E3}, after {after:E3}";
-    }
-
-    // Velocity-Verlet's own crossing less the closed form: the root of the g-function of burn k, in its direction, on the
-    // cubic Hermite of the steps of the segment that ends at the burn, nearest the closed-form crossing tc or the same
-    // crossing one period before or after it, and that closed-form crossing; NaN when none is within a step of them
-    private static (double Lag, double ClosedForm) VelocityVerletLag(GateRun run, int k, double tc, double period)
-    {
-        var maneuver = run.Executed[k];
-        var direction = maneuver.EventCrossingDirection;
-        var segment = run.Solution.Segments[run.SegmentOfBurn(k)];
-        double origin = run.Seconds(segment.BaseEpoch);
-        // The crossing near tc first; one period before or after it only when Velocity-Verlet has none near tc
-        double best = double.NaN, closedForm = tc;
-        bool nearTc = false;
-        foreach (var step in segment.Steps)
-        {
-            double t0 = step.CumulativeTime, t1 = t0 + step.StepSizeSeconds;
-            double G(double t)
-            {
-                var (p, v) = PropagationSegment.HermiteInterpolate(step, t);
-                return maneuver.ComputeEventValue(run.Local(run.Solution.TimeArgument.EpochAt(segment.BaseEpoch, t), p, v));
-            }
-
-            foreach (double center in double.IsNaN(period) ? [tc] : new[] { tc - period, tc, tc + period })
-            {
-                double c = center - origin;
-                if (t1 < c - step.StepSizeSeconds - 1.0 || t0 > c + step.StepSizeSeconds + 1.0) continue;
-                double lo = t0, hi = t1, gLo = G(lo), gHi = G(hi);
-                bool crossing = gLo * gHi < 0.0 && direction switch
-                {
-                    CrossingDirection.NegativeToPositive => gHi > 0.0,
-                    CrossingDirection.PositiveToNegative => gHi < 0.0,
-                    _ => true
-                };
-                if (!crossing) continue;
-                // To the resolution of t in double, so that the reference resolves better than the lags it bounds
-                for (int i = 0; i < 200; i++)
-                {
-                    double mid = 0.5 * (lo + hi);
-                    if (mid <= lo || mid >= hi) break;
-                    double gMid = G(mid);
-                    if (gLo * gMid <= 0.0) hi = mid;
-                    else (lo, gLo) = (mid, gMid);
-                }
-
-                double lag = 0.5 * (lo + hi) - c;
-                bool atTc = center == tc;
-                if (nearTc && !atTc) continue;
-                if (double.IsNaN(best) || (atTc && !nearTc) || System.Math.Abs(lag) < System.Math.Abs(best)) (best, closedForm) = (lag, center);
-                nearTc |= atTc;
-            }
-        }
-
-        return (best, closedForm);
     }
 
     // ---------------------------------------------------------------------------------------------------------------------
@@ -491,8 +346,6 @@ public class MinimumEpochGateTests
         public string Path { get; private init; }
         public string FrameName { get; private init; }
         public bool Ssb => FrameName == "SSB";
-        public bool IsVelocityVerlet => Integrator.StartsWith("VV");
-        public double Step => Integrator == "VV1" ? 1.0 : Integrator == "VV10" ? 10.0 : double.NaN;
         public CelestialBody Center { get; private init; }
         public Spacecraft Spacecraft { get; private init; }
         public PropagationSolution Solution { get; private init; }
@@ -590,10 +443,8 @@ public class MinimumEpochGateTests
             spacecraft.SetManeuvers(plan.ToArray());
 
             var window = new Window(S, S.AddSeconds(@case.Hours * 3600.0));
-            IntegratorOptions NewIntegrator() => integrator switch
+            RK78IntegratorOptions NewIntegrator() => integrator switch
             {
-                "VV1" => new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
-                "VV10" => new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
                 "RKf60" => new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(60.0) },
                 _ => frameName == "SSB" ? new RK78IntegratorOptions { AbsoluteTolerance = AttitudeRecordTests.SsbRk78Tolerance, RelativeTolerance = AttitudeRecordTests.SsbRk78Tolerance } : new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }
             };
@@ -784,8 +635,8 @@ public class MinimumEpochGateTests
                     },
                     Check = r =>
                     {
-                        if (!r.IsVelocityVerlet || r.Ssb) return;
-                        // Velocity-Verlet: the node chosen by the search-start rule on its own state at the gate
+                        if (r.Ssb) return;
+                        // The node chosen by the search-start rule on the state at the gate
                         var gate = r.Chain[0].MinEpoch;
                         var (p, v) = r.Solution.InterpolateAt(gate);
                         var local = r.Local(gate, p, v);
@@ -984,10 +835,8 @@ public class MinimumEpochGateTests
     {
         var orbit = Orbit(center, System.Math.PI);
         var spacecraft = new Spacecraft(-7999, "GTSTEPS", 1000.0, orbit, 3000.0, new Clock("GTSTEPS_CLK", 65536));
-        IntegratorOptions propagator = integrator switch
+        RK78IntegratorOptions propagator = integrator switch
         {
-            "VV1" => new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
-            "VV10" => new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
             "RKf60" => new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(60.0) },
             _ => new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }
         };

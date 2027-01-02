@@ -111,7 +111,7 @@ public class MemoryDataProviderBodyTests
     /// Carlo campaign, <c>integrator</c> for the third-body forces of an integrator) and, in its message, the body, its id,
     /// its GM and its <c>BODY301_GM</c>: on every path (the options constructor, <c>Spacecraft.Propagate</c>, a batch task,
     /// the integrator constructor, the run of a propagator whose integrator was given the force after it, a scenario of
-    /// bodies or of <c>ThirdBodies</c>, a Monte Carlo campaign, SSB mode), under RK7(8) and Velocity-Verlet, the spacecraft
+    /// bodies or of <c>ThirdBodies</c>, a Monte Carlo campaign, SSB mode), under the adaptive and the fixed-step RK7(8), the spacecraft
     /// not re-armed, the scenario not simulated and its star not propagated; the message gives the GM. A third body of GM 0
     /// or −0 is accepted, a point-mass run with it bit for bit the run without it, about the Earth and in SSB mode, through
     /// the options, an integrator with its forces and a scenario.
@@ -123,7 +123,7 @@ public class MemoryDataProviderBodyTests
     [InlineData("-4900000000000")]
     public void ThirdBodies_OfAGmNotFiniteOrNegative_AreRefusedOnEveryPath_AndOfGmZeroAccepted(string gm)
     {
-        foreach (string integrator in new[] { "RK7(8)", "Velocity-Verlet" })
+        foreach (string integrator in new[] { "RK7(8)", "fixed-step RK7(8)" })
         {
             string label = $"OK #940 memory, a third body of GM {gm}, {integrator}";
             foreach (var (path, paramName) in new[]

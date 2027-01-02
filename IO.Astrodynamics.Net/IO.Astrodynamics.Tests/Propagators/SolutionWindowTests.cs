@@ -123,9 +123,7 @@ public class SolutionWindowTests
     {
         var options = new PropagationOptions
         {
-            Integrator = kind == "VV"
-                ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }
-                : new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
+            Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
             ThirdBodies = orbit == "SSB" ? [Stars.SunBody, Earth] : [Earth],
             CovariancePropagation = CovariancePropagationOptions.None
         };
@@ -163,9 +161,7 @@ public class SolutionWindowTests
 
     [Theory]
     [InlineData("RK", "Impulse", TimeScale.TDB)]
-    [InlineData("VV", "Impulse", TimeScale.TDB)]
     [InlineData("RK", "Impulse", TimeScale.UTC)]
-    [InlineData("VV", "Impulse", TimeScale.UTC)]
     [InlineData("RK", "ECLIPJ2000", TimeScale.UTC)]
     [InlineData("RK", "SSB", TimeScale.TDB)]
     public void TheWindowOfANumericalSolution_IsTheWindowInTdb_ToOneTick(string kind, string orbit, TimeScale scale)

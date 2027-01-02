@@ -79,9 +79,7 @@ public class RunIndependenceTests
 
     private static PropagationOptions Options(string kind) => new()
     {
-        Integrator = kind == "VV"
-            ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }
-            : new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
+        Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
         ThirdBodies = [Earth],
         CovariancePropagation = CovariancePropagationOptions.None
     };
@@ -94,20 +92,8 @@ public class RunIndependenceTests
             return new CentralBodyPropagator(window, spacecraft, Options(kind));
         }
 
-        IIntegrator integrator;
-        if (kind == "VV")
-        {
-            var vv = new VVIntegrator(TimeSpan.FromSeconds(10.0));
-            vv.AddForce(new GravitationalAcceleration(Earth));
-            integrator = vv;
-        }
-        else
-        {
-            var rk = new RK78Integrator(1e-10, 1e-10);
-            rk.AddForce(new GravitationalAcceleration(Earth));
-            integrator = rk;
-        }
-
+        var integrator = new RK78Integrator(1e-10, 1e-10);
+        integrator.AddForce(new GravitationalAcceleration(Earth));
         return new CentralBodyPropagator(window, spacecraft, integrator);
     }
 
@@ -177,9 +163,7 @@ public class RunIndependenceTests
 
     [Theory]
     [InlineData("RK", "Options")]
-    [InlineData("VV", "Options")]
     [InlineData("RK", "Integrator")]
-    [InlineData("VV", "Integrator")]
     public void APropagatorReusedAfterSetInitialOrbitalParameters_Throws_AndChangesNothing(string kind, string constructor)
     {
         // Arrange: a run, then another initial orbit on the spacecraft
@@ -346,13 +330,9 @@ public class RunIndependenceTests
 
     [Theory]
     [InlineData("RK", "Propagate")]
-    [InlineData("VV", "Propagate")]
     [InlineData("RK", "Propagator")]
-    [InlineData("VV", "Propagator")]
     [InlineData("RK", "Batch")]
-    [InlineData("VV", "Batch")]
     [InlineData("RK", "Scenario")]
-    [InlineData("VV", "Scenario")]
     public void AFirstRunAfterStatesAndAttitudesAddedByHand_IsAFreshRun(string kind, string path)
     {
         // Arrange: the reference, a fresh spacecraft run once; the other, never propagated, holds a state and three
@@ -586,7 +566,7 @@ public class RunIndependenceTests
         {
             StatisticsStep = TimeSpan.FromSeconds(60.0),
             RunCount = 2, Seed = 42, TemplateSpacecraft = template, Window = OneHour,
-            Propagation = Options("VV"), BaseNaifId = NextId() - 100000
+            Propagation = Options("RK"), BaseNaifId = NextId() - 100000
         };
 
         // Act and assert: both entries

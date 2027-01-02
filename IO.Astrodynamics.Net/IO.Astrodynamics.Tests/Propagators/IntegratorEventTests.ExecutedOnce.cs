@@ -285,7 +285,7 @@ public partial class IntegratorEventTests
     [MemberData(nameof(CapturingIntegrators))]
     public void ADetectorWhoseExecutionThrowsInARun_BurnsNothing(string wrapper, string inner)
     {
-        var (spacecraft, maneuver, earth) = SlowBurn(wrapper == "Bare" ? (inner == "VV" ? -7943 : -7944) : (inner == "VV" ? -7945 : -7946));
+        var (spacecraft, maneuver, earth) = SlowBurn(wrapper == "Bare" ? (inner == "RK" ? -7943 : -7944) : (inner == "RK" ? -7945 : -7946));
         var thrown = new List<Exception>();
         var hooks = new CaptureHooks
         {
@@ -391,18 +391,18 @@ public partial class IntegratorEventTests
 
     /// <summary>
     /// In a run, a detector whose precondition failed at the first crossing (TT 1 100 s) stays armed and executes its
-    /// impulse at the later crossing (TT 2 000 s), Velocity-Verlet and fixed-step RK7(8) at 10 s (decision 97 of #668).
+    /// impulse at the later crossing (TT 2 000 s), adaptive and fixed-step RK7(8) at 10 s (decision 97 of #668).
     /// </summary>
     [Theory]
-    [InlineData("VV")]
     [InlineData("RK")]
+    [InlineData("RKf10")]
     public void ADetectorThatSkippedACrossing_ExecutesAtTheLaterOne(string inner)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
-        var (spacecraft, engine) = NewSpacecraft(inner == "VV" ? -7978 : -7979, MinimumEpochGateTests.Orbit(earth, System.Math.PI));
+        var (spacecraft, engine) = NewSpacecraft(inner == "RK" ? -7978 : -7979, MinimumEpochGateTests.Orbit(earth, System.Math.PI));
         var maneuver = new TwoCrossingImpulse(earth, engine, 1, TwoCrossingRoots());
         spacecraft.SetManeuvers(maneuver);
-        Integrator integrator = inner == "VV" ? new VVIntegrator(TimeSpan.FromSeconds(10.0)) : new RK78Integrator(10.0);
+        Integrator integrator = NewIntegrator(inner).CreateIntegrator();
         integrator.AddForce(new GravitationalAcceleration(earth));
 
         var solution = new CentralBodyPropagator(new Window(S, MinimumEpochGateTests.GateAtTt(3000.0)), spacecraft, integrator).Propagate();

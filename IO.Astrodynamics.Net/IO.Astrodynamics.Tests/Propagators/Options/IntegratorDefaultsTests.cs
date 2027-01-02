@@ -24,12 +24,12 @@ namespace IO.Astrodynamics.Tests.Propagators.Options;
 /// the output step, 974 km off Kepler after a LEO day at 60 s) are removed with the flag overloads, the builder, the
 /// flags <see cref="PropagationTask"/> and the factories of <see cref="MonteCarloConfiguration"/>; the options entry
 /// points default to RK7(8) at <see cref="RK78IntegratorOptions.Default"/>, which is the integrator of
-/// <c>new RK78Integrator()</c>, and <see cref="VVIntegratorOptions.Default"/> steps 1 s (D4.7: each default equals its
+/// <c>new RK78Integrator()</c> (D4.7: each default equals its
 /// explicit settings, bit for bit).
 /// </summary>
 /// <remarks>
 /// The explicit reference is the constructor of an integrator that holds its forces, the one path that takes an
-/// integrator instance: <c>new RK78Integrator()</c> (or <c>new VVIntegrator(1 s)</c>) with the central body's point-mass
+/// integrator instance: <c>new RK78Integrator()</c> with the central body's point-mass
 /// gravity; the runs compared every 60 s, the grid of their SPK.
 /// </remarks>
 public class IntegratorDefaultsTests
@@ -110,21 +110,6 @@ public class IntegratorDefaultsTests
         }
 
         // Assert
-        AssertSame(expected, States(spacecraft));
-    }
-
-    /// <summary>
-    /// <see cref="VVIntegratorOptions.Default"/> is Velocity-Verlet at 1 s, the run of <c>new VVIntegrator(1 s)</c>, bit
-    /// for bit.
-    /// </summary>
-    [Fact]
-    public void VvDefault_IsVelocityVerletAtOneSecond()
-    {
-        var expected = Explicit(new VVIntegrator(TimeSpan.FromSeconds(1.0)));
-        var spacecraft = NewSpacecraft(Leo());
-
-        spacecraft.Propagate(ThreeHours, new PropagationOptions { Integrator = VVIntegratorOptions.Default });
-
         AssertSame(expected, States(spacecraft));
     }
 

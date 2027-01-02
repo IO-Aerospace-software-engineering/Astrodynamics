@@ -88,7 +88,7 @@ public class Rk78WindowEndReadTests
     {
         // Arrange
         var window = new Window(UtcStart.ConvertTo(scale), TimeSpan.FromSeconds(LengthSeconds));
-        var solution = Propagate(window, Integrator.Rk78, covariance, impulse);
+        var solution = Propagate(window, covariance, impulse);
         var last = solution.Segments[^1];
         double tLabel = solution.TimeArgument.SecondsBetween(last.BaseEpoch, solution.Window.EndDate);
         double tGiven = solution.TimeArgument.SecondsBetween(last.BaseEpoch, window.EndDate);
@@ -159,15 +159,15 @@ public class Rk78WindowEndReadTests
     }
 
     /// <summary>
-    /// A window given in TDB lands on the end of the run, which reads the stored end bit for bit, and Velocity-Verlet keeps
-    /// the cubic Hermite of its last step at the end of a UTC window, bit for bit.
+    /// A window given in TDB lands on the end of the run, which reads the stored end bit for bit, and a solution of an
+    /// integrator outside the library keeps the cubic Hermite of its last step at the end of a UTC window, bit for bit.
     /// </summary>
     [Fact]
-    public void TdbWindowAndVelocityVerlet_AreUnchanged()
+    public void TdbWindowAndAnOutsideIntegrator_AreUnchanged()
     {
         // TDB window, RK7(8)
         var tdbWindow = new Window(UtcStart.ToTdb(), TimeSpan.FromSeconds(LengthSeconds));
-        var tdb = Propagate(tdbWindow, Integrator.Rk78, covariance: false, impulse: false);
+        var tdb = Propagate(tdbWindow, covariance: false, impulse: false);
         var tdbLast = tdb.Segments[^1];
         var tdbRead = tdb.GetStateVector(tdb.Window.EndDate);
         Assert.Equal(tdbLast.DurationSeconds, tdb.TimeArgument.SecondsBetween(tdbLast.BaseEpoch, tdb.Window.EndDate));
@@ -175,27 +175,30 @@ public class Rk78WindowEndReadTests
         Assert.Equal(tdbLast.Steps[^1].EndVelocity, tdbRead.Velocity);
         Assert.Null(tdbLast.ExtensionAt(tdbLast.Steps.Count - 1));
 
-        // UTC window, Velocity-Verlet: the Hermite of the last step at the instant of the label
+        // UTC window, an integrator outside the library: the Hermite of the last step at the instant of the label
         var utcWindow = new Window(UtcStart, TimeSpan.FromSeconds(LengthSeconds));
-        var vv = Propagate(utcWindow, Integrator.VelocityVerlet, covariance: false, impulse: false);
-        var vvLast = vv.Segments[^1];
-        double t = vv.TimeArgument.SecondsBetween(vvLast.BaseEpoch, vv.Window.EndDate);
-        Assert.True(t < vvLast.DurationSeconds);
-        var (hermitePosition, hermiteVelocity) = vvLast.InterpolateAt(t);
-        var vvRead = vv.GetStateVector(vv.Window.EndDate);
-        Assert.Equal(hermitePosition, vvRead.Position);
-        Assert.Equal(hermiteVelocity, vvRead.Velocity);
+        var outside = PropagateOutside(utcWindow);
+        var outsideLast = outside.Segments[^1];
+        double t = outside.TimeArgument.SecondsBetween(outsideLast.BaseEpoch, outside.Window.EndDate);
+        Assert.True(t < outsideLast.DurationSeconds);
+        var (hermitePosition, hermiteVelocity) = outsideLast.InterpolateAt(t);
+        var outsideRead = outside.GetStateVector(outside.Window.EndDate);
+        Assert.Equal(hermitePosition, outsideRead.Position);
+        Assert.Equal(hermiteVelocity, outsideRead.Velocity);
     }
 
-    private enum Integrator
+    // A LEO about a point-mass Earth, by an integrator outside the library
+    private static PropagationSolution PropagateOutside(Window window)
     {
-        Rk78,
-        VelocityVerlet
+        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, window.StartDate);
+        double r = 6778e3, v = 1.02 * System.Math.Sqrt(earth.GM / r);
+        var orbit = new StateVector(new Vector3(r, 0, 0), new Vector3(0, v * 0.8, v * 0.6), earth, window.StartDate, Frame.ICRF);
+        return new CentralBodyPropagator(window, new Spacecraft(-1981, "WINDOW_END_OUT", 1000.0, orbit, 10000.0), OutsideIntegrator.PointMass(earth, 10.0)).Propagate();
     }
 
     // A LEO with EGM2008/10, drag and the Moon and Sun; in covariance mode Cd as a consider parameter and process noise;
     // with an impulse at apogee, about 2 900 s in
-    private static PropagationSolution Propagate(Window window, Integrator integrator, bool covariance, bool impulse)
+    private static PropagationSolution Propagate(Window window, bool covariance, bool impulse)
     {
         var start = window.StartDate;
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, start,
@@ -215,14 +218,10 @@ public class Rk78WindowEndReadTests
 
         var solution = spacecraft.Propagate(window, new PropagationOptions
         {
-            Integrator = integrator == Integrator.Rk78
-                ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }
-                : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
+            Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
             ThirdBodies = new CelestialItem[] { PlanetsAndMoons.MoonBody, Stars.SunBody },
             AtmosphericDrag = true,
-            CovariancePropagation = integrator == Integrator.VelocityVerlet
-                ? CovariancePropagationOptions.None
-                : new CovariancePropagationOptions
+            CovariancePropagation = new CovariancePropagationOptions
                 {
                     Mode = covariance ? CovariancePropagationMode.Covariance : CovariancePropagationMode.StateTransitionOnly,
                     ProcessNoise = covariance ? new RtnProcessNoise(1e-12, 1e-11, 1e-12) : null,

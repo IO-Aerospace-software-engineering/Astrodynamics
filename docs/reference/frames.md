@@ -335,7 +335,7 @@ orientation for a day (1441 points every 60 s, which a propagation reads once, o
 2.6 µs for SPICE's batched read (10.2 to 13.7 µs before #1018, run 50162679826); a LEO day with EGM2008 10×10 and
 NRLMSISE-00 builds its propagator in 7.4 to 10.2 ms against 7.7 to 9.9 ms with `ITRF93` (24.0 to 26.5 ms before the
 nodes of #1018), runs in the same time and the same steps, and moves by 2.3 cm (70×70) to 5.2 cm (10×10) over the day (Linux)
-and 0.8 to 6.4 mm over 3 h (both integrators, about the Earth and in SSB mode); a grid read for a managed frame takes no
+and 0.8 to 6.4 mm over 3 h (about the Earth and in SSB mode); a grid read for a managed frame takes no
 SPICE lock. The library's occultation and field-of-view searches, which the Earth's ellipsoid takes in the ITRS, cost
 0.5 to 1.9 times `gfoclt` and 0.9 to 1.7 times `gftfov`, the geodetic coordinate searches 0.5 to 0.6 times `gfposc`
 (over runs 50167390545 and 50277858825 on the three platforms, the partial occultation the dearest), their windows within 1.4 µs (7.4e-5 s for a geodetic latitude, the 27 cm between the frames). The

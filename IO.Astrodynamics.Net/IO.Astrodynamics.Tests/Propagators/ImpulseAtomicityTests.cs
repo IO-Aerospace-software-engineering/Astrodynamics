@@ -58,7 +58,6 @@ public class ImpulseAtomicityTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ABurnLongerThanATimeSpan_ChangesNothing(string kind)
     {
         var earth = NewEarth();
@@ -84,7 +83,6 @@ public class ImpulseAtomicityTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ABurnWhoseWindowsLeaveTheCalendar_ChangesNothing(string kind)
     {
         var earth = NewEarth();
@@ -106,7 +104,6 @@ public class ImpulseAtomicityTests
     /// frame were set).</summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ATankTooSmall_ChangesNothing(string kind)
     {
         var earth = NewEarth();
@@ -127,7 +124,6 @@ public class ImpulseAtomicityTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void InSsbMode_AnExecutionThatThrows_ChangesNothing(string kind)
     {
         var (slow, slowEngine, slowEarth, slowOptions) = NewSsbSpacecraft(null, fuelFlow: 1e-12);
@@ -149,7 +145,6 @@ public class ImpulseAtomicityTests
     /// of its execution, written with the rest.</summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void APhasingBurnThatThrows_KeepsItsHold(string kind)
     {
         var earth = NewEarth();

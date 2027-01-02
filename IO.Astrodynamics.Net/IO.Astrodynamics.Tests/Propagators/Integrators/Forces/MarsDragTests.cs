@@ -20,7 +20,7 @@ namespace IO.Astrodynamics.Tests.Propagators.Integrators.Forces;
 
 /// <summary>
 /// Drag with <see cref="MarsStandardAtmosphere"/> (#422): before the isothermal layer, the density was negative above
-/// 112.5 km of geodetic altitude, so drag pushed a spacecraft along its velocity, and one day in Velocity-Verlet raised
+/// 112.5 km of geodetic altitude, so drag pushed a spacecraft along its velocity, and one day raised
 /// a 150 km orbit by 312 km and a 200 km orbit by 17 km.
 /// </summary>
 /// <remarks>
@@ -73,7 +73,7 @@ public class MarsDragTests
         }
     }
 
-    // One day in Velocity-Verlet at 1 s, the semi-major axis against the same propagation without drag; before #422
+    // One day, the semi-major axis against the same propagation without drag; before #422
     // +17.1 km at 200 km (and +311.6 km at 150 km, where the spacecraft now re-enters within the day)
     [Theory]
     [InlineData(200e3)]
@@ -86,8 +86,8 @@ public class MarsDragTests
         var bodies = new CelestialItem[] { body };
 
         // Act
-        var withDrag = NewSpacecraft(Circular(body, altitude), -4221).Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, AtmosphericDrag = true }).GetStateVector(window.EndDate);
-        var withoutDrag = NewSpacecraft(Circular(body, altitude), -4222).Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies }).GetStateVector(window.EndDate);
+        var withDrag = NewSpacecraft(Circular(body, altitude), -4221).Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, AtmosphericDrag = true }).GetStateVector(window.EndDate);
+        var withoutDrag = NewSpacecraft(Circular(body, altitude), -4222).Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies }).GetStateVector(window.EndDate);
 
         // Assert
         double decay = withDrag.SemiMajorAxis() - withoutDrag.SemiMajorAxis();
@@ -97,7 +97,7 @@ public class MarsDragTests
 
     public static TheoryData<string> Paths => new()
     {
-        "Velocity-Verlet", "RK7(8)", "RK7(8), state transition matrix", "RK7(8), IncludeInStepControl", "constructor",
+        "default", "RK7(8)", "RK7(8), state transition matrix", "RK7(8), IncludeInStepControl", "constructor",
         "scenario"
     };
 
@@ -117,7 +117,7 @@ public class MarsDragTests
         // Act: the same path without drag as the reference
         StateVector Final(Spacecraft s, bool drag) => path switch
         {
-            "Velocity-Verlet" => s.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = bodies, AtmosphericDrag = drag }).GetStateVector(window.EndDate),
+            "default" => s.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, AtmosphericDrag = drag }).GetStateVector(window.EndDate),
             "RK7(8)" => s.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, AtmosphericDrag = drag, CovariancePropagation = CovariancePropagationOptions.None })
                 .GetStateVector(window.EndDate),
             "RK7(8), state transition matrix" => s.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, AtmosphericDrag = drag, CovariancePropagation = options ?? CovariancePropagationOptions.None }).GetStateVector(window.EndDate),
@@ -153,7 +153,7 @@ public class MarsDragTests
             window);
         scenario.AddCelestialItem(body);
         scenario.AddSpacecraft(spacecraft);
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, AtmosphericDrag = drag });
+        scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default, AtmosphericDrag = drag });
         return spacecraft.GetEphemeris(window.EndDate, body, Frames.Frame.ICRF, Aberration.None);
     }
 
@@ -241,10 +241,10 @@ public class MarsDragTests
             solution.GetStateTransitionMatrix(window.EndDate).Columns));
     }
 
-    // The same crossing of the base of the thermosphere and of its transition in Velocity-Verlet at 1 s (#431): the
+    // The same crossing of the base of the thermosphere and of its transition (#431): the
     // propagation completes and drag lowers the orbit against the same propagation without it
     [Fact]
-    public void AcrossTheBaseOfTheThermosphere_VelocityVerlet_DragLowersTheOrbit()
+    public void AcrossTheBaseOfTheThermosphere_DragLowersTheOrbit()
     {
         // Arrange
         var body = Mars();
@@ -259,7 +259,7 @@ public class MarsDragTests
             0.01, 2.2, null, 1.0);
         PropagationOptions Options(bool drag) => new()
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
+            Integrator = RK78IntegratorOptions.Default,
             ThirdBodies = new CelestialItem[] { body }, AtmosphericDrag = drag
         };
 

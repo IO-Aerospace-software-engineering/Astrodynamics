@@ -430,19 +430,14 @@ public class PropagationFrameOrientationCacheTests
 
     private static readonly TimeSystem.Time OnDemandStart = new(new DateTime(2025, 8, 25, 12, 0, 0), TimeScale.TDB);
 
-    private static IntegratorOptions OnDemandIntegrator(bool velocityVerlet) => velocityVerlet
-        ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }
-        : RK78IntegratorOptions.Default;
-
     private static CentralBodyPropagator OnDemandPropagator(int naifId, CelestialBody earth, TimeSystem.Time start,
-        bool velocityVerlet, bool drag, CelestialItem[] thirdBodies = null)
+        bool drag, CelestialItem[] thirdBodies = null)
     {
         var leo = new StateVector(new Vector3(6878137.0, 0.0, 0.0), new Vector3(0.0, 5382.9, 5382.9), earth, start,
             Frames.Frame.ICRF);
         var spacecraft = new Spacecraft(naifId, $"OD{-naifId}", 100.0, leo, 1000.0, new Clock($"OD{-naifId}CLK", 256));
         return new CentralBodyPropagator(new Window(start, TimeSpan.FromHours(2.0)), spacecraft, new PropagationOptions
         {
-            Integrator = OnDemandIntegrator(velocityVerlet),
             ThirdBodies = thirdBodies,
             AtmosphericDrag = drag,
             CovariancePropagation = CovariancePropagationOptions.None
@@ -451,23 +446,22 @@ public class PropagationFrameOrientationCacheTests
 
     /// <summary>
     /// A propagation whose forces read no orientation of the Earth (a point mass, a geopotential of degree 0 or 1, the
-    /// Moon and the Sun, without drag) reads no grid, on both integrators (#595: before, its propagator read the 125 grid
+    /// Moon and the Sun, without drag) reads no grid (#595: before, its propagator read the 125 grid
     /// points of these 2 h when it was built, 1445 for a day, 4.9 ms of a 12.4 ms point-mass day in RK7(8)).
     /// </summary>
     [Theory]
-    [InlineData(false, null)]
-    [InlineData(true, null)]
-    [InlineData(false, 0)]
-    [InlineData(true, 1)]
-    public void Propagation_WhoseForcesReadNoOrientation_ReadsNoGrid(bool velocityVerlet, int? degree)
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Propagation_WhoseForcesReadNoOrientation_ReadsNoGrid(int? degree)
     {
         // Arrange
         var earth = degree.HasValue
             ? new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, OnDemandStart,
                 GeopotentialModelParameters.Egm2008(degree.Value))
             : new CelestialBody(PlanetsAndMoons.Earth);
-        int id = -595100 - (velocityVerlet ? 10 : 0) - (degree ?? 5);
-        var propagator = OnDemandPropagator(id, earth, OnDemandStart, velocityVerlet, drag: false,
+        int id = -595100 - (degree ?? 5);
+        var propagator = OnDemandPropagator(id, earth, OnDemandStart, drag: false,
             [PlanetsAndMoons.MoonBody, Stars.SunBody]);
 
         // Act
@@ -488,12 +482,12 @@ public class PropagationFrameOrientationCacheTests
     public void Propagation_PastTheCoverage_RunsForAPointMass_AndThrowsForAGeopotential()
     {
         var start = TimeSystem.Time.CreateTdb(CoverageEnd + 3600.0);
-        var pointMass = OnDemandPropagator(-595201, new CelestialBody(PlanetsAndMoons.Earth), start, false, drag: false);
+        var pointMass = OnDemandPropagator(-595201, new CelestialBody(PlanetsAndMoons.Earth), start, drag: false);
         pointMass.Propagate();
         Assert.False(pointMass.FrameOrientationCache.IsBuilt);
 
         var geopotential = OnDemandPropagator(-595202, new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, start,
-            GeopotentialModelParameters.Egm2008(10)), start, false, drag: false);
+            GeopotentialModelParameters.Egm2008(10)), start, drag: false);
         var exception = Assert.Throws<InvalidOperationException>(() => geopotential.Propagate());
         Assert.Contains("ITRF93", exception.Message);
         Assert.True(geopotential.FrameOrientationCache.IsBuilt);
@@ -501,25 +495,24 @@ public class PropagationFrameOrientationCacheTests
 
     /// <summary>
     /// Where a force reads the orientation (a geopotential of degree 2 and more, drag), the propagator reads the grid when
-    /// it is built, as before #595, on both integrators.
+    /// it is built, as before #595.
     /// </summary>
     [Theory]
-    [InlineData(false, 10, false)]
-    [InlineData(true, 10, false)]
-    [InlineData(false, 2, false)]
-    [InlineData(false, null, true)]
-    [InlineData(true, 1, true)]
-    public void Propagation_WhoseForcesRotate_ReadsTheGridWhenBuilt(bool velocityVerlet, int? degree, bool drag)
+    [InlineData(10, false)]
+    [InlineData(2, false)]
+    [InlineData(null, true)]
+    [InlineData(1, true)]
+    public void Propagation_WhoseForcesRotate_ReadsTheGridWhenBuilt(int? degree, bool drag)
     {
         // Arrange
         var earth = degree.HasValue
             ? new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, OnDemandStart,
                 GeopotentialModelParameters.Egm2008(degree.Value))
             : new CelestialBody(PlanetsAndMoons.Earth);
-        int id = -595300 - (velocityVerlet ? 100 : 0) - (degree ?? 0) * 2 - (drag ? 1 : 0);
+        int id = -595300 - (degree ?? 0) * 2 - (drag ? 1 : 0);
 
         // Act
-        var propagator = OnDemandPropagator(id, earth, OnDemandStart, velocityVerlet, drag,
+        var propagator = OnDemandPropagator(id, earth, OnDemandStart, drag,
             [PlanetsAndMoons.MoonBody, Stars.SunBody]);
 
         // Assert
@@ -531,13 +524,11 @@ public class PropagationFrameOrientationCacheTests
     /// <summary>
     /// A propagation whose forces read no orientation, and whose attitude does (toward a site of the Earth), reads no grid:
     /// since #955 (C9) the attitude is the law evaluated after the run, outside the caches of the propagation, so it is bit
-    /// for bit the same whether the grid was read when the propagator was built or never, on both integrators (before, the
+    /// for bit the same whether the grid was read when the propagator was built or never (before, the
     /// record sampled the law in the run, which read the grid at its first read, #595).
     /// </summary>
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Propagation_WhoseAttitudeReadsTheOrientation_ReadsTheGridOnDemand_BitForBit(bool velocityVerlet)
+    [Fact]
+    public void Propagation_WhoseAttitudeReadsTheOrientation_ReadsTheGridOnDemand_BitForBit()
     {
         // Arrange: two point-mass propagations pointing at a site of the Earth, the grid of one read before its run
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
@@ -553,13 +544,12 @@ public class PropagationFrameOrientationCacheTests
             var propagator = new CentralBodyPropagator(new Window(OnDemandStart, TimeSpan.FromHours(1.0)), spacecraft,
                 new PropagationOptions
                 {
-                    Integrator = OnDemandIntegrator(velocityVerlet),
-                    CovariancePropagation = CovariancePropagationOptions.None
+                            CovariancePropagation = CovariancePropagationOptions.None
                 });
             return (propagator, spacecraft);
         }
 
-        int id = -595400 - (velocityVerlet ? 10 : 0);
+        const int id = -595400;
         var (eager, eagerSpacecraft) = Build(id);
         var (onDemand, onDemandSpacecraft) = Build(id - 1);
         eager.FrameOrientationCache.ReadGrid();

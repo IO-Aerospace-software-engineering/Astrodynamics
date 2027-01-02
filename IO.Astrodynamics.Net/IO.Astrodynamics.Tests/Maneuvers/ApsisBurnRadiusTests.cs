@@ -64,7 +64,7 @@ public class ApsisBurnRadiusTests
 
     private static PropagationOptions Options(string integrator) => new()
     {
-        Integrator = integrator == "RK78" ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(5.0) }
+        Integrator = RK78IntegratorOptions.Default
     };
 
     // The apsis opposite to a burn at an apsis: 2a − r, a from vis-viva
@@ -94,19 +94,14 @@ public class ApsisBurnRadiusTests
     /// </summary>
     [Theory]
     [InlineData("apogee", "Earth", "RK78", 1e-4, 51.6, 10.0, 0.5, 200e3, false)]
-    [InlineData("apogee", "Earth", "VV", 1e-4, 51.6, 10.0, 0.5, 200e3, false)]
     [InlineData("apogee", "Earth", "RK78", 1e-3, 98.0, 200.0, 0.5, 200e3, false)]
-    [InlineData("apogee", "Earth", "VV", 1e-3, 98.0, 200.0, 0.5, 200e3, false)]
     [InlineData("apogee", "Earth", "RK78", 1e-3, 51.6, 10.0, 0.5, 200e3, true)]
     [InlineData("apogee", "Earth", "RK78", 5e-3, 98.0, 90.0, 0.5, 200e3, true)]
     [InlineData("apogee", "Moon", "RK78", 1e-3, 98.0, 200.0, 0.5, 100e3, false)]
-    [InlineData("apogee", "Moon", "VV", 1e-3, 98.0, 200.0, 0.5, 100e3, false)]
     [InlineData("perigee", "Earth", "RK78", 1e-4, 51.6, 90.0, 0.5, -200e3, false)]
-    [InlineData("perigee", "Earth", "VV", 1e-4, 51.6, 90.0, 0.5, -200e3, false)]
     [InlineData("perigee", "Earth", "RK78", 1e-3, 98.0, 200.0, 0.5, 100e3, false)]
     [InlineData("perigee", "Earth", "RK78", 5e-3, 98.0, 90.0, 0.5, -200e3, true)]
     [InlineData("combined", "Earth", "RK78", 1e-4, 98.0, 10.0, 0.1, -200e3, false)]
-    [InlineData("combined", "Earth", "VV", 1e-4, 98.0, 10.0, 0.1, -200e3, false)]
     [InlineData("combined", "Earth", "RK78", 1e-3, 51.6, 10.0, 0.1, 200e3, false)]
     [InlineData("combined", "Earth", "RK78", 5e-3, 98.0, 200.0, 0.1, -200e3, true)]
     public void TheOppositeApsis_IsTheTarget(string kind, string center, string integrator, double e, double inclination,
@@ -138,7 +133,6 @@ public class ApsisBurnRadiusTests
     /// </summary>
     [Theory]
     [InlineData("Earth", "RK78", 1e-4, 51.6, 200.0, false)]
-    [InlineData("Earth", "VV", 1e-4, 51.6, 200.0, false)]
     [InlineData("Earth", "RK78", 1e-3, 98.0, 200.0, false)]
     [InlineData("Earth", "RK78", 5e-3, 98.0, 10.0, true)]
     [InlineData("Moon", "RK78", 1e-3, 98.0, 200.0, false)]
@@ -207,7 +201,6 @@ public class ApsisBurnRadiusTests
     /// </summary>
     [Theory]
     [InlineData("RK78")]
-    [InlineData("VV")]
     public void AChain_ReachesEachTarget(string integrator)
     {
         // Arrange
@@ -274,7 +267,7 @@ public class ApsisBurnRadiusTests
     }
 
     /// <summary>
-    /// A little past r·v = 0, where Velocity-Verlet fires, the burn keeps the flight-path angle: the velocity after it is
+    /// A little past r·v = 0, where an integrator that fires at a step end burns, the burn keeps the flight-path angle: the velocity after it is
     /// along the one before it, at the vis-viva speed of the ellipse whose apsides are the burn and the target, for the
     /// combined maneuver without a plane change as for the two others, and turned about the line of nodes with one.
     /// </summary>

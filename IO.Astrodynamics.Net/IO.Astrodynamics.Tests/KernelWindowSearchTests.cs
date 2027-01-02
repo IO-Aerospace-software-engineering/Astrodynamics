@@ -346,29 +346,17 @@ public class KernelWindowSearchTests : IClassFixture<KernelWindowSearchKernels>
         }
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ShortPasses_PropagatedSpacecraft(bool rk78)
+    [Fact]
+    public void ShortPasses_PropagatedSpacecraft()
     {
         // #678: no pass and no range window at a 10 min step. The LEO propagated about a point-mass Earth over exactly the
-        // search window (no state read past it, #527); RK7(8) at 1e-12 within its integration error, Velocity-Verlet the count
+        // search window (no state read past it, #527); RK7(8) at 1e-12 within its
+        // integration error
         var leo = ManagedLeo;
-        IntegratorOptions integrator = rk78 ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
+        RK78IntegratorOptions integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 };
         leo.Propagate(LeoWindow, new PropagationOptions { Integrator = integrator, ThirdBodies = [Earth], CovariancePropagation = CovariancePropagationOptions.None });
         var step = TimeSpan.FromMinutes(10.0);
-        if (rk78)
-        {
-            AssertShortPasses(leo, step, "RK7(8), managed, step 10 min", PropagatedThreshold);
-            return;
-        }
-
-        var dss13 = Dss13;
-        var passes = dss13.FindCoordinateWindows(LeoWindow, leo, dss13.Frame, CoordinateSystem.RaDec, Coordinate.Declination, RelationalOperator.GreaterThan, ThirtyDegrees, new WindowSearchOptions { Step = step }).ToArray();
-        var ranges = dss13.FindDistanceWindows(LeoWindow, leo, RelationalOperator.LessThan, 1.0e6, new WindowSearchOptions { Step = step }).ToArray();
-        _output.WriteLine($"MEASURE Velocity-Verlet: {passes.Length} passes, {ranges.Length} range windows");
-        Assert.Equal(Reference.Value[LeoElevation].Length, passes.Length);
-        Assert.Equal(Reference.Value[LeoRange].Length, ranges.Length);
+        AssertShortPasses(leo, step, "RK7(8), managed, step 10 min", PropagatedThreshold);
     }
 
     [Theory]

@@ -1064,10 +1064,8 @@ public class NearParabolicBandTests
         Assert.InRange(nuError, -5.9e-17, 5.9e-17);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Issue477_APropagation_StartsFromTheElements(bool rk78)
+    [Fact]
+    public void Issue477_APropagation_StartsFromTheElements()
     {
         // Arrange: a spacecraft whose initial orbit is case 1 without a perigee radius
         var spacecraft = new Spacecraft(-1477, "BAND477", 100.0, Case1(), 1000.0, new Clock("band477", 65536));
@@ -1075,16 +1073,14 @@ public class NearParabolicBandTests
         var bodies = new CelestialItem[] { _earth };
 
         // Act (before: ArgumentException from the constructor of the propagator)
-        var propagator = rk78
-            ? new IO.Astrodynamics.Propagator.CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None })
-            : new IO.Astrodynamics.Propagator.CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies });
+        var propagator = new IO.Astrodynamics.Propagator.CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
         var first = propagator.Propagate().Segments[0].Steps[0];
 
         // Assert: the state of the elements at the start
         double[] r0 = [6546595.968654342, 3568802.005525925, 59848.915685823675];
         double error = Distance(first.StartPosition, new Vector3(r0[0], r0[1], r0[2])) / new Vector3(r0[0], r0[1], r0[2]).Magnitude();
-        Measure($"#477 propagation start ({(rk78 ? "RK7(8)" : "Velocity-Verlet")}), |Δr| / |r|", error);
-        // Worst 2.9e-16 on Linux x64 and macOS arm64, 1.3e-16 on Windows x64, both integrators (CI run 44225490669);
+        Measure($"#477 propagation start (RK7(8)), |Δr| / |r|", error);
+        // Worst 2.9e-16 on Linux x64 and macOS arm64, 1.3e-16 on Windows x64 (CI run 44225490669);
         // twice the worst
         Assert.InRange(error, 0.0, 5.8e-16);
     }

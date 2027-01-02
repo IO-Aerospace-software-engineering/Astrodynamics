@@ -15,7 +15,7 @@ namespace IO.Astrodynamics.Tests.Propagators.Options;
 
 /// <summary>
 /// The records of R06 of #668 (lot L4): <see cref="PropagationOptions"/>, <see cref="RK78IntegratorOptions"/>,
-/// <see cref="VVIntegratorOptions"/>, <see cref="CovariancePropagationOptions.None"/> and the null rule of
+/// <see cref="CovariancePropagationOptions.None"/> and the null rule of
 /// <see cref="ConjunctionAnalysisOptions.CovariancePropagation"/> (structuring choice 3, decided by S. Guillet, 2026-11-19).
 /// D1: a default equals new(), a one-property check runs in init and again through <c>with</c>, and D4.7: each default
 /// equals its explicit settings, those of <c>new RK78Integrator()</c> for the integrator.
@@ -32,7 +32,6 @@ public class PropagationOptionsRecordTests
     {
         Assert.Equal(new PropagationOptions(), PropagationOptions.Default);
         Assert.Equal(new RK78IntegratorOptions(), RK78IntegratorOptions.Default);
-        Assert.Equal(new VVIntegratorOptions(), VVIntegratorOptions.Default);
     }
 
     [Fact]
@@ -48,6 +47,7 @@ public class PropagationOptionsRecordTests
         Assert.Null(options.Geopotential);
         Assert.Null(options.Atmosphere);
         Assert.Null(options.CovariancePropagation);
+        Assert.True(options.CarryInitialState);
     }
 
     [Fact]
@@ -88,14 +88,6 @@ public class PropagationOptionsRecordTests
         Assert.Equal("options", exception.ParamName);
     }
 
-    [Fact]
-    public void VVIntegratorOptionsDefault_IsAStepOf1s()
-    {
-        Assert.Equal(TimeSpan.FromSeconds(1), VVIntegratorOptions.Default.Step);
-        var built = (VVIntegrator)new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10) }.CreateIntegrator();
-        Assert.Equal(TimeSpan.FromSeconds(10), built.DeltaT);
-    }
-
     public static IEnumerable<object[]> InvalidSettings()
     {
         yield return new object[] { "AbsoluteTolerance", (Action)(() => _ = RK78IntegratorOptions.Default with { AbsoluteTolerance = double.NaN }) };
@@ -108,7 +100,6 @@ public class PropagationOptionsRecordTests
         yield return new object[] { "MinFactor", (Action)(() => _ = new RK78IntegratorOptions { MinFactor = 0.0 }) };
         yield return new object[] { "MaxFactor", (Action)(() => _ = new RK78IntegratorOptions { MaxFactor = double.NaN }) };
         yield return new object[] { "FixedStep", (Action)(() => _ = new RK78IntegratorOptions { FixedStep = TimeSpan.Zero }) };
-        yield return new object[] { "Step", (Action)(() => _ = VVIntegratorOptions.Default with { Step = TimeSpan.Zero }) };
     }
 
     [Theory]
@@ -149,20 +140,13 @@ public class PropagationOptionsRecordTests
     }
 
     [Fact]
-    public void IntegratorOptions_IsAClosedHierarchy()
+    public void IntegratorOptions_IsASealedRecord_ThatBuildsItsIntegrator()
     {
-        // D1 rule 5: no constructor of IntegratorOptions is visible outside the library but the copy constructor, which
-        // the compiler requires protected (CS8878), and its abstract member is internal, so no record outside the
-        // library can derive from it
-        foreach (var constructor in typeof(IntegratorOptions).GetConstructors(BindingFlags.Instance | BindingFlags.Public |
-                                                                               BindingFlags.NonPublic))
-        {
-            bool copy = constructor.GetParameters() is { Length: 1 } p && p[0].ParameterType == typeof(IntegratorOptions);
-            Assert.True(copy || !(constructor.IsPublic || constructor.IsFamily || constructor.IsFamilyOrAssembly));
-        }
-
-        var create = typeof(IntegratorOptions).GetMethod("CreateIntegrator", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        Assert.True(create.IsAbstract && create.IsAssembly);
+        // One integrator since 14.0.0 (#1072): nothing outside the library derives from its settings nor builds from them
+        Assert.True(typeof(RK78IntegratorOptions).IsSealed);
+        Assert.Equal(typeof(object), typeof(RK78IntegratorOptions).BaseType);
+        Assert.Equal(typeof(RK78IntegratorOptions), typeof(PropagationOptions).GetProperty(nameof(PropagationOptions.Integrator))!.PropertyType);
+        Assert.True(typeof(RK78IntegratorOptions).GetMethod("CreateIntegrator", BindingFlags.Instance | BindingFlags.NonPublic)!.IsAssembly);
     }
 
     [Fact]

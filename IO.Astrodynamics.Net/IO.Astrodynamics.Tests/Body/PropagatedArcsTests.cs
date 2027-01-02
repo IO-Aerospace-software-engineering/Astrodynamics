@@ -32,17 +32,13 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// <para>
 /// <b>The reference.</b> The solution of the propagation (<see cref="PropagationSolution.InterpolateAt"/>): in RK7(8), a
 /// shortened step from the start of its accepted step, at the accuracy of the integrator, itself checked against CSPICE's
-/// <c>prop2b</c> in the two-body cases (<see cref="Rk78Solution_MatchesProp2b"/>); in Velocity-Verlet, its cubic Hermite,
-/// which does not resolve the Lagrange interpolation of the outputs (0.16 m at 10 s outputs, the integrator's own): the
-/// Velocity-Verlet rows measure that no trace of the impulse is left, the error near a burn against the error far from
-/// it. Rotated to ICRF by <c>pxform</c> (<see cref="SpiceApi.TransformFrame(Time, Frame, Frame)"/>); in SSB mode, where
+/// <c>prop2b</c> in the two-body cases (<see cref="Rk78Solution_MatchesProp2b"/>). Rotated to ICRF by <c>pxform</c> (<see cref="SpiceApi.TransformFrame(Time, Frame, Frame)"/>); in SSB mode, where
 /// the solution is relative to the Sun, less the Earth's state of <c>spkezr</c> on the planetary ephemeris. Until 11.0.0
 /// the solution carried there the noise of <c>ThirdBodyPerturbation</c> near the Earth (#576), whose step sequence differed
 /// per platform, and its figures were MEASURE lines with no assertion; with the direct difference near the Earth they are
 /// asserted again (<see cref="NearRkSsb"/>, <see cref="VelocityBeforeSsbRkSolution"/>), and the velocity 1 µs before an
 /// impulse is also measured against the anchored reference, <see cref="ArcRun.AnchoredVelocityBefore"/>. The
-/// Velocity-Verlet path of <c>Scenario.Simulate</c> keeps no solution: that of a twin propagated by
-/// <c>Spacecraft.Propagate</c>, whose stored states equal the scenario's to the bit.
+/// measurements below that name Velocity-Verlet are those of the integrator removed in 14.0.0.
 /// </para>
 /// <para>
 /// <b>The readers.</b> The managed read, <c>GetEphemeris</c> relative to the central body in ICRF; the SPK, through a
@@ -96,25 +92,9 @@ public class PropagatedArcsTests
     /// three platforms (both paths; CI run 41651463194); main 2 120 m.</summary>
     internal const double NearRkChain60 = 3.7e-2;
 
-    /// <summary>The managed reads near an impulse against the Velocity-Verlet solution at 1 s steps (the cubic Hermite of
-    /// its steps), at 1, 10 and 60 s outputs: the event label of Velocity-Verlet, not carried to the tick grid, puts the
-    /// states at the impulse up to 1e-7 s from their label (§9 item 4 of #554, its own issue), 7.5e-4 m at most.
-    /// Worst 5.94e-4 m, the same on the three platforms (Perigee, 1, 10 and 60 s; CI run 41651463194); main 18.5 to 1 290 m.</summary>
-    internal const double NearVv = 1.2e-3;
-
-    /// <summary>Velocity-Verlet at the output step: the managed reads near an impulse over the reads far from it, both
-    /// against its cubic Hermite, which the Lagrange of the outputs does not match (0.16 m at 10 s, 33 m at 60 s): no
-    /// trace of the impulse, about the Earth and the Moon (in SSB mode a MEASURE line, #576). Worst 1.07 (the printed near
-    /// over the printed far), the same on the three platforms (Apogee, 60 s; CI run 41651463194); main 1 200 (#540's case, 192 m
-    /// against 0.16 m).</summary>
-    internal const double NearOverFarVvd = 2.2;
-
     /// <summary>The managed reads near an impulse about the Moon, RK7(8). Worst 1.26e-9 / 1.26e-9 / 1.51e-9 m
     /// (CI run 41651463194).</summary>
     internal const double NearRkMoon = 3.1e-9;
-
-    /// <summary>The same with Velocity-Verlet at 1 s. Worst 2.11e-5 m, the same on the three platforms (CI run 41651463194).</summary>
-    internal const double NearVvMoon = 4.3e-5;
 
     /// <summary><c>spkezr</c> on the SPK the library writes against the managed reads, over every sample, about the Earth with
     /// one or two impulses: the resolution of the ET doubles of the nodes (1.2e-7 s) times the speed. Worst 1.16e-3 m, the
@@ -141,10 +121,6 @@ public class PropagatedArcsTests
     /// falls on 2.5e-11: 1.254476e-11 m/s on Linux at six digits); main 40 to 890 m/s.</summary>
     internal const double VelocityBeforeRk = 2.6e-11;
 
-    /// <summary>The same against the solution of Velocity-Verlet, about the Earth. Worst 8.40e-7 m/s, the same on the three
-    /// platforms (the chain of four, Velocity-Verlet at 10 s; CI run 41651463194).</summary>
-    internal const double VelocityBefore = 1.7e-6;
-
     /// <summary>The managed velocity 1 µs before an impulse in SSB mode, RK7(8), against the anchored reference
     /// (<see cref="ArcRun.AnchoredVelocityBefore"/>), the read being the solution since #955 (decided by S. Guillet,
     /// 2026-12-11; before, the Lagrange read of the stored states with the integrator's state at the event, 4.90e-12 m/s from
@@ -161,20 +137,10 @@ public class PropagatedArcsTests
     /// <see cref="AttitudeRecordTests.SsbRk78Tolerance"/>).</summary>
     internal const double VelocityBeforeSsbRkSolution = 1.1e-6;
 
-    /// <summary>The same in SSB mode, Velocity-Verlet, against the anchored reference. Worst 1.02e-10 m/s, the same on the
-    /// three platforms (Apogee, at the output step; 3.75e-12 m/s at 1 s; CI run 41689602272; 1.019446e-10 at six
-    /// digits); 1.07e-10 m/s on the three since the direct difference near the Earth (#576; CI runs 46963768588 and
-    /// 46982366452, 2026-12-02), twice which, rounded up (#752).</summary>
-    internal const double VelocityBeforeSsbVv = 2.2e-10;
-
     /// <summary>The same about the Moon, RK7(8). Worst 1.25e-12 / 1.25e-12 / 5.82e-13 m/s (CI run 41651463194; twice the printed
     /// worst falls on 2.5e-12: 1.246674e-12 m/s on Linux at six digits, the step above for Windows' unprinted
     /// digits).</summary>
     internal const double VelocityBeforeMoonRk = 2.6e-12;
-
-    /// <summary>The same about the Moon, Velocity-Verlet. Worst 9.71e-12 m/s, the same on the three platforms (at the output
-    /// step; 2.27e-13 m/s at 1 s; CI run 41651463194).</summary>
-    internal const double VelocityBeforeMoonVv = 2.0e-11;
 
     /// <summary>The velocity of <c>spkezr</c> on the SPK 1 µs before an impulse against the solution, about the Earth.
     /// Worst 8.54e-7 m/s, the same on the three platforms (Combined, Velocity-Verlet with 60 s steps; CI run 41852583362):
@@ -248,41 +214,31 @@ public class PropagatedArcsTests
 
     // Every case of the grid, in a fixed order: its index gives the NAIF identifier of its spacecraft. A key is
     // maneuver|integrator|step|path|frame|variant, the step that of the SPK (WriteEphemeris over the window at that step,
-    // #955 C10; the output step of the run before 12.0.0); VV is Velocity-Verlet at 1 s, VVd at that step (#540's
-    // configuration)
+    // #955 C10; the output step of the run before 12.0.0)
     internal static readonly string[] AllCases = BuildCases();
 
     private static string[] BuildCases()
     {
         var cases = new List<string>();
         foreach (var maneuver in new[] { "Apogee", "Perigee", "Plane", "Combined" })
-        foreach (var integrator in new[] { "VV", "VVd", "RK78" })
         foreach (var step in new[] { 1, 10, 60 })
-        {
-            if (integrator == "VVd" && step == 1) continue;
-            cases.Add($"{maneuver}|{integrator}|{step}|Propagate|ICRF|Earth");
-        }
+            cases.Add($"{maneuver}|RK78|{step}|Propagate|ICRF|Earth");
 
         // An impulse within the first two outputs: a short arc, filled (an ungated combined maneuver from 90 s before its
         // apogee, choice 13 of the design of #569)
-        foreach (var integrator in new[] { "VV", "VVd", "RK78" })
-            cases.Add($"CombinedLate|{integrator}|60|Propagate|ICRF|Earth");
+        cases.Add("CombinedLate|RK78|60|Propagate|ICRF|Earth");
 
         // The chain of four of ScenarioTests: plane and apsidal alignment, phasing, apogee height
-        foreach (var integrator in new[] { "VVd", "RK78" })
         foreach (var step in new[] { 10, 60 })
         foreach (var path in new[] { "Propagate", "Scenario" })
-            cases.Add($"Chain4|{integrator}|{step}|{path}|ICRF|Earth");
+            cases.Add($"Chain4|RK78|{step}|{path}|ICRF|Earth");
 
-        foreach (var integrator in new[] { "VV", "VVd", "RK78" })
-        {
-            cases.Add($"Apogee|{integrator}|10|Scenario|ICRF|Earth");
-            foreach (var frame in OtherFrames)
-                cases.Add($"Apogee|{integrator}|10|Propagate|{frame}|Earth");
-            cases.Add($"Apogee|{integrator}|10|Propagate|ICRF|SSB");
-            cases.Add($"Apogee|{integrator}|10|Propagate|ICRF|Moon");
-            cases.Add($"Apogee|{integrator}|10|Propagate|ECLIPJ2000|2026");
-        }
+        cases.Add("Apogee|RK78|10|Scenario|ICRF|Earth");
+        foreach (var frame in OtherFrames)
+            cases.Add($"Apogee|RK78|10|Propagate|{frame}|Earth");
+        cases.Add("Apogee|RK78|10|Propagate|ICRF|SSB");
+        cases.Add("Apogee|RK78|10|Propagate|ICRF|Moon");
+        cases.Add("Apogee|RK78|10|Propagate|ECLIPJ2000|2026");
 
         // An output near the impulse (review of PR 1 of #554, ARC-1): a timed impulse of 20 m/s 2.2 µs, 3 µs, 1 ms, 0.1 s
         // and 1 s before or after the output at S + 1 980 s, RK7(8), 10 and 60 s outputs; closer than a tenth of the step the
@@ -342,7 +298,7 @@ public class PropagatedArcsTests
         Assert.Equal(0.0, m.AtOutputs);
         Assert.Equal(0.0, m.VelocityAtManaged);
         Assert.Equal(0.0, m.BoundaryPositions);
-        // The Velocity-Verlet path of the scenario stores the states of its twin, to the bit
+        // The scenario gives the states of its twin, to the bit
         Assert.Equal(0.0, m.TwinStates);
         // No state of the grid of the SPK closer to an impulse than a tenth of its step (review of PR 1 of #554, ARC-1); the
         // state of the grid near a timed impulse is written beyond it
@@ -365,32 +321,21 @@ public class PropagatedArcsTests
 
         bool chain = run.Maneuver == "Chain4";
         bool moon = run.ReadCenter.NaifId == 301;
-        bool rk = run.Integrator == "RK78";
         bool sixty = run.Step.TotalSeconds >= 60.0;
         if (run.Ssb)
         {
             // In SSB mode, against the solution: restored with the direct difference near the Earth (#576), whose noise made
             // the RK7(8) step sequence differ per platform
-            if (rk) Assert.True(m.NearManaged <= NearRkSsb, $"near {m.NearManaged:E3} m");
-            else if (run.Integrator == "VV") Assert.True(m.NearManaged <= NearVv, $"near {m.NearManaged:E3} m");
+            Assert.True(m.NearManaged <= NearRkSsb, $"near {m.NearManaged:E3} m");
         }
         else if (moon)
         {
-            if (run.Integrator != "VVd") Assert.True(m.NearManaged <= (rk ? NearRkMoon : NearVvMoon), $"near {m.NearManaged:E3} m");
+            Assert.True(m.NearManaged <= NearRkMoon, $"near {m.NearManaged:E3} m");
         }
-        else if (rk)
+        else
         {
             double limit = chain ? sixty ? NearRkChain60 : NearRkChain : sixty ? NearRk60 : NearRk;
             Assert.True(m.NearManaged <= limit, $"near {m.NearManaged:E3} m");
-        }
-        else if (run.Integrator == "VV")
-        {
-            Assert.True(m.NearManaged <= NearVv, $"near {m.NearManaged:E3} m");
-        }
-
-        if (run.Integrator == "VVd")
-        {
-            Assert.True(m.NearManaged <= NearOverFarVvd * m.FarManaged, $"near {m.NearManaged:E3} m, far {m.FarManaged:E3} m");
         }
 
         double spkLimit = run.Ssb ? SpkAgainstManagedSsb : moon ? SpkAgainstManagedMoon : chain ? SpkAgainstManagedChain : SpkAgainstManaged;
@@ -399,14 +344,14 @@ public class PropagatedArcsTests
         {
             // Against the anchored reference, and against the solution since the direct difference near the Earth (#576); the
             // managed read is the solution since #955
-            Assert.True(m.VelocityBeforeManagedAnchored <= (rk ? VelocityBeforeSsbRkSolution : VelocityBeforeSsbVv), $"v before - anchored {m.VelocityBeforeManagedAnchored:E3} m/s");
+            Assert.True(m.VelocityBeforeManagedAnchored <= VelocityBeforeSsbRkSolution, $"v before - anchored {m.VelocityBeforeManagedAnchored:E3} m/s");
             Assert.True(m.VelocityBeforeSpkAnchored <= VelocityBeforeSpkSsb, $"SPK v before - anchored {m.VelocityBeforeSpkAnchored:E3} m/s");
-            Assert.True(m.VelocityBeforeManaged <= (rk ? VelocityBeforeSsbRkSolution : VelocityBefore), $"v before {m.VelocityBeforeManaged:E3} m/s");
+            Assert.True(m.VelocityBeforeManaged <= VelocityBeforeSsbRkSolution, $"v before {m.VelocityBeforeManaged:E3} m/s");
             Assert.True(m.VelocityBeforeSpk <= VelocityBeforeSpk, $"SPK v before {m.VelocityBeforeSpk:E3} m/s");
         }
         else
         {
-            double velocityBefore = moon ? rk ? VelocityBeforeMoonRk : VelocityBeforeMoonVv : rk ? VelocityBeforeRk : VelocityBefore;
+            double velocityBefore = moon ? VelocityBeforeMoonRk : VelocityBeforeRk;
             Assert.True(m.VelocityBeforeManaged <= velocityBefore, $"v before {m.VelocityBeforeManaged:E3} m/s");
             Assert.True(m.VelocityBeforeSpk <= (moon ? VelocityBeforeSpkMoon : VelocityBeforeSpk), $"SPK v before {m.VelocityBeforeSpk:E3} m/s");
         }
@@ -483,10 +428,10 @@ public class PropagatedArcsTests
     [Theory]
     [Trait("Category", "Validation")]
     [InlineData("Apogee|RK78|10|Propagate|ICRF|Earth")]
-    [InlineData("Combined|VVd|10|Propagate|ICRF|Earth")]
+    [InlineData("Combined|RK78|10|Propagate|ICRF|Earth")]
     [InlineData("CombinedLate|RK78|60|Propagate|ICRF|Earth")]
     [InlineData("Chain4|RK78|10|Propagate|ICRF|Earth")]
-    [InlineData("Apogee|VV|10|Propagate|ICRF|SSB")]
+    [InlineData("Apogee|RK78|10|Propagate|ICRF|SSB")]
     [InlineData("Apogee|RK78|10|Propagate|ICRF|Moon")]
     public void Spk_LayoutByDafus_AndTheFileOfSpkw09(string key)
     {
@@ -771,18 +716,14 @@ public class PropagatedArcsTests
                 return (spacecraft, chain);
             }
 
-            IntegratorOptions NewIntegrator() => integrator switch
-            {
-                "VV" => new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
-                "VVd" => new VVIntegratorOptions { Step = step },
-                _ => ssb ? new RK78IntegratorOptions { AbsoluteTolerance = AttitudeRecordTests.SsbRk78Tolerance, RelativeTolerance = AttitudeRecordTests.SsbRk78Tolerance } : new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }
-            };
+            RK78IntegratorOptions NewIntegrator() => ssb
+                ? new RK78IntegratorOptions { AbsoluteTolerance = AttitudeRecordTests.SsbRk78Tolerance, RelativeTolerance = AttitudeRecordTests.SsbRk78Tolerance }
+                : new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 };
 
             string runName = $"PA{-naifId}";
             var (sc, chainOfRun) = Build(naifId, runName);
             PropagationSolution solution;
-            ImpulseManeuver[] reference = chainOfRun;
-            double twinStates = 0.0;
+                        double twinStates = 0.0;
             if (path == "Scenario")
             {
                 var scenario = new Scenario("S" + runName, new IO.Astrodynamics.Mission.Mission("m" + runName), window);
@@ -790,13 +731,11 @@ public class PropagatedArcsTests
                 scenario.AddSpacecraft(sc);
                 scenario.Simulate(new PropagationOptions { Integrator = NewIntegrator(), CovariancePropagation = CovariancePropagationOptions.None });
                 solution = sc.LastPropagation;
-                if (solution == null)
                 {
-                    // The Velocity-Verlet path keeps no solution: that of a twin propagated by Spacecraft.Propagate with the
-                    // scenario's bodies, in its order, whose stored states are compared with the scenario's
-                    var (twin, twinChain) = Build(naifId - 100000, runName + "T");
-                    solution = twin.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = scenario.CelestialBodies.ToArray(), CovariancePropagation = CovariancePropagationOptions.None });
-                    reference = twinChain;
+                    // A twin propagated by Spacecraft.Propagate with the scenario's bodies, in its order, whose stored states
+                    // are compared with the scenario's
+                    var (twin, _) = Build(naifId - 100000, runName + "T");
+                    twin.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = scenario.CelestialBodies.ToArray(), CovariancePropagation = CovariancePropagationOptions.None });
                     var a = sc.KernelArcs(window, step).SelectMany(arc => arc).ToArray();
                     var b = twin.KernelArcs(window, step).SelectMany(arc => arc).ToArray();
                     twinStates = a.Length == b.Length
@@ -814,7 +753,7 @@ public class PropagatedArcsTests
                 Maneuver = maneuver, Integrator = integrator, Spacecraft = sc, Solution = solution, InitialFrame = frame, Ssb = ssb,
                 ReadCenter = center, Window = window, Step = step, TwinStates = twinStates,
                 ImpulseEpochs = solution.Segments.Skip(1).Select(x => x.BaseEpoch).ToArray(),
-                Executed = reference.Where(x => x.ThrustWindow.HasValue).ToArray()
+                Executed = chainOfRun.Where(x => x.ThrustWindow.HasValue).ToArray()
             };
             if (writeKernel)
             {

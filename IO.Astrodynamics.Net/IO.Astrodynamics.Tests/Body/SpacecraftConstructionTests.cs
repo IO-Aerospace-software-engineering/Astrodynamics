@@ -130,12 +130,10 @@ public class SpacecraftConstructionTests
     }
 
     /// <summary>
-    /// The defaults propagate bit for bit as the explicit values they stand for, under both integrators.
+    /// The defaults propagate bit for bit as the explicit values they stand for.
     /// </summary>
-    [Theory]
-    [InlineData("RK")]
-    [InlineData("VV")]
-    public void Defaults_PropagateAsTheExplicitValues(string integrator)
+    [Fact]
+    public void Defaults_PropagateAsTheExplicitValues()
     {
         var earth = Earth();
         int id = NextId();
@@ -146,7 +144,7 @@ public class SpacecraftConstructionTests
         var window = new Window(S, TimeSpan.FromHours(1.0));
         var options = new PropagationOptions
         {
-            Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
+            Integrator = RK78IntegratorOptions.Default,
             ThirdBodies = [earth], AtmosphericDrag = true, SolarRadiationPressure = true,
             CovariancePropagation = CovariancePropagationOptions.None
         };

@@ -124,11 +124,10 @@ internal static class HighFidelityPropagationPage
         scenario.AddCelestialItem(new Barycenter(5));  // Jupiter barycenter
         scenario.AddCelestialItem(new Barycenter(6));  // Saturn barycenter
 
-        // Propagate at a 5-minute step. Velocity-Verlet is of the second order: it ends about 470 m from an exact integration of
-        // these forces after 25 days
+        // The integrator of the library, RK7(8), chooses its steps
         var summary = scenario.Simulate(new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromMinutes(5) },
+            Integrator = RK78IntegratorOptions.Default,
         });
 
         // Compare the propagated Moon with the Moon of the ephemeris (DE440)

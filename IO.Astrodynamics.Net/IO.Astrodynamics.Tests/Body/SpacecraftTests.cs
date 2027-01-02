@@ -131,7 +131,7 @@ namespace IO.Astrodynamics.Tests.Body
             var root = Constants.OutputPath.CreateSubdirectory(scenario.Mission.Name).CreateSubdirectory(scenario.Name);
 
             //Execute scenario
-            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
+            scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
             var orientation = spacecraft.GetOrientation(Frames.Frame.ICRF, start);
             Vector3.VectorY.Rotate(orientation.Rotation);

@@ -387,7 +387,7 @@ public class StoredStateBalanceTests
     /// <summary>
     /// The arcs of propagations with impulses (the cases of <see cref="StoredStateStencilTests.ArcCases"/>: outputs 0.1 to 1 s
     /// from an impulse, filled arcs, the chain of four on both paths, SSB mode, a lunar orbit, another frame), the samples
-    /// of <c>TlePropagator</c> and the outputs of RK7(8) and Velocity-Verlet over windows whose last step is the shortest and
+    /// of <c>TlePropagator</c> and the outputs of RK7(8) over windows whose last step is the shortest and
     /// the longest: every read with half the bound is the read without the rule, bit for bit. Their stencils amplify the
     /// errors of their states by 8.55 at most (the design's sweep of 6.1e6 reads), a quarter of the bound.
     /// </summary>
@@ -403,7 +403,7 @@ public class StoredStateBalanceTests
         _output.WriteLine($"{key}: {run.Arcs.Count} arcs, {reads} reads");
     }
 
-    /// <summary>The samples of <c>TlePropagator</c> and the arcs of the SPK of RK7(8) and Velocity-Verlet every 60 s, as
+    /// <summary>The samples of <c>TlePropagator</c> and the arcs of the SPK of RK7(8) every 60 s, as
     /// above.</summary>
     [Fact]
     public void SamplesAndOutputs_Unchanged()
@@ -427,9 +427,6 @@ public class StoredStateBalanceTests
             var propagated = new Spacecraft(id--, $"BALANCERK{length}", 1000.0, orbit);
             propagated.Propagate(window, new PropagationOptions { ThirdBodies = [Earth] });
             AssertUnchangedAtHalfTheBound(Assert.Single(propagated.KernelArcs(window, step)), $"RK7(8) {length} s");
-            var vv = new Spacecraft(id--, $"BALANCEVV{length}", 1000.0, orbit);
-            vv.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(7.0) }, ThirdBodies = [Earth] });
-            AssertUnchangedAtHalfTheBound(Assert.Single(vv.KernelArcs(window, step)), $"Velocity-Verlet {length} s");
         }
     }
 

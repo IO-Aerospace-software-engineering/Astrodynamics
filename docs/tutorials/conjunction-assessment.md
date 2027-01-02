@@ -12,10 +12,10 @@ protected (primary) and secondary objects. Covariance is attached to the
 initial `StateVector` as a 6x6 matrix.
 
 !!! note "Covariance at TCA"
-    When the library propagates a participant in RK7(8) and its initial `StateVector` carries a covariance at the
-    start of that propagation, `Analyze` and `AnalyzeAll` propagate the covariance to the time of closest approach (TCA):
+    When the library propagates a participant in RK7(8) and its initial `StateVector` carries a covariance,
+    `Analyze` and `AnalyzeAll` propagate the covariance to the time of closest approach (TCA):
     P = Φ P0 Φᵀ (+ process noise and consider parameters when configured), by replaying the variational equations
-    along the steps of the propagation, without a second propagation. Otherwise (Velocity-Verlet, a spacecraft not
+    along the steps of the propagation, without a second propagation. Otherwise (an integrator outside the library, a spacecraft not
     propagated, TLE, SPICE), the initial covariance is **held fixed in RTN** up to TCA, its size not growing with time,
     and `EncounterQualityFlags.StaleCovarianceUsed` is raised beyond 60 s. `EncounterState.ProtectedCovariance` and
     `SecondaryCovariance` give the source of each covariance; see

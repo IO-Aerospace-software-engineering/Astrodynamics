@@ -133,26 +133,15 @@ public class PropagationOptionsPathTests
     }
 
     [Fact]
-    public void AutoCovariance_UnderVelocityVerlet_IsNotPropagated_AndGetCovarianceSaysWhy()
-    {
-        var spacecraft = NewSpacecraft(Leo(PlanetsAndMoons.EarthBody, Covariance()));
-        var solution = spacecraft.Propagate(OneHour, PropagationOptions.Default with { Integrator = VVIntegratorOptions.Default });
-
-        Assert.Same(CovariancePropagationOptions.None, solution.Options.CovariancePropagation);
-        var message = Assert.Throws<InvalidOperationException>(() => solution.GetCovariance(OneHour.EndDate)).Message;
-        Assert.Contains("Velocity-Verlet", message);
-    }
-
-    [Fact]
     public void AutoCovariance_AtAnotherEpoch_IsNotPropagated_AndGetCovarianceSaysWhy()
     {
         var epoch = Start - TimeSpan.FromMinutes(10);
         var spacecraft = NewSpacecraft(Leo(PlanetsAndMoons.EarthBody, Covariance(), epoch));
-        var solution = spacecraft.Propagate(OneHour);
+        var solution = spacecraft.Propagate(OneHour, new PropagationOptions { CarryInitialState = false });
 
         Assert.Same(CovariancePropagationOptions.None, solution.Options.CovariancePropagation);
         var message = Assert.Throws<InvalidOperationException>(() => solution.GetCovariance(OneHour.EndDate)).Message;
-        Assert.Contains("another epoch", message);
+        Assert.Contains("CarryInitialState false", message);
     }
 
     [Fact]

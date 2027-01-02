@@ -94,7 +94,7 @@ against a retargeted burn, Φ after the burn was off by 0.23 to 0.48 in the vali
 ([#397](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/397)).
 
 Otherwise (the covariance of the protected participant held in RTN, given at TCA, or none: a participant propagated
-by Velocity-Verlet or without an initial covariance, `ConjunctionAnalysisOptions.CovariancePropagation = CovariancePropagationOptions.None`, a
+by an integrator outside the library or without an initial covariance, `ConjunctionAnalysisOptions.CovariancePropagation = CovariancePropagationOptions.None`, a
 participant not propagated), each option is propagated from the state after its burn with the **force model of the
 protected participant's own propagation**, when there is one
 ([#402](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/402)):
@@ -102,13 +102,12 @@ protected participant's own propagation**, when there is one
 | Protected participant | Trajectory of each option (`AvoidanceOption.Trajectory`) |
 |---|---|
 | Propagated in RK7(8), with or without an initial covariance, the state transition matrix or the covariance not used by the analysis | `Propagated`: RK7(8) with the forces, the integrator settings and the orientation cache of that propagation, without the variational equations |
-| Propagated by Velocity-Verlet | `Propagated`: Velocity-Verlet at the step of that propagation, with its forces |
 | Not propagated (state vector, Keplerian elements) | `TwoBody`: the two-body orbit of the state after the burn, the participant's own model |
 | A TLE (SGP4) or a SPICE kernel, not propagated | `TwoBody`: SGP4 cannot take the state after a burn and the force model of a kernel is unknown, so the option leaves out the perturbations of that model; no force model is assumed |
 
 The propagation of the participant is the `PropagationSolution` passed to the analysis or, for a `Spacecraft` passed as
-an `ILocalizable`, its last propagation: a spacecraft keeps the force model of its last propagation by RK7(8) or
-Velocity-Verlet (its forces with their ephemeris cache, the integrator settings, the orientation cache, the mass and
+an `ILocalizable`, its last propagation: a spacecraft keeps the force model of its last propagation by RK7(8)
+(its forces with their ephemeris cache, the integrator settings, the orientation cache, the mass and
 coefficients of each segment, without the steps; about 0.38 MB for one day in LEO with EGM2008 10×10, NRLMSISE-00, the
 Moon and the Sun, `DefaultIntegratorFiguresTests`, measured alone in CI run 48975625243 of #955 on Linux x64, Windows
 x64 and macOS arm64; 0.34 MB in the CI of #789, lot L4 of #668) until it is propagated again. The burn state is the state of that trajectory, after the maneuvers
@@ -130,7 +129,7 @@ was) for all the options.
 
 Against the same spacecraft propagated from the start with the burn fixed and analyzed with the covariance held in RTN,
 each option has the same TCA, miss distance and Pc (`AvoidanceFallbackTests`; LEO 400 km, EGM2008 10×10, NRLMSISE-00,
-Moon, Sun, SRP, in RK7(8) and by Velocity-Verlet).
+Moon, Sun, SRP).
 
 !!! note "Change of results in 10.2.0-preview-1"
     With a propagated covariance, the miss distance and the Pc of every option change: the trajectory after the burn
@@ -139,15 +138,14 @@ Moon, Sun, SRP, in RK7(8) and by Velocity-Verlet).
     propagation with the covariance per option, from its burn to the end of the window (54 options with the default
     grid).
 
-    Without a propagated covariance, the options of a participant propagated in RK7(8) or by Velocity-Verlet follow its
+    Without a propagated covariance, the options of a participant propagated in RK7(8) follow its
     force model instead of the two-body orbit, and the protected participant of every option carries its initial
     covariance held in RTN instead of none. On a LEO at 400 km with drag and geopotential (TCA 6 h after the start,
     encounter at 151 m, Pc 1.9e-4), the two-body option was 4.0 km (1 h lead) to 58.5 km (3 h lead) off at its TCA,
     with miss distances of 1.9 to 23 km and Pc of 4e-6 to 5e-5, where the propagated burn passes at 89 m to 2.9 km with
     Pc of 5e-33 to 3.4e-4: an option ranked safe (23.2 km, Pc 4.1e-6) passed at 89 m, Pc 3.0e-4. Cost: one propagation
     per option from its burn; the 36 options the default grid gives on R2 over 8 h (the burn of its 6 h lead time falls outside the window: 2 lead
-    times × 3 magnitudes × 6 directions) in 2.2 s in RK7(8) at 1e-11 and 5.5 s
-    by Velocity-Verlet at 1 s (the former `ConjunctionCovarianceCostTests`, Release, informative; measured since
+    times × 3 magnitudes × 6 directions) in 2.2 s at 1e-11 (the former `ConjunctionCovarianceCostTests`, Release, informative; measured since
     [#948](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/948) by
     `AvoidanceWithoutPropagatedCovarianceBenchmarks`), against about 0.4 s for the
     two-body trials.

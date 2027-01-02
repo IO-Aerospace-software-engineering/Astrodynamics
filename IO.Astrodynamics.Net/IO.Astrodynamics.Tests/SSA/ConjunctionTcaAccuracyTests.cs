@@ -101,10 +101,9 @@ public class ConjunctionTcaAccuracyTests
         Assert.True(System.Math.Abs(missError) < 1e-3, $"miss distance {missError:E3} m");
     }
 
-    // The pair of the theory above meeting 2000 s after the start, propagated over an hour in RK7(8) or by Velocity-Verlet
-    // (10 s); the Keplerian TCA in TT seconds from the start
+    // The pair of the theory above meeting 2000 s after the start, propagated over an hour in RK7(8); the Keplerian TCA in TT seconds from the start
     private (Spacecraft Protected, PropagationSolution ProtectedTrajectory, Spacecraft Secondary,
-        PropagationSolution SecondaryTrajectory, double KeplerianTca) LabelPair(bool rk78, int naifId)
+        PropagationSolution SecondaryTrajectory, double KeplerianTca) LabelPair(int naifId)
     {
         const double meeting = 2000.0;
         double mu = _earth.GM;
@@ -124,9 +123,8 @@ public class ConjunctionTcaAccuracyTests
         var window = new TimeSystem.Window(Start, Start.AddHours(1.0));
         var protectedSpacecraft = Spacecraft(naifId, "TCAP" + -naifId, protectedInitial);
         var secondarySpacecraft = Spacecraft(naifId - 1, "TCAS" + -naifId, secondaryInitial);
-        PropagationSolution Propagate(Spacecraft spacecraft) => rk78
-            ? spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None })
-            : spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { _earth } });
+        PropagationSolution Propagate(Spacecraft spacecraft) =>
+            spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
         var protectedTrajectory = Propagate(protectedSpacecraft);
         var secondaryTrajectory = Propagate(secondarySpacecraft);
         return (protectedSpacecraft, protectedTrajectory, secondarySpacecraft, secondaryTrajectory,
@@ -147,21 +145,19 @@ public class ConjunctionTcaAccuracyTests
         new(Start.AddMinutes(1.0).ConvertTo(LabelFrame(frame)), Start.AddMinutes(59.0).ConvertTo(LabelFrame(frame)));
 
     [Theory]
-    [InlineData("UTC", true, false)]
-    [InlineData("UTC", true, true)]
-    [InlineData("UTC", false, false)]
-    [InlineData("UTC", false, true)]
-    [InlineData("TT", true, false)]
-    [InlineData("TT", false, true)]
-    [InlineData("TAI", true, true)]
-    [InlineData("TAI", false, false)]
-    [InlineData("TDB", true, false)]
-    [InlineData("TDB", false, true)]
-    public void DenseTca_IsLabelledInTheWindowScale(string frame, bool rk78, bool all)
+    [InlineData("UTC", false)]
+    [InlineData("UTC", true)]
+    [InlineData("TT", false)]
+    [InlineData("TT", true)]
+    [InlineData("TAI", false)]
+    [InlineData("TAI", true)]
+    [InlineData("TDB", false)]
+    [InlineData("TDB", true)]
+    public void DenseTca_IsLabelledInTheWindowScale(string frame, bool all)
     {
         // Arrange
-        int naifId = -2101 - 2 * (Array.IndexOf(new[] { "UTC", "TT", "TAI", "TDB" }, frame) * 4 + (rk78 ? 2 : 0) + (all ? 1 : 0));
-        var pair = LabelPair(rk78, naifId);
+        int naifId = -2101 - 2 * (Array.IndexOf(new[] { "UTC", "TT", "TAI", "TDB" }, frame) * 2 + (all ? 1 : 0));
+        var pair = LabelPair(naifId);
         var window = LabelWindow(frame);
 
         // Act: the polynomial search of the two trajectories, and the sampled search of the same spacecraft (their last
@@ -178,7 +174,7 @@ public class ConjunctionTcaAccuracyTests
         foreach (var encounter in dense)
         {
             var epoch = encounter.EncounterState.Epoch;
-            _output.WriteLine($"LABEL {frame} rk78={rk78} all={all}: {epoch} ({epoch.DateTime.Ticks}) miss " +
+            _output.WriteLine($"LABEL {frame} all={all}: {epoch} ({epoch.DateTime.Ticks}) miss " +
                               $"{encounter.EncounterState.MissDistanceMeters:R} m; sampled {sampled.EncounterState.Epoch}");
             Assert.Equal(window.StartDate.Scale, epoch.Scale);
             LabelAssert.Equal(epoch, encounter.ProtectedState.Epoch);
@@ -194,17 +190,14 @@ public class ConjunctionTcaAccuracyTests
     private const double LabelTcaBound = 2.8e-7;
 
     [Theory]
-    [InlineData("UTC", true)]
-    [InlineData("UTC", false)]
-    [InlineData("TT", true)]
-    [InlineData("TT", false)]
-    [InlineData("TAI", true)]
-    [InlineData("TAI", false)]
-    public void DenseTca_InTheWindowScale_IsTheTickNearerTheZero(string frame, bool rk78)
+    [InlineData("UTC")]
+    [InlineData("TT")]
+    [InlineData("TAI")]
+    public void DenseTca_InTheWindowScale_IsTheTickNearerTheZero(string frame)
     {
         // Arrange
-        int naifId = -2201 - 2 * (Array.IndexOf(new[] { "UTC", "TT", "TAI" }, frame) * 2 + (rk78 ? 1 : 0));
-        var pair = LabelPair(rk78, naifId);
+        int naifId = -2201 - 2 * (Array.IndexOf(new[] { "UTC", "TT", "TAI" }, frame));
+        var pair = LabelPair(naifId);
         var window = LabelWindow(frame);
 
         // Act
@@ -225,18 +218,14 @@ public class ConjunctionTcaAccuracyTests
         double atLabel = System.Math.Abs(RangeRate(label));
         double before = System.Math.Abs(RangeRate(label.AddTicks(-1)));
         double after = System.Math.Abs(RangeRate(label.AddTicks(1)));
-        _output.WriteLine($"MEASURE #683 label {frame} rk78={rk78}: |rr| {atLabel:E3} at the label, {before:E3} a tick before, " +
+        _output.WriteLine($"MEASURE #683 label {frame}: |rr| {atLabel:E3} at the label, {before:E3} a tick before, " +
                           $"{after:E3} a tick after (m²/s)");
         Assert.True(atLabel <= before && atLabel <= after, $"|rr| {atLabel:E3}, {before:E3}, {after:E3}");
 
-        // The instant within LabelTcaBound of the zero of the Keplerian range rate (RK7(8) only: the Velocity-Verlet steps
-        // of 10 s carry their own error)
-        if (rk78)
-        {
-            double tcaError = PropagationTimeArgument.Tt.SecondsBetween(Start, label) - pair.KeplerianTca;
-            _output.WriteLine($"MEASURE #683 label {frame}: TCA {tcaError:E3} s from the Keplerian zero");
-            Assert.True(System.Math.Abs(tcaError) <= LabelTcaBound, $"TCA {tcaError:E3} s");
-        }
+        // The instant within LabelTcaBound of the zero of the Keplerian range rate
+        double tcaError = PropagationTimeArgument.Tt.SecondsBetween(Start, label) - pair.KeplerianTca;
+        _output.WriteLine($"MEASURE #683 label {frame}: TCA {tcaError:E3} s from the Keplerian zero");
+        Assert.True(System.Math.Abs(tcaError) <= LabelTcaBound, $"TCA {tcaError:E3} s");
     }
 
     [Theory]

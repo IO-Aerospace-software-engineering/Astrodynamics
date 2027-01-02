@@ -58,7 +58,7 @@ public class ExportNamesTests
     private static Spacecraft NewSpacecraft(int naifId, string name, params string[] instruments)
     {
         var spacecraft = new Spacecraft(naifId, name, 1000.0,
-            new KeplerianElements(6800000.0, 0.0, 0.5, 0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF), 2000.0,
+            new KeplerianElements(6800000.0, 0.0, 0.5, 0.0, 0.0, 0.0, TestHelpers.EarthAtJ2000, TimeSystem.Time.J2000Tdb.AddYears(21), Frames.Frame.ICRF), 2000.0,
             new Clock($"CLK{-naifId}", 65536));
         foreach (var instrument in instruments)
         {
@@ -74,7 +74,7 @@ public class ExportNamesTests
         new(id, name, 1E+30, "spec", 2, 0.3792, Equatorial.FromRightAscensionDeclination(1, 1, Start), 0.1, 0.1, 0, 0, 0, 0, Start);
 
     private static void Simulate(Scenario scenario) =>
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }});
+        scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
     private static string[] Entries(DirectoryInfo directory) =>
         Directory.EnumerateFileSystemEntries(directory.FullName, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray();
@@ -358,10 +358,10 @@ public class ExportNamesTests
         var earth = TestHelpers.EarthAtJ2000;
         Astrodynamics.OrbitalParameters.OrbitalParameters initial = orbit switch
         {
-            "hyperbola" => new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 12000.0, 0.0), earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF),
-            "parabola" => KeplerianElements.Parabolic(6800000.0, 0.5, 0.0, 0.0, 0.0, earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF),
-            "band-ellipse" => KeplerianElements.Parabolic(6800000.0, 0.5, 0.0, 0.0, 0.0, earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF, 1.0 - 1e-7),
-            _ => new KeplerianElements(6800000.0, 0.0, 0.5, 0.0, 0.0, 0.0, earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF)
+            "hyperbola" => new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 12000.0, 0.0), earth, TimeSystem.Time.J2000Tdb.AddYears(21), Frames.Frame.ICRF),
+            "parabola" => KeplerianElements.Parabolic(6800000.0, 0.5, 0.0, 0.0, 0.0, earth, TimeSystem.Time.J2000Tdb.AddYears(21), Frames.Frame.ICRF),
+            "band-ellipse" => KeplerianElements.Parabolic(6800000.0, 0.5, 0.0, 0.0, 0.0, earth, TimeSystem.Time.J2000Tdb.AddYears(21), Frames.Frame.ICRF, 1.0 - 1e-7),
+            _ => new KeplerianElements(6800000.0, 0.0, 0.5, 0.0, 0.0, 0.0, earth, TimeSystem.Time.J2000Tdb.AddYears(21), Frames.Frame.ICRF)
         };
         var scenario = NewScenario();
         scenario.AddSpacecraft(new Spacecraft(-8831, "PLOT831", 1000.0, initial, 2000.0, new Clock("CLK8831", 65536)));

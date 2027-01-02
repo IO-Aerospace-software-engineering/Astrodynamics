@@ -47,7 +47,7 @@ public class BatchPropagatorTests
 
     private static PropagationTask CreateTask(Spacecraft sc)
     {
-        return new PropagationTask(sc, DefaultWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody } });
+        return new PropagationTask(sc, DefaultWindow, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody } });
     }
 
     #endregion
@@ -62,7 +62,7 @@ public class BatchPropagatorTests
         var bodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody };
 
         // Direct propagation
-        var directSolution = sc1.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, ThirdBodies = bodies });
+        var directSolution = sc1.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies });
 
         // Batch propagation
         var batchResult = BatchPropagator.Propagate(new[] { CreateTask(sc2) });
@@ -123,8 +123,8 @@ public class BatchPropagatorTests
         var bodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody };
 
         // Sequential
-        var sol1 = sc1.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, ThirdBodies = bodies });
-        var sol2 = sc2.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60) }, ThirdBodies = bodies });
+        var sol1 = sc1.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies });
+        var sol2 = sc2.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies });
 
         // Parallel batch
         var batchResult = BatchPropagator.Propagate(new[]

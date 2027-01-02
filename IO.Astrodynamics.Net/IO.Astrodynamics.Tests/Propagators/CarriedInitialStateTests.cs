@@ -365,34 +365,14 @@ public class CarriedInitialStateTests
     /// at the start built that way.
     /// </summary>
     [Fact]
-    public void WithoutTheOption_TheStateIsMovedByTwoBodyMotion()
+    public void TurnedOff_TheStateIsMovedByTwoBodyMotion()
     {
         var window = new Window(T.AddHours(-1.0), T.AddHours(1.0));
-        Assert.False(PropagationOptions.Default.CarryInitialState);
+        Assert.True(PropagationOptions.Default.CarryInitialState);
+        var moved = EveryForce() with { CarryInitialState = false };
 
-        AssertSameStates(Grid(Craft(Leo(T).ToStateVector(window.StartDate)).Propagate(window, EveryForce())),
-            Grid(Craft(Leo(T)).Propagate(window, EveryForce())));
-    }
-
-    /// <summary>
-    /// Velocity-Verlet carries a state forwards to a window after it, as a run over both.
-    /// </summary>
-    [Fact]
-    public void VelocityVerlet_CarriesAStateForwards()
-    {
-        var options = EveryForce() with { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) } };
-        var window = new Window(T.AddHours(1.0), T.AddHours(2.0));
-
-        var solution = Craft(Leo(T)).Propagate(window, options with { CarryInitialState = true });
-
-        var expected = Craft(Leo(T)).Propagate(new Window(T, window.EndDate), options);
-        // The same steps, their times counted from another start: the rounding
-        foreach (var epoch in window.Sample(TimeSpan.FromMinutes(7.0), includeEnd: true))
-        {
-            Assert.InRange(Distance(expected.GetStateVector(epoch), solution.GetStateVector(epoch)), 0.0, 1e-6);
-        }
-
-        Assert.Equal(window.StartDate, solution.Window.StartDate);
+        AssertSameStates(Grid(Craft(Leo(T).ToStateVector(window.StartDate)).Propagate(window, moved)),
+            Grid(Craft(Leo(T)).Propagate(window, moved)));
     }
 
     // --- What reads the trajectory ----------------------------------------------------------------------------------------
@@ -490,7 +470,6 @@ public class CarriedInitialStateTests
     {
         // Arrange
         var window = new Window(T.AddHours(-1.0), T.AddHours(1.0));
-        var verlet = Carried() with { Integrator = new VVIntegratorOptions() };
         var noise = Carried() with
         {
             CovariancePropagation = new CovariancePropagationOptions
@@ -504,7 +483,6 @@ public class CarriedInitialStateTests
 
         foreach (var (options, check) in new (PropagationOptions, Action<Exception>)[]
                  {
-                     (verlet, e => Assert.IsType<NotSupportedException>(e)),
                      (noise, e => Assert.Equal("options", Assert.IsType<ArgumentException>(e).ParamName)),
                      (tooSmall, e => Assert.Equal("options", Assert.IsType<ArgumentException>(e).ParamName))
                  })

@@ -90,8 +90,6 @@ public class MinimumEpochGateEdgeTests
 
     private static Integrator NewIntegrator(string name) => name switch
     {
-        "VV1" => new VVIntegrator(TimeSpan.FromSeconds(1.0)),
-        "VV10" => new VVIntegrator(TimeSpan.FromSeconds(10.0)),
         "RKf10" => new RK78Integrator(10.0),
         "RK" => new RK78Integrator(1e-12, 1e-12),
         _ => throw new ArgumentException(name)
@@ -110,9 +108,9 @@ public class MinimumEpochGateEdgeTests
 
     /// <summary>
     /// g = ±(epoch − gate), exactly zero at the gate: a crossing at the gate when the sign that follows it is the target
-    /// sign. RK7(8) fires at the gate; Velocity-Verlet at the first step end whose sign is known after it, the next one
-    /// when the gate is a step end. Gates inside a step (100.5 s), on a step end of VV1, VV10 and fixed-step RK7(8) at 10 s
-    /// (100 s), on a step end of VV1 inside a VV10 step (105 s), at the base (0 s); both directions and either.
+    /// sign. The event is at the gate. Gates inside a step
+    /// (100.5 s), on a step end of fixed-step RK7(8) at 10 s (100 s), inside another of its steps (105 s), at the base
+    /// (0 s); both directions and either.
     /// </summary>
     [Theory]
     [MemberData(nameof(ZeroCases))]
@@ -136,19 +134,13 @@ public class MinimumEpochGateEdgeTests
 
         Assert.NotNull(result.Event);
         double t = result.Event.Value.EventTime;
-        double expected = integratorName switch
-        {
-            "VV1" => System.Math.Floor(gateSeconds) + 1.0,
-            "VV10" => System.Math.Floor(gateSeconds / 10.0) * 10.0 + 10.0,
-            _ => gateSeconds
-        };
-        _output.WriteLine($"MEASURE #569 gate zero {integratorName} gate {gateSeconds} s {direction} {sign:+0;-0}: event at {t:R} s, expected {expected:R} s");
-        Assert.Equal(expected, t);
+        _output.WriteLine($"MEASURE #569 gate zero {integratorName} gate {gateSeconds} s {direction} {sign:+0;-0}: event at {t:R} s");
+        Assert.Equal(gateSeconds, t);
     }
 
     public static IEnumerable<object[]> ZeroCases()
     {
-        foreach (var integrator in new[] { "VV1", "VV10", "RKf10", "RK" })
+        foreach (var integrator in new[] { "RKf10", "RK" })
         foreach (var gate in new[] { 100.5, 100.0, 105.0, 0.0 })
         foreach (var direction in new[] { CrossingDirection.NegativeToPositive, CrossingDirection.PositiveToNegative, CrossingDirection.Any })
         foreach (var sign in new[] { 1.0, -1.0 })
@@ -158,7 +150,7 @@ public class MinimumEpochGateEdgeTests
     /// <summary>
     /// A UTC gate whose TDB label compares before it (none in TT or TAI): the root of g = TT(epoch) − TT(gate), at the
     /// gate's instant, is labelled at the first TDB tick that does not compare before the gate in RK7(8), adaptive and
-    /// fixed-step; Velocity-Verlet fires at the step end after it, carried onto the tick of its label (#572). Both time arguments: TT, the one of every propagation
+    /// fixed-step. Both time arguments: TT, the one of every propagation
     /// about the Earth, and TDB. Before the review of #569, fixed-step RK7(8) at 10 s labelled it one tick before the gate
     /// (choice 1). Since the conversions round TDB − TT to the nearest tick (#625), such a gate is 1 UTC instant in
     /// 3 000 000 over 2024 (an exact replica of the conversions), none on 2024-03-01 where the gate of the truncation was
@@ -167,12 +159,8 @@ public class MinimumEpochGateEdgeTests
     [Theory]
     [InlineData("RKf10", "TT")]
     [InlineData("RK", "TT")]
-    [InlineData("VV1", "TT")]
-    [InlineData("VV10", "TT")]
     [InlineData("RKf10", "TDB")]
     [InlineData("RK", "TDB")]
-    [InlineData("VV1", "TDB")]
-    [InlineData("VV10", "TDB")]
     public void UtcGate_WhoseTdbTickComparesBeforeIt_TheEventIsNotBeforeTheGate(string integratorName, string timeArgument)
     {
         var from = new Time(new DateTime(2024, 3, 19, 23, 17, 0), TimeScale.TDB);
@@ -197,16 +185,7 @@ public class MinimumEpochGateEdgeTests
         long ticks = epoch.ToTai().DateTime.Ticks - gate.ToTai().DateTime.Ticks;
         _output.WriteLine($"MEASURE #569 gate UTC {integratorName} {timeArgument}: gate {gate.DateTime:O} UTC at {gateSeconds:R} TT s, event {epoch.DateTime:O} TDB at {t:R} s, {ticks} ticks (TAI) from the gate");
         Assert.False(epoch < gate);
-        if (integratorName.StartsWith("RK"))
-            LabelAssert.Equal(firstTickNotBefore, epoch);
-        else
-        {
-            // The step end after the gate, carried onto the tick of its label (#572)
-            double stepEnd = System.Math.Floor(gateSeconds / (integratorName == "VV1" ? 1.0 : 10.0) + 1.0) * (integratorName == "VV1" ? 1.0 : 10.0);
-            var label = integrator.TimeArgument.EpochAt(from, stepEnd);
-            LabelAssert.Equal(label, epoch);
-            Assert.Equal(integrator.TimeArgument.SecondsBetween(from, label), t);
-        }
+        LabelAssert.Equal(firstTickNotBefore, epoch);
     }
 
     /// <summary>
@@ -336,8 +315,6 @@ public class MinimumEpochGateEdgeTests
     /// event is the perigee of the second.
     /// </summary>
     [Theory]
-    [InlineData("VV1")]
-    [InlineData("VV10")]
     [InlineData("RK")]
     public void TwoGatedDetectors_EachJudgedOnItsRealG(string integratorName)
     {
@@ -365,8 +342,7 @@ public class MinimumEpochGateEdgeTests
             Assert.Same(apogee, detectors[result.Event.Value.DetectorIndex]);
             double error = result.Event.Value.EventTime - perigee;
             _output.WriteLine($"MEASURE #569 gate two detectors {integratorName} apogee first {apogeeFirst}: event - perigee {error:E2} s");
-            if (integratorName == "RK") Assert.True(System.Math.Abs(error) <= MinimumEpochGateTests.Rk78Epoch["apsis"], $"{error:E3} s");
-            else Assert.InRange(error, 0.0, integratorName == "VV1" ? 1.0 : 10.0);
+            Assert.True(System.Math.Abs(error) <= MinimumEpochGateTests.Rk78Epoch["apsis"], $"{error:E3} s");
         }
     }
 

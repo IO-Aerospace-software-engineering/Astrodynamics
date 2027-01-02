@@ -62,16 +62,19 @@ public class CovariancePropagationTests : IClassFixture<PartialsTestCases>, ICla
     [Fact]
     public void WithAnInitialCovarianceAtAnotherEpoch_Throws()
     {
-        // Arrange: the window starts one minute after the epoch of the initial covariance
-        var propagator = Propagator(PartialsTestCases.Spacecraft(WithCovariance(Leo)), Start.AddMinutes(1.0),
-            Start.AddHours(1.0));
+        // Arrange: the window starts one minute after the epoch of the initial covariance, and the state is not carried there
+        var propagator = new CentralBodyPropagator(new TimeSystem.Window(Start.AddMinutes(1.0), Start.AddHours(1.0)),
+            PartialsTestCases.Spacecraft(WithCovariance(Leo)), new PropagationOptions
+            {
+                ThirdBodies = Bodies, CovariancePropagation = CovariancePropagationOptions.None, CarryInitialState = false
+            });
 
         // Act
         var exception = Assert.Throws<InvalidOperationException>(() =>
             propagator.EnableVariationalEquations(Covariance));
 
         // Assert
-        Assert.Contains("does not carry a covariance from another epoch", exception.Message);
+        Assert.Contains("a covariance is not carried from another epoch", exception.Message);
     }
 
     [Fact]

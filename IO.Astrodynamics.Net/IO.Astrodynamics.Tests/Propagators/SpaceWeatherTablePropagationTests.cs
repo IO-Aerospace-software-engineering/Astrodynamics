@@ -44,7 +44,6 @@ public class SpaceWeatherTablePropagationTests
     [Theory]
     [InlineData("RK78", 0.01)]
     [InlineData("RK78 covariance", 0.01)]
-    [InlineData("VV", 1.5)] // its step of 5 s across midnight takes the mean of the two accelerations
     public void AcrossMidnight_AsTwoPropagationsCutThere(string kind, double bound)
     {
         var table = Storm();
@@ -77,9 +76,7 @@ public class SpaceWeatherTablePropagationTests
         var spacecraft = new Spacecraft(-7411, "MIDNIGHT", 1000.0, state, sectionalArea: 10.0);
         return spacecraft.Propagate(new Window(state.Epoch, end), new PropagationOptions
         {
-            Integrator = kind == "VV"
-                ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(5) }
-                : new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
+            Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 },
             AtmosphericDrag = true,
             Atmosphere = atmosphere,
             CovariancePropagation = covariance

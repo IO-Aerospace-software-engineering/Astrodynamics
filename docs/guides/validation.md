@@ -130,8 +130,7 @@ Nine harnesses run the cases:
 - the conformance runner `IO.Astrodynamics.ConformanceRunner` runs every case and writes a report,
   `IO.Astrodynamics.Net/conformance-report.json`; it propagates with the adaptive RK7(8) integrator
   (absolute and relative tolerances 1e-13, steps from 1 ms to 300 s; 1e-11 before lot 2);
-- unit tests run the three 24-hour propagation cases with RK7(8) (`RK78IntegratorTests.Conformance00x_*`)
-  and with Velocity-Verlet at a fixed 1 s step (`PropagatorTests.Conformance00x_*`), against the
+- unit tests run the three 24-hour propagation cases with RK7(8) (`RK78IntegratorTests.Conformance00x_*`), against the
   GMAT goldens of conformance-tests#25 with the model's GM in the central term, and print the
   errors they measure;
 - `Lot1CaseTests` runs the runner on the cases of lot 1, copied with the schemas and the tolerances
@@ -813,46 +812,39 @@ Against the goldens of conformance-tests#25 (GMAT R2026a, the state entered and 
 `.cof` whose header carries the model's GM and radius; two-body cases 004 and 005 with the GM of `gm_de440.tpc`), the
 magnitude of the error of the final state, with the model's GM in the central term too (the library's default since
 14.0.0, an option before, as the runner computes them), over the TT seconds of the day (#501). Measured in Release, 2026-11-01: RK7(8), the `RK78IntegratorTests.Conformance00x_*` tests (the runner gives the same within its kernels:
-its per-component deltas are in [The earlier categories](#the-earlier-categories)), and the runner for 004 and 005 (Linux);
-Velocity-Verlet, the `PropagatorTests.Conformance00x_*` tests. The figures of the tests are those of the CI of
+its per-component deltas are in [The earlier categories](#the-earlier-categories)), and the runner for 004 and 005 (Linux).
+The figures of the tests are those of the CI of
 [#505](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/505) (run 41268715428), the same on
 Linux, Windows and macOS arm64 to the digits of the table.
 
-| Case | Orbit and force model (inputs) | Golden | RK7(8), 1e-11 | Velocity-Verlet, 1 s |
-|------|--------------------------------|--------|---------------|----------------------|
-| `propagator_24h_leo_grav10_001` | LEO about 6,800 km, 24 h; EGM2008 10x10, Moon, Sun | GMAT R2026a, EGM2008 10x10 | 0.027 m, 0.031 mm/s | 281.1 m, 317.2 mm/s |
-| `propagator_24h_geo_grav70_002` | GEO (INTELSAT 901), 24 h; EGM2008 70x70, Moon, Sun, planets | GMAT R2026a, EGM2008 70x70 | 0.0083 m, 0.00069 mm/s | 0.464 m, 0.033 mm/s |
-| `propagator_24h_sso_grav10_003` | SSO 700 km, 24 h; EGM2008 10x10, Moon, Sun | GMAT R2026a, EGM2008 10x10 | 0.015 m, 0.0098 mm/s | 242.8 m, 254.6 mm/s |
-| `propagator_1sd_geo_twobody_004` | GEO equatorial, one sidereal day; two-body | GMAT R2026a, two-body | 0.0043 m, 0.00027 mm/s (1e-13) | not run |
-| `propagator_1sd_geo_i30_twobody_005` | GEO inclined 30 deg, one sidereal day; two-body | GMAT R2026a, two-body | 0.0041 m, 0.00029 mm/s (1e-13) | not run |
+| Case | Orbit and force model (inputs) | Golden | RK7(8), 1e-11 |
+|------|--------------------------------|--------|---------------|
+| `propagator_24h_leo_grav10_001` | LEO about 6,800 km, 24 h; EGM2008 10x10, Moon, Sun | GMAT R2026a, EGM2008 10x10 | 0.027 m, 0.031 mm/s |
+| `propagator_24h_geo_grav70_002` | GEO (INTELSAT 901), 24 h; EGM2008 70x70, Moon, Sun, planets | GMAT R2026a, EGM2008 70x70 | 0.0083 m, 0.00069 mm/s |
+| `propagator_24h_sso_grav10_003` | SSO 700 km, 24 h; EGM2008 10x10, Moon, Sun | GMAT R2026a, EGM2008 10x10 | 0.015 m, 0.0098 mm/s |
+| `propagator_1sd_geo_twobody_004` | GEO equatorial, one sidereal day; two-body | GMAT R2026a, two-body | 0.0043 m, 0.00027 mm/s (1e-13) |
+| `propagator_1sd_geo_i30_twobody_005` | GEO inclined 30 deg, one sidereal day; two-body | GMAT R2026a, two-body | 0.0041 m, 0.00029 mm/s (1e-13) |
 
 Since lot 2 the runner integrates at 1e-13 (see [Lot 2](#lot-2-drag-srp-heo-and-other-central-bodies)): 0.020 m and
 0.024 mm/s on 001, 0.0083 m and 0.00069 mm/s on 002, 0.012 m and 0.0031 mm/s on 003, 0.0043 m and 0.00027 mm/s on 004,
 0.0041 m and 0.00029 mm/s on 005 (Linux, Release, 2026-11-01, the suite at 09d10cd). Over the TDB seconds of the day,
 before #501: 0.118 m, 0.071 m, 0.177 m, 0.081 m and 0.083 m (2026-10-28). The library's tests keep 1e-11; their
-figures over the TDB seconds were 0.111 m, 0.071 m and 0.169 m for RK7(8), 0.394 m on 002 for Velocity-Verlet.
+figures over the TDB seconds were 0.111 m, 0.071 m and 0.169 m.
 
 The test limits are non-regression guards, twice the worst over Linux, Windows and macOS arm64 of the `MEASURE` lines of
 the CI of #505 (run 41268715428, 2026-11-01), rounded up at the second significant digit; in parentheses, the limits
 set before #501, twice the figures over the TDB seconds above, on Linux. They are not accuracy specifications:
 
-| Case | RK7(8) limits | Velocity-Verlet limits |
-|------|---------------|------------------------|
-| `propagator_24h_leo_grav10_001` | 0.054 m, 0.062 mm/s (0.23 m, 0.26 mm/s) | 570 m, 640 mm/s (the same) |
-| `propagator_24h_geo_grav70_002` | 0.017 m, 0.0014 mm/s (0.15 m, 0.011 mm/s) | 0.93 m, 0.067 mm/s (0.79 m, 0.057 mm/s) |
-| `propagator_24h_sso_grav10_003` | 0.030 m, 0.020 mm/s (0.34 m, 0.36 mm/s) | 490 m, 510 mm/s (the same) |
-
-The Velocity-Verlet limits of 002 rise with #501: its error grew from 0.394 m to 0.464 m when the TT time argument took
-the δ term out of the RK7(8) error of the same case (0.071 m to 0.0083 m); probably, the δ term had cancelled part of
-the error of the 1 s step (an inference from the magnitudes alone, not traced).
+| Case | Limits |
+|------|--------|
+| `propagator_24h_leo_grav10_001` | 0.054 m, 0.062 mm/s (0.23 m, 0.26 mm/s) |
+| `propagator_24h_geo_grav70_002` | 0.017 m, 0.0014 mm/s (0.15 m, 0.011 mm/s) |
+| `propagator_24h_sso_grav10_003` | 0.030 m, 0.020 mm/s (0.34 m, 0.36 mm/s) |
 
 Before conformance-tests#25 the goldens of 001 to 003 were GMAT R2025a runs with JGM3 in EarthMJ2000Eq, 3.4 m to 13.2 m
 from the library. With RK7(8), the remaining centimeters come from the differences between the models of the two
 tools (see [Error Budget](#error-budget)); most of the decimeters measured before #501 were the change of TDB − TT
-over the day, |v|·δ, from the TDB seconds the library integrated. With Velocity-Verlet at 1 s, the LEO and SSO errors are
-almost entirely the truncation error of the integrator: 279.5 m over 24 h on the two-body LEO orbit
-alone (see [Integrators](../reference/integrators.md#accuracy-and-cost)). At GEO the orbital motion
-is slow enough for a 1 s step to be nearly exact.
+over the day, |v|·δ, from the TDB seconds the library integrated.
 
 ### The GM Of The Earth Against GMAT
 
@@ -867,23 +859,18 @@ of the final state (`GmatConformancePropagatorTests`, over the TT seconds of the
 2026-11-01, the same on Linux, Windows and macOS arm64 to the digits of the table; the same digits on Linux on
 2027-01-01, as the default):
 
-| Case | The Earth of the library, RK7(8) 1e-11 | An Earth given the kernel GM (the default before 14.0.0), RK7(8) 1e-11 | The Earth of the library, Velocity-Verlet 1 s |
-|------|----------------------------------------|------------------------------------------------------------------------|-----------------------------------------------|
-| 001, LEO, 10×10, Moon, Sun | 1.91 cm, 0.023 mm/s | 15.52 m, 17.3 mm/s | not run (truncation about 300 m) |
-| 002, GEO, 70×70, Moon, Sun, planets | 0.83 cm, 0.0007 mm/s | 6.89 m, 0.49 mm/s | 39.7 cm, 0.028 mm/s (7.28 m with the kernel GM) |
-| 003, SSO, 10×10, Moon, Sun | 1.14 cm, 0.0087 mm/s | 18.36 m, 20.0 mm/s | not run (truncation about 250 m) |
+| Case | The Earth of the library, RK7(8) 1e-11 | An Earth given the kernel GM (the default before 14.0.0), RK7(8) 1e-11 |
+|------|----------------------------------------|------------------------------------------------------------------------|
+| 001, LEO, 10×10, Moon, Sun | 1.91 cm, 0.023 mm/s | 15.52 m, 17.3 mm/s |
+| 002, GEO, 70×70, Moon, Sun, planets | 0.83 cm, 0.0007 mm/s | 6.89 m, 0.49 mm/s |
+| 003, SSO, 10×10, Moon, Sun | 1.14 cm, 0.0087 mm/s | 18.36 m, 20.0 mm/s |
 
-Over the TDB seconds of the day, before #501, the RK7(8) figures were 8.83 cm, 5.95 cm and 15.6 cm and Velocity-Verlet
-33.7 cm (2026-10-27): the change of TDB − TT, |v|·δ, was most of them; probably, the δ term had cancelled part of the
-step error of Velocity-Verlet (an inference from the magnitudes alone, not traced). What remains is the models of the two tools, chiefly the orientation of the Earth (GMAT's FK5 with its EOP file, the library's `ITRF93`;
+Over the TDB seconds of the day, before #501, the RK7(8) figures were 8.83 cm, 5.95 cm and 15.6 cm
+(2026-10-27): the change of TDB − TT, |v|·δ, was most of them. What remains is the models of the two tools, chiefly the orientation of the Earth (GMAT's FK5 with its EOP file, the library's `ITRF93`;
 the study measured GMAT's own spread over the Earth-orientation data at up to 4.4 cm) and the GMs of the third bodies.
 The bounds of the test are twice the worst over Linux, Windows and macOS arm64 (run 41268715428), rounded up at the
-second significant digit: 3.9 cm, 1.7 cm and 2.3 cm (0.047 mm/s, 0.0015 mm/s and 0.018 mm/s) for RK7(8), 0.80 m
-(0.057 mm/s) for Velocity-Verlet. Before #501, over the TDB seconds, they were 0.18 m, 0.12 m and 0.32 m, and 0.68 m
-(0.048 mm/s; CI of 77b509c, 2026-10-27). The bound of Velocity-Verlet rises because its error grew from 33.7 cm to
-39.7 cm, by 6.0 cm, as the TT time argument took the δ term out of the RK7(8) error of the same case, from 5.95 cm to
-0.83 cm; probably, the δ term had offset part of the error of the 1 s step, an inference from these two magnitudes
-alone, not traced.
+second significant digit: 3.9 cm, 1.7 cm and 2.3 cm (0.047 mm/s, 0.0015 mm/s and 0.018 mm/s).
+Before #501, over the TDB seconds, they were 0.18 m, 0.12 m and 0.32 m (CI of 77b509c, 2026-10-27).
 
 Run the conformance runner, next to a clone of conformance-tests:
 

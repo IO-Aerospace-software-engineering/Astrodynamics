@@ -141,7 +141,7 @@ public class PropagationFrameTests
             var initial = LeoState(earth).ToFrame(initialFrame).ToStateVector();
             var spacecraft = new Spacecraft(-1972, "FRAMES2", 100.0, initial, 1000.0, new Clock("frames2", 65536),
                 10.0, 2.2, null, 1.5);
-            var solution = spacecraft.Propagate(new Window(Epoch, Epoch.AddDays(1.0)), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = new CelestialItem[] { earth, moon, sun }, AtmosphericDrag = true, SolarRadiationPressure = true });
+            var solution = spacecraft.Propagate(new Window(Epoch, Epoch.AddDays(1.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(30.0) }, ThirdBodies = new CelestialItem[] { earth, moon, sun }, AtmosphericDrag = true, SolarRadiationPressure = true });
             var final = solution.GetStateVector(solution.Window.EndDate);
             Assert.Equal(initialFrame, final.Frame);
             return final.ToFrame(Frames.Frame.ICRF).ToStateVector();

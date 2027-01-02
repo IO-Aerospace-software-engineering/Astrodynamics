@@ -46,7 +46,7 @@ using OrbitalParams = IO.Astrodynamics.OrbitalParameters.OrbitalParameters;
 /// 8 378 137 m; <c>lead2</c>, a leading nadir and a prograde held 500 s each, then the same impulse (#539: the gates the
 /// attitude timeline raises, #582 choice 4). Since #539 the nadir of <c>att&lt;H&gt;</c> activates at the end of the first
 /// impulse's maneuver window (505.10 s after a burn at S + 500), so the gate of the second impulse is 505.10 + H.
-/// Velocity-Verlet at 1 s, RK7(8) at 1e-12 / 1e-12. Epochs are printed in TT seconds from S.
+/// RK7(8) at 1e-12 / 1e-12. Epochs are printed in TT seconds from S.
 /// </para>
 /// <para>
 /// <b>The rule of a rerun case.</b> A gate left from an earlier propagation moves a later one only when it is later than
@@ -77,9 +77,7 @@ using OrbitalParams = IO.Astrodynamics.OrbitalParameters.OrbitalParameters;
 /// epoch on the initial orbit (the window start, when the orbit starts at that apsis). RK7(8) within
 /// <see cref="MinimumEpochGateTests.Rk78Epoch"/>["apsis"], which includes the 100 ns quantization of the epochs: about the
 /// Moon the first burn, its epoch a whole tick, falls one tick (−1.000e-7 s) before the closed form, which the "moon" bound
-/// of #577 (5.0e-9 s, worst 2.46e-9 s on its cases) does not cover. Velocity-Verlet within
-/// [−limit, h + limit), limit = <see cref="MinimumEpochGateTests.VelocityVerletLagLimit"/>["apsis|VV1"] about the Earth,
-/// ["moon|VV1"] about the Moon: #577's bounds, set on Linux x64, Windows and macOS arm64. And the <c>MinimumEpoch</c> of
+/// of #577 (5.0e-9 s, worst 2.46e-9 s on its cases) does not cover. And the <c>MinimumEpoch</c> of
 /// each chained maneuver is the later of the one it was given and the end of the previous maneuver's window, on every
 /// spacecraft, reused or fresh. No threshold is set here.
 /// </para>
@@ -90,7 +88,6 @@ public class RepropagationTests
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     // The step of the grid the SPK of a run is written at, whose arcs the tests read (#955, C10)
     private static readonly TimeSpan Output = TimeSpan.FromSeconds(10.0);
-    private static readonly TimeSpan VvStep = TimeSpan.FromSeconds(1.0);
 
     // The labels of a window's ends (#512: Assert.Equal of two windows compares their instants only)
     private static (DateTime, TimeScale, DateTime, TimeScale)? Labels(Window? window) =>
@@ -189,9 +186,8 @@ public class RepropagationTests
             return Orbit(2.0 * System.Math.PI - n * lead, epoch);
         }
 
-        public IntegratorOptions NewIntegrator(string name) => name switch
+        public RK78IntegratorOptions NewIntegrator(string name) => name switch
         {
-            "VV1" => new VVIntegratorOptions { Step = VvStep },
             "RK" => Ssb ? new RK78IntegratorOptions { AbsoluteTolerance = AttitudeRecordTests.SsbRk78Tolerance, RelativeTolerance = AttitudeRecordTests.SsbRk78Tolerance } : new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 },
             _ => throw new ArgumentException(name)
         };
@@ -314,9 +310,7 @@ public class RepropagationTests
                 solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = env.NewIntegrator(integrator), ThirdBodies = env.Bodies, CovariancePropagation = covariance ?? CovariancePropagationOptions.None });
                 break;
             case "Default":
-                // The default Velocity-Verlet integrator, at the step of the output
-                Assert.Equal("VV1", integrator);
-                solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = VvStep }, ThirdBodies = env.Bodies });
+                solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = env.Bodies });
                 break;
             case "Direct":
             {
@@ -368,18 +362,17 @@ public class RepropagationTests
             : null;
         var summary = overload switch
         {
-            "Default" => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = VvStep }})),
+            "Default" => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default})),
             "Factory" => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = env.NewIntegrator(integrator), CovariancePropagation = CovariancePropagationOptions.None })),
             _ => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = env.NewIntegrator(integrator), CovariancePropagation = covariance ?? CovariancePropagationOptions.None }))
         };
-        if (overload == "Default") Assert.Equal("VV1", integrator);
         var s = summary.GetAwaiter().GetResult();
         return Capture(sc, sc.Spacecraft.LastPropagation, window, s.SpacecraftSummaries.Single(), covariance != null);
     }
 
     private static Run Capture(Sc sc, PropagationSolution solution, Window window, SpacecraftSummary summary, bool covariance)
     {
-        // Every path keeps its solution, Velocity-Verlet through a Scenario included (#955, C3)
+        // Every path keeps its solution, a Scenario included (#955, C3)
         var spacecraft = sc.Spacecraft;
         var burns = solution.Segments.Skip(1).Select(s => s.BaseEpoch).ToArray();
         var (r, v) = solution.InterpolateAt(window.EndDate);
@@ -490,7 +483,7 @@ public class RepropagationTests
     /// The fresh run on the Keplerian closed form: each impulse at the first apsis of its own at or after its gate, the
     /// later of its minimum epoch and the window start for the first (the window start when the orbit starts at that
     /// apsis, <paramref name="startsAtTheApsis"/>), the end of the previous maneuver's window for a chained one, on the
-    /// orbit before it. RK7(8) within #577's apsis bound, Velocity-Verlet within [−limit, h + limit) of its centre.
+    /// orbit before it. RK7(8) within #577's apsis bound.
     /// </summary>
     private void AssertOnTheClosedForm(string tag, Sc fresh, Run f, string integrator, bool startsAtTheApsis)
     {
@@ -527,16 +520,7 @@ public class RepropagationTests
 
             double error = env.Seconds(f.Burns[k]) - expected;
             parts.Add($"burn {k} − closed form {error:E3} s");
-            if (integrator == "RK")
-            {
-                Assert.True(System.Math.Abs(error) <= MinimumEpochGateTests.Rk78Epoch["apsis"], $"{tag} burn {k}: {error:E3} s from the closed form");
-            }
-            else
-            {
-                double limit = MinimumEpochGateTests.VelocityVerletLagLimit[env.Moon ? "moon|VV1" : "apsis|VV1"], h = VvStep.TotalSeconds;
-                Assert.InRange(error, -limit, h + limit);
-                Assert.True(error < h + limit, $"{tag} burn {k}: {error:R} s from the closed form");
-            }
+            Assert.True(System.Math.Abs(error) <= MinimumEpochGateTests.Rk78Epoch["apsis"], $"{tag} burn {k}: {error:E3} s from the closed form");
         }
 
         _output.WriteLine($"MEASURE #573 {tag} fresh on the closed form ({integrator}): {string.Join("; ", parts)}");
@@ -568,24 +552,16 @@ public class RepropagationTests
     /// <summary>
     /// #573's case: after a run from the apogee at S, a run from the perigee at S + 500 fires as a fresh spacecraft, on every
     /// activation path of <c>Spacecraft.Propagate</c> and <c>BatchPropagator</c>, and through a
-    /// <see cref="CentralBodyPropagator"/> built directly, which did not re-arm the spacecraft before #583 (run 2 fired no burn and kept run 1's fuel), both integrators.
+    /// <see cref="CentralBodyPropagator"/> built directly, which did not re-arm the spacecraft before #583 (run 2 fired no burn and kept run 1's fuel), RK7(8).
     /// </summary>
     [Theory]
     [InlineData("apo-apo", "RK", "Propagate")]
-    [InlineData("apo-apo", "VV1", "Propagate")]
     [InlineData("apo-apo", "RK", "PropagateOptions")]
-    [InlineData("apo-apo", "VV1", "Default")]
     [InlineData("apo-apo", "RK", "Batch")]
     [InlineData("apo-apo", "RK", "Direct")]
-    [InlineData("apo-apo", "VV1", "Direct")]
     [InlineData("att1000", "RK", "Direct")]
-    [InlineData("att1000", "VV1", "Direct")]
-    [InlineData("apo-apo", "VV1", "Batch")]
     [InlineData("att1000", "RK", "Propagate")]
-    [InlineData("att1000", "VV1", "Propagate")]
-    [InlineData("att1000", "VV1", "Default")]
     [InlineData("att1000", "RK", "Batch")]
-    [InlineData("att1000", "VV1", "Batch")]
     public void AnotherState_FiresAsAFreshSpacecraft(string chain, string integrator, string path)
     {
         // Arrange
@@ -617,7 +593,6 @@ public class RepropagationTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV1")]
     public void AnotherState_AStaleGateBeforeTheBurn_Control_TrajectoryIsAFreshSpacecrafts(string integrator)
     {
         var (reused, r2, fresh, f, tag) = AnotherStateAtt600(integrator, "(control of the trajectory)");
@@ -631,7 +606,6 @@ public class RepropagationTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV1")]
     public void AnotherState_AStaleGateBeforeTheBurn_MinimumEpochIsAFreshSpacecrafts(string integrator)
     {
         var (reused, r2, _, f, tag) = AnotherStateAtt600(integrator, "(MinimumEpoch)");
@@ -662,11 +636,8 @@ public class RepropagationTests
     /// </summary>
     [Theory]
     [InlineData("Earth|ECLIPJ2000", "RK")]
-    [InlineData("Earth|ECLIPJ2000", "VV1")]
     [InlineData("Earth|SSB", "RK")]
-    [InlineData("Earth|SSB", "VV1")]
     [InlineData("Moon|ICRF", "RK")]
-    [InlineData("Moon|ICRF", "VV1")]
     public void AnotherState_FramesAndCentres_FiresAsAFreshSpacecraft(string setup, string integrator)
     {
         // Arrange
@@ -698,16 +669,13 @@ public class RepropagationTests
     /// S + 1 000), a crossing between the two hold ends. Run 2 fires at the perigee at S + 1 500 as a fresh spacecraft; with
     /// the raise left on the lasting minimum epoch (the two-argument <c>SetStandbyManeuver</c>), it fired one orbit late,
     /// from the stale gate (<c>wpr3/impl.md</c>). Every activation path of <c>Spacecraft.Propagate</c> and
-    /// <c>BatchPropagator</c>, both integrators.
+    /// <c>BatchPropagator</c>, RK7(8).
     /// </summary>
     [Theory]
     [InlineData("lead1000", "RK", "Propagate")]
-    [InlineData("lead1000", "VV1", "Propagate")]
     [InlineData("lead1000", "RK", "PropagateOptions")]
-    [InlineData("lead1000", "VV1", "Default")]
     [InlineData("lead1000", "RK", "Batch")]
     [InlineData("lead2", "RK", "Propagate")]
-    [InlineData("lead2", "VV1", "Propagate")]
     public void LeadingHold_RunTwoEarlier_FiresAsAFreshSpacecraft(string chain, string integrator, string path)
     {
         // Arrange
@@ -729,16 +697,13 @@ public class RepropagationTests
     }
 
     /// <summary>
-    /// The same in SSB mode, ECLIPJ2000 and about the Moon (TDB seconds there), RK7(8) and Velocity-Verlet: the gate of the
+    /// The same in SSB mode, ECLIPJ2000 and about the Moon (TDB seconds there): the gate of the
     /// leading hold is that of this propagation in every frame and time argument.
     /// </summary>
     [Theory]
     [InlineData("Earth|ECLIPJ2000", "RK")]
-    [InlineData("Earth|ECLIPJ2000", "VV1")]
     [InlineData("Earth|SSB", "RK")]
-    [InlineData("Earth|SSB", "VV1")]
     [InlineData("Moon|ICRF", "RK")]
-    [InlineData("Moon|ICRF", "VV1")]
     public void LeadingHold_FramesAndCentres_RunTwoEarlier_FiresAsAFreshSpacecraft(string setup, string integrator)
     {
         string tag = $"leading hold, run 2 earlier {setup.Replace('|', ' ')} lead1000 {integrator}";
@@ -761,7 +726,6 @@ public class RepropagationTests
     /// one whose perigee is at S + 1 500, each a fresh scenario's, summary included.
     /// </summary>
     [Theory]
-    [InlineData("VV1", "Default")]
     [InlineData("RK", "Factory")]
     [InlineData("RK", "Covariance")]
     [InlineData("RK", "CovarianceStep")]
@@ -803,7 +767,6 @@ public class RepropagationTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV1")]
     public void LeadingHold_RunTwoLater_Control_FiresAsAFreshSpacecraft(string integrator)
     {
         string tag = $"leading hold, run 2 later (control) lead1000 {integrator}";
@@ -856,9 +819,7 @@ public class RepropagationTests
     /// </summary>
     [Theory]
     [InlineData("apo-apo", "RK")]
-    [InlineData("apo-apo", "VV1")]
     [InlineData("att1000", "RK")]
-    [InlineData("att1000", "VV1")]
     public void EarlierWindow_FiresAsAFreshSpacecraft(string chain, string integrator)
     {
         // Arrange
@@ -882,7 +843,6 @@ public class RepropagationTests
     /// </summary>
     [Theory]
     [InlineData("apo-apo", "RK")]
-    [InlineData("apo-apo", "VV1")]
     [InlineData("att1000", "RK")]
     public void LaterWindow_Control_FiresAsAFreshSpacecraft(string chain, string integrator)
     {
@@ -898,9 +858,7 @@ public class RepropagationTests
     /// <summary>A control: an identical second run (same state, same window) is bit for bit the first and a fresh spacecraft's.</summary>
     [Theory]
     [InlineData("apo-apo", "RK")]
-    [InlineData("apo-apo", "VV1")]
     [InlineData("att1000", "RK")]
-    [InlineData("att1000", "VV1")]
     public void IdenticalRun_Control_IsBitForBitTheFirst(string chain, string integrator)
     {
         string tag = $"identical (control) {chain} {integrator}";
@@ -924,12 +882,9 @@ public class RepropagationTests
     /// <c>Scenario.Simulate</c>, the covariance one with and without <c>IncludeInStepControl</c>.
     /// </summary>
     [Theory]
-    [InlineData("apo-apo", "VV1", "Default")]
-    [InlineData("apo-apo", "VV1", "Factory")]
     [InlineData("apo-apo", "RK", "Factory")]
     [InlineData("apo-apo", "RK", "Covariance")]
     [InlineData("apo-apo", "RK", "CovarianceStep")]
-    [InlineData("att1000", "VV1", "Default")]
     [InlineData("att1000", "RK", "Factory")]
     public void Scenario_SimulatedAgain_FiresAsAFreshScenario(string chain, string integrator, string overload)
     {
@@ -1006,7 +961,6 @@ public class RepropagationTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV1")]
     public void UserGate_IsKeptByEveryPropagation(string integrator)
     {
         // Arrange
@@ -1050,7 +1004,6 @@ public class RepropagationTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV1")]
     public void UserGate_ALaterOneBetweenRuns_IsANewPlan(string integrator)
     {
         // Arrange
@@ -1143,15 +1096,12 @@ public class RepropagationTests
     /// run 1 and kept run 1's <c>ExecutedManeuvers</c> (7.247e6 m off on the issue's case). The reference, a spacecraft
     /// built identically and never propagated, run once on the same path, is checked against the Keplerian closed form.
     /// <c>SameInstance</c> runs the same propagator instance twice (#782): before its fix, run 2 of an adaptive RK7(8)
-    /// started from the last step and PI history of run 1; Velocity-Verlet, which keeps no step state, is a guard.
+    /// started from the last step and PI history of run 1.
     /// </summary>
     [Theory]
     [InlineData("apo-apo", "RK", "Direct")]
-    [InlineData("apo-apo", "VV1", "Direct")]
     [InlineData("att1000", "RK", "Direct")]
-    [InlineData("att1000", "VV1", "Direct")]
     [InlineData("apo-apo", "RK", "SameInstance")]
-    [InlineData("apo-apo", "VV1", "SameInstance")]
     [InlineData("att1000", "RK", "SameInstance")]
     public void PropagatorPaths_IdenticalRun_IsAFreshSpacecrafts(string chain, string integrator, string path)
     {
@@ -1177,7 +1127,6 @@ public class RepropagationTests
     /// </summary>
     [Theory]
     [InlineData("Propagate", "Direct", "RK")]
-    [InlineData("Direct", "Propagate", "VV1")]
     [InlineData("Direct", "Batch", "RK")]
     public void PropagatorPaths_MixedRuns_AreAFreshSpacecrafts(string first, string second, string integrator)
     {
@@ -1276,16 +1225,11 @@ public class RepropagationTests
     /// </summary>
     [Theory]
     [InlineData("m2", "RK", "Propagate")]
-    [InlineData("m2", "VV1", "Propagate")]
     [InlineData("m2", "RK", "Direct")]
     [InlineData("chain", "RK", "Propagate")]
-    [InlineData("chain", "VV1", "Propagate")]
     [InlineData("none", "RK", "Propagate")]
-    [InlineData("none", "VV1", "Propagate")]
     [InlineData("after-unfinished", "RK", "Propagate")]
-    [InlineData("after-unfinished", "VV1", "Propagate")]
     [InlineData("after-finished", "RK", "Propagate")]
-    [InlineData("after-finished", "VV1", "Propagate")]
     public void SetManeuvers_ASecondCall_SetsThePlan(string setup, string integrator, string path)
     {
         // Arrange

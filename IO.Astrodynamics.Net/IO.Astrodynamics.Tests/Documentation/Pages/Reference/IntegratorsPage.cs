@@ -54,26 +54,18 @@ namespace DocumentationPageSamples.Reference;
 /// <summary>The C# examples of docs/reference/integrators.md, one method per block (#705).</summary>
 internal static class IntegratorsPage
 {
-    // docs/reference/integrators.md, "VVIntegrator"
+    // docs/reference/integrators.md, "Fixed-Step Constructor"
     internal static void Block01()
     {
         #region docs/reference/integrators.md:1
-        var integrator = new VVIntegrator(TimeSpan.FromSeconds(1.0));
-        #endregion
-    }
-
-    // docs/reference/integrators.md, "Fixed-Step Constructor"
-    internal static void Block02()
-    {
-        #region docs/reference/integrators.md:2
         var fixedStep = new RK78Integrator(fixedStepSizeSeconds: 30.0);
         #endregion
     }
 
     // docs/reference/integrators.md, "Key Features"
-    internal static void Block03()
+    internal static void Block02()
     {
-        #region docs/reference/integrators.md:3
+        #region docs/reference/integrators.md:2
         // Adaptive (default)
         var integrator = new RK78Integrator(
             absoluteTolerance: 1e-10,
@@ -86,9 +78,9 @@ internal static class IntegratorsPage
     }
 
     // docs/reference/integrators.md, "Choosing the integrator"
-    internal static void Block04(Scenario scenario)
+    internal static void Block03(Scenario scenario)
     {
-        #region docs/reference/integrators.md:4
+        #region docs/reference/integrators.md:3
         // Inputs: scenario (Scenario)
         var summary = scenario.Simulate(new PropagationOptions
         {

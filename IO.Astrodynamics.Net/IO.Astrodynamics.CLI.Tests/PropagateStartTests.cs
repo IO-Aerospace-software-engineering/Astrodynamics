@@ -21,15 +21,14 @@ public class PropagateStartTests
 
     /// <summary>
     /// The three runs of the issue: a semi-major axis of 7000 without a unit, meant as km, is 7000 m. With RK7(8) the run
-    /// ended with the integrator's "100 consecutive rejections" (exit code 1), with Velocity-Verlet it wrote states of
+    /// ended with the integrator's "100 consecutive rejections" (exit code 1), with the former Velocity-Verlet it wrote states of
     /// 1e34 m (exit code 0), and 6000 km, inside the Earth, ran without a word (exit code 0). Each is now refused before
     /// the integrator runs, nothing written.
     /// </summary>
     [Theory]
-    [InlineData("7000 0 1.7 0 0 0", "7000", "rk78")]
-    [InlineData("7000 0 1.7 0 0 0", "7000", "vv")]
-    [InlineData("6000km 0 1.7 0 0 0", "6000000", "rk78")]
-    public async Task KeplerianStartInsideTheEarth_IsRefused(string values, string distance, string integrator)
+    [InlineData("7000 0 1.7 0 0 0", "7000")]
+    [InlineData("6000km 0 1.7 0 0 0", "6000000")]
+    public async Task KeplerianStartInsideTheEarth_IsRefused(string values, string distance)
     {
         var root = Directory.CreateTempSubdirectory("propagate-1032-");
         try
@@ -37,7 +36,7 @@ public class PropagateStartTests
             var output = Path.Combine(root.FullName, "out");
             using (await Configuration.LockAsync())
             {
-                var error = CliRun.Fails(2, PropagateTests.Propagate("K1032", output, "keplerian", values, "ICRF", "0.0", "7200.0", "--integrator", integrator));
+                var error = CliRun.Fails(2, PropagateTests.Propagate("K1032", output, "keplerian", values, "ICRF", "0.0", "7200.0"));
                 Assert.Equal(Inside(distance), error);
             }
 
@@ -161,8 +160,7 @@ public class PropagateStartTests
             var begin = HalfPeriodOfTheEllipse();
             using (await Configuration.LockAsync())
             {
-                var error = CliRun.Fails(2, PropagateTests.Propagate("B1032", output, "keplerian", "8000km 0.3 51.6deg 0 0 180deg", "ICRF", begin, "7200.0",
-                    "--integrator", "vv"));
+                var error = CliRun.Fails(2, PropagateTests.Propagate("B1032", output, "keplerian", "8000km 0.3 51.6deg 0 0 180deg", "ICRF", begin, "7200.0"));
                 var match = Regex.Match(error,
                     $"^Error: --orbit: the initial position is ([0-9.]+) m from the centre of EARTH, below its polar radius of {Regex.Escape(EarthPolarRadius)} m{Regex.Escape(BareUnits)}{Regex.Escape(Environment.NewLine)}$");
                 Assert.True(match.Success, error);

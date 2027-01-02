@@ -44,10 +44,9 @@ public class TlePropagationTests
     private const string Line2 = "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703";
 
     private static readonly string[] Paths =
-        { "Propagate", "VVIntegrator", "RK78Integrator", "Scenario", "BatchPropagator", "Constructor" };
+        { "Propagate", "RK78Integrator", "Scenario", "BatchPropagator", "Constructor" };
 
-    // The step of the grids the runs are compared on (PropagationSolution.Sample), of the SPK their spacecraft write and of
-    // the Velocity-Verlet paths
+    // The step of the grids the runs are compared on (PropagationSolution.Sample), and of the SPK their spacecraft write
     private static readonly TimeSpan GridStep = TimeSpan.FromSeconds(60.0);
 
     // The states the SPK of a propagated spacecraft writes over a window every GridStep (#955, C10: before, its stored
@@ -120,9 +119,7 @@ public class TlePropagationTests
         switch (path)
         {
             case "Propagate":
-                return spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = GridStep }, ThirdBodies = bodies, SolarRadiationPressure = srp });
-            case "VVIntegrator":
-                return spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, SolarRadiationPressure = srp });
+                return spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, SolarRadiationPressure = srp });
             case "RK78Integrator":
                 return spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, SolarRadiationPressure = srp, CovariancePropagation = CovariancePropagationOptions.None });
             case "Scenario":
@@ -135,7 +132,7 @@ public class TlePropagationTests
                 }
 
                 scenario.AddSpacecraft(spacecraft);
-                scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = GridStep }, SolarRadiationPressure = srp });
+                scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default, SolarRadiationPressure = srp });
                 return null;
             }
             case "BatchPropagator":
@@ -160,8 +157,6 @@ public class TlePropagationTests
     [Theory]
     [InlineData("Propagate", false)]
     [InlineData("Propagate", true)]
-    [InlineData("VVIntegrator", false)]
-    [InlineData("VVIntegrator", true)]
     [InlineData("RK78Integrator", false)]
     [InlineData("RK78Integrator", true)]
     [InlineData("Scenario", false)]
@@ -237,8 +232,7 @@ public class TlePropagationTests
     [InlineData("Covariance")]
     [InlineData("LaterEpoch")]
     [InlineData("Ssb")]
-    [InlineData("DragVV")]
-    [InlineData("DragRK78")]
+    [InlineData("Drag")]
     public void TemeStart_EqualsItsIcrfTwin(string variant)
     {
         // Arrange: a TEME state, the SGP4 state of the ISS, and its twin rotated to ICRF by ToFrame
@@ -288,12 +282,11 @@ public class TlePropagationTests
             {
                 "Covariance" => spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance } }),
                 "Ssb" => spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-9, RelativeTolerance = 1e-9 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }),
-                "DragVV" => spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, AtmosphericDrag = drag && withDrag, SolarRadiationPressure = true }),
                 _ => spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, AtmosphericDrag = drag && withDrag, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None })
             };
         }
 
-        int baseId = -6950 - 10 * Array.IndexOf(new[] { "Covariance", "LaterEpoch", "Ssb", "DragVV", "DragRK78" }, variant);
+        int baseId = -6950 - 10 * Array.IndexOf(new[] { "Covariance", "LaterEpoch", "Ssb", "Drag" }, variant);
 
         // Act
         var solution = Propagate(teme, baseId);
@@ -332,7 +325,7 @@ public class TlePropagationTests
         Assert.Equal(Frames.Frame.TEME, mean.InitialOrbitalParameters.Frame);
 
         // Act, assert: the exception of the inertial-frame check, as before
-        var e = Assert.Throws<ArgumentException>(() => mean.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = GridStep }, ThirdBodies = Array.Empty<CelestialItem>() }));
+        var e = Assert.Throws<ArgumentException>(() => mean.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Array.Empty<CelestialItem>() }));
         Assert.Contains("must be defined in inertial frame", e.Message);
 
         // A TEME target chained on a TLE spacecraft: rejected by SetManeuvers, which receives it (decision 46 of #668; when
@@ -383,7 +376,6 @@ public class TlePropagationTests
     }
 
     [Theory]
-    [InlineData("VVIntegrator")]
     [InlineData("RK78Integrator")]
     public void PropagatedTleSpacecraft_ReadsItsStates(string path)
     {
@@ -391,7 +383,7 @@ public class TlePropagationTests
         // included (#583: it left it false before 11.0.0)
         var tle = NewTle();
         var window = OneHour(tle);
-        int id = path switch { "VVIntegrator" => -7001, "RK78Integrator" => -7011, _ => -7021 };
+        int id = path switch { "RK78Integrator" => -7011, _ => -7021 };
         var spacecraft = NewSpacecraft(id, tle);
         Run(path, spacecraft, window, Array.Empty<CelestialItem>(), false);
         Assert.True(spacecraft.IsPropagated);

@@ -288,9 +288,9 @@ public class StoredStateStencilTests
     public static IEnumerable<object[]> ArcCases() => new[]
     {
         "Timed-1|RK78|10|Propagate|ICRF|Earth", "Timed+1|RK78|10|Propagate|ICRF|Earth", "Timed-0.1|RK78|10|Propagate|ICRF|Earth",
-        "Timed+0.000003|RK78|60|Propagate|ICRF|Earth", "CombinedLate|RK78|60|Propagate|ICRF|Earth", "CombinedLate|VVd|60|Propagate|ICRF|Earth",
-        "Chain4|RK78|60|Propagate|ICRF|Earth", "Chain4|VVd|10|Scenario|ICRF|Earth", "Apogee|VV|10|Propagate|ICRF|SSB",
-        "Apogee|RK78|10|Propagate|ICRF|Moon", "Apogee|VVd|10|Propagate|ECLIPJ2000|2026"
+        "Timed+0.000003|RK78|60|Propagate|ICRF|Earth", "CombinedLate|RK78|60|Propagate|ICRF|Earth",
+        "Chain4|RK78|60|Propagate|ICRF|Earth", "Chain4|RK78|10|Scenario|ICRF|Earth", "Apogee|RK78|10|Propagate|ICRF|SSB",
+        "Apogee|RK78|10|Propagate|ICRF|Moon", "Apogee|RK78|10|Propagate|ECLIPJ2000|2026"
     }.Select(x => new object[] { x });
 
     /// <summary>
@@ -335,9 +335,6 @@ public class StoredStateStencilTests
             var propagated = new Spacecraft(id--, $"STENCILRK{length}", 1000.0, orbit);
             propagated.Propagate(window, new PropagationOptions { ThirdBodies = [earth] });
             AssertUnchanged(Assert.Single(propagated.KernelArcs(window, step)), $"RK7(8) {length} s");
-            var vv = new Spacecraft(id--, $"STENCILVV{length}", 1000.0, orbit);
-            vv.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(7.0) }, ThirdBodies = [earth] });
-            AssertUnchanged(Assert.Single(vv.KernelArcs(window, step)), $"Velocity-Verlet {length} s");
         }
 
         // Two windows apart, then a third over the gap with a step of 15 s, which merges them into one arc: 60 s states beside

@@ -35,13 +35,11 @@ public partial class IntegratorEventTests
     /// <summary>
     /// Two detectors through <see cref="IIntegrator.IntegrateSegment"/>, from the apogee of the 400 × 1 000 km orbit: the
     /// perigee (g = r·v, − → +, at T/2 by the closed form) and a time detector whose root is T/2 + 2 s, in both list orders.
-    /// The earliest, the perigee, is reported (#578: the first in list order was, the perigee then lost for one orbit):
-    /// RK7(8) at its root, Velocity-Verlet at the end of the step that holds it.
+    /// The earliest, the perigee, is reported (#578: the first in list order was, the perigee then lost for one orbit) at
+    /// its root.
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV1")]
-    [InlineData("VV10")]
     public void TwoDetectors_TheEarliestCrossingIsReported(string integratorName)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
@@ -63,34 +61,22 @@ public partial class IntegratorEventTests
             double error = evt.EventTime - perigee;
             _output.WriteLine($"MEASURE #578 two detectors {integratorName} time first {timeFirst}: detector {(ReferenceEquals(detectors[evt.DetectorIndex], apsis) ? "perigee" : "time")}, event - perigee {error:E3} s");
             Assert.Same(apsis, detectors[evt.DetectorIndex]);
-            if (integratorName == "RK")
-            {
-                Assert.True(System.Math.Abs(error) <= MinimumEpochGateTests.Rk78Epoch["apsis"], $"{error:E3} s");
-            }
-            else
-            {
-                double h = Step(integratorName);
-                Assert.Equal(System.Math.Ceiling(perigee / h) * h, evt.EventTime);
-            }
+            Assert.True(System.Math.Abs(error) <= MinimumEpochGateTests.Rk78Epoch["apsis"], $"{error:E3} s");
         }
     }
 
     /// <summary>
     /// Two time detectors whose roots, 10 s and 30 s, are in the first RK7(8) step [0, 60]: the one at 10 s is reported at
-    /// its root, in either list order (#578: the first listed was, the other lost). Velocity-Verlet at 60 s reports the one
-    /// at 10 s too, at the end of that step.
+    /// its root, in either list order (#578: the first listed was, the other lost).
     /// </summary>
     [Theory]
     [InlineData("RK")]
     [InlineData("RKf60")]
-    [InlineData("VV60")]
     public void TwoTimeDetectorsInOneStep_TheEarlierRootIsReported(string integratorName)
     {
         foreach (bool laterFirst in new[] { true, false })
         {
-            var (integrator, start) = integratorName == "VV60"
-                ? LineWith(new VVIntegrator(TimeSpan.FromSeconds(60.0)))
-                : Line(integratorName);
+            var (integrator, start) = Line(integratorName);
             var early = new Detector { Direction = CrossingDirection.NegativeToPositive, G = s => (s.Epoch - S.AddSeconds(10.0)).TotalSeconds };
             var late = new Detector { Direction = CrossingDirection.NegativeToPositive, G = s => (s.Epoch - S.AddSeconds(30.0)).TotalSeconds };
             IEventDetector[] detectors = laterFirst ? [late, early] : [early, late];
@@ -99,15 +85,7 @@ public partial class IntegratorEventTests
             var evt = result.Event.Value;
             _output.WriteLine($"MEASURE #578 two time detectors {integratorName} later first {laterFirst}: {(ReferenceEquals(detectors[evt.DetectorIndex], early) ? "10 s" : "30 s")} at {evt.EventTime:R} s");
             Assert.Same(early, detectors[evt.DetectorIndex]);
-            Assert.Equal(integratorName == "VV60" ? 60.0 : 10.0, evt.EventTime);
+            Assert.Equal(10.0, evt.EventTime);
         }
-    }
-
-    private static (Integrator Integrator, StateVector Start) LineWith(Integrator integrator)
-    {
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
-        var start = new StateVector(new Vector3(0.0, 7e6, 0.0), new Vector3(1.0, 0.0, 0.0), earth, S, Frame.ICRF);
-        integrator.Initialize(start);
-        return (integrator, start);
     }
 }

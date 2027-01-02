@@ -106,9 +106,7 @@ public class AttitudeTimelineEdgeTests
     /// </summary>
     [Theory]
     [InlineData("ClipS|RK|Propagate|ICRF|10")]
-    [InlineData("ClipS|VV1|Propagate|ICRF|10")]
     [InlineData("ClipSLaw|RK|Propagate|ICRF|10")]
-    [InlineData("ClipSLaw|VV1|Propagate|ICRF|10")]
     public void ImpulseAttitude_ClippedToTheStart(string key)
     {
         var run = AttitudeTimelineTests.TimelineRun.Run(NextId(), key);
@@ -134,9 +132,7 @@ public class AttitudeTimelineEdgeTests
     /// </summary>
     [Theory]
     [InlineData("ClipLast|RK|Propagate|ICRF|10")]
-    [InlineData("ClipLast|VV1|Propagate|ICRF|10")]
     [InlineData("ClipLastLaw|RK|Propagate|ICRF|10")]
-    [InlineData("ClipLastLaw|VV1|Propagate|ICRF|10")]
     public void ImpulseAttitude_ClippedToThePreviousActivation(string key)
     {
         var run = AttitudeTimelineTests.TimelineRun.Run(NextId(), key);
@@ -238,7 +234,6 @@ public class AttitudeTimelineEdgeTests
     /// <c>pxform</c> from S on (before #539: not recorded, the first entry at S + 60 s, <c>pxform</c> failed before it).
     /// </summary>
     [Theory]
-    [InlineData("D|VV1|Propagate|ICRF|60")]
     [InlineData("D|RK|Propagate|ICRF|60")]
     public void LeadingAttitude_TheIdentityAtTheStart_IsRecorded(string key)
     {
@@ -263,13 +258,9 @@ public class AttitudeTimelineEdgeTests
     /// </summary>
     [Theory]
     [InlineData("K|RK|Propagate|ICRF|10")]
-    [InlineData("K|VV1|Propagate|ICRF|10")]
     [InlineData("LeadPast|RK|Propagate|ICRF|10")]
-    [InlineData("LeadPast|VV1|Propagate|ICRF|10")]
     [InlineData("MinPast|RK|Propagate|ICRF|10")]
-    [InlineData("MinPast|VV1|Propagate|ICRF|10")]
     [InlineData("Npast|RK|Propagate|ICRF|10")]
-    [InlineData("Npast|VV1|Propagate|ICRF|10")]
     public void ActivationPastTheEnd_IsNotExecuted(string key)
     {
         var run = AttitudeTimelineTests.TimelineRun.Run(NextId(), key);
@@ -315,14 +306,14 @@ public class AttitudeTimelineEdgeTests
     /// </summary>
     [Theory]
     [InlineData("E2|RK|Propagate|ICRF|10")]
-    [InlineData("E2|VV1|Scenario|ICRF|10")]
+    [InlineData("E2|RK|Scenario|ICRF|10")]
     [InlineData("B|RK|Scenario|ICRF|10")]
-    [InlineData("B|VV1|Propagate|ICRF|10")]
+    [InlineData("B|RK|Propagate|ICRF|10")]
     [InlineData("C|RK|Propagate|ICRF|10")]
     [InlineData("NPI|RK|Propagate|ICRF|10")]
-    [InlineData("NPI|VV1|Scenario|ICRF|10")]
+    [InlineData("NPI|RK|Scenario|ICRF|10")]
     [InlineData("L|RK|Scenario|ICRF|10")]
-    [InlineData("L|VV1|Propagate|ICRF|10")]
+    [InlineData("L|RK|Propagate|ICRF|10")]
     public void ExecutedManeuvers_HoldTheWholeChain(string key)
     {
         var run = AttitudeTimelineTests.TimelineRun.Run(NextId(), key);
@@ -376,13 +367,12 @@ public class AttitudeTimelineEdgeTests
     /// <summary>
     /// R5: a leading nadir held 0 s puts the gate of the impulse after it at S (choice 4), where the orbit given by Keplerian
     /// elements at its apogee has g = r·v exactly 0; by #577's rule of a zero at a gate equal to the base (choice 6) the
-    /// perigee raise fires there in RK7(8), at the end of the first step in Velocity-Verlet. Without the leading attitude the
+    /// perigee raise fires there. Without the leading attitude the
     /// impulse's minimum epoch is before the base, and the zero at S is a crossing there too (#580, GMAT's convention,
     /// decided by S. Guillet, 2026-11-17): the same burn; before 11.0.0 it fired one orbit later.
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV1")]
     public void LeadingHoldZero_GateAtTheStartWhereGIsZero_FiresThere(string integrator)
     {
         var withLead = AttitudeTimelineTests.TimelineRun.Run(NextId(), $"R5|{integrator}|Propagate|ICRF|10");
@@ -439,7 +429,6 @@ public class AttitudeTimelineEdgeTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV1")]
     public void AttitudeAtItsMinimumEpoch_HoldZero_EndsAtItsActivation(string integrator)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S, gravitationalParameter: TestHelpers.EarthKernelGm);
@@ -448,7 +437,7 @@ public class AttitudeTimelineEdgeTests
         {
             var minimum = S.AddSeconds(300.0 + k * 1.3e-8 + 7e-8);
             var (spacecraft, prograde, nadir) = ProgradeThenNadir(earth, S, minimum, 0.0, MinimumEpochGateTests.Orbit(earth, System.Math.PI));
-            IntegratorOptions propagator = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
+            RK78IntegratorOptions propagator = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : RK78IntegratorOptions.Default;
             spacecraft.Propagate(new Window(S, S.AddSeconds(600.0)), new PropagationOptions { Integrator = propagator, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
             // The epoch of its TT seconds from S, the nearest tick: the minimum epoch itself (#625)
             if (PropagationTimeArgument.Tt.EpochAt(S, PropagationTimeArgument.Tt.SecondsBetween(S, minimum)) != minimum) off++;
@@ -475,9 +464,7 @@ public class AttitudeTimelineEdgeTests
     /// </summary>
     [Theory]
     [InlineData("Earth", "RK")]
-    [InlineData("Earth", "VV1")]
     [InlineData("Moon", "RK")]
-    [InlineData("Moon", "VV1")]
     public void AttitudeAtAUtcMinimumEpoch_LabelledTdb_HeldAcrossALeapSecond(string centre, string integrator)
     {
         var minimum = new Time(new DateTime(2016, 12, 31, 23, 59, 30), TimeScale.UTC);
@@ -487,7 +474,7 @@ public class AttitudeTimelineEdgeTests
         double rp = centre == "Moon" ? MoonRadius + 100000.0 : 6778137.0;
         var orbit = new KeplerianElements((ra + rp) / 2.0, (ra - rp) / (ra + rp), 0.9, 0.3, 1.1, System.Math.PI, body, start, Frame.ICRF);
         var (spacecraft, prograde, nadir) = ProgradeThenNadir(body, start, minimum, 60.0, orbit);
-        IntegratorOptions propagator = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
+        RK78IntegratorOptions propagator = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : RK78IntegratorOptions.Default;
         var solution = spacecraft.Propagate(new Window(start, start.AddSeconds(600.0)), new PropagationOptions { Integrator = propagator, ThirdBodies = [body], CovariancePropagation = CovariancePropagationOptions.None });
 
         var activation = prograde.ThrustWindow!.Value.StartDate;

@@ -72,9 +72,7 @@ public class ExactAttitudeTests
         sc.SetManeuvers(attitude);
         var options = new PropagationOptions
         {
-            Integrator = integrator == "VV"
-                ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }
-                : new RK78IntegratorOptions { RelativeTolerance = 1e-12, AbsoluteTolerance = 1e-12 },
+            Integrator = new RK78IntegratorOptions { RelativeTolerance = 1e-12, AbsoluteTolerance = 1e-12 },
             ThirdBodies = thirdBodies ? [PlanetsAndMoons.MoonBody, Stars.SunBody] : []
         };
         var solution = sc.Propagate(new Window(Start, Start.AddSeconds(c.Duration)), options);
@@ -94,7 +92,7 @@ public class ExactAttitudeTests
 
     /// <summary>
     /// The read of the attitude is its law on the solution at the epoch, every 0.25 s and at the former 60 s outputs, on
-    /// #592's orbits, both integrators, in ICRF and from ECLIPJ2000: 0 rad, where the record of 11.x interpolated samples
+    /// #592's orbits, RK7(8), in ICRF and from ECLIPJ2000: 0 rad, where the record of 11.x interpolated samples
     /// (1.6e-3 rad for the nadir law and 1.5e-3 rad for the instrument TRIAD at 60 s outputs on the LEO, π in roll on #592's
     /// orbit). The rotation alone (<c>GetRotationToICRF</c>, the instruments') is the same.
     /// </summary>
@@ -102,9 +100,7 @@ public class ExactAttitudeTests
     [InlineData("Nadir", "RK78", "ICRF", "Leo", -9551)]
     [InlineData("InstrumentTriad", "RK78", "ICRF", "Leo", -9552)]
     [InlineData("Nadir", "RK78", "ICRF", "Issue", -9553)]
-    [InlineData("Prograde", "VV", "ICRF", "Leo", -9554)]
     [InlineData("Lvlh", "RK78", "ECLIPJ2000", "Leo", -9555)]
-    [InlineData("InstrumentTriad", "VV", "ECLIPJ2000", "Leo", -9556)]
     public void TheRead_IsTheLawOnTheSolution(string law, string integrator, string frame, string orbit, int naifId)
     {
         var c = orbit == "Issue" ? Issue : Leo;

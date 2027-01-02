@@ -81,7 +81,7 @@ public class ForeignInstrumentTests
 
     private static PropagationOptions Options(CelestialBody earth, string integrator) => new()
     {
-        Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : RK78IntegratorOptions.Default,
+        Integrator = RK78IntegratorOptions.Default,
         ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
     };
 
@@ -124,13 +124,9 @@ public class ForeignInstrumentTests
 
     [Theory]
     [InlineData("Pointing", "RK78")]
-    [InlineData("Pointing", "VV")]
     [InlineData("Triad", "RK78")]
-    [InlineData("Triad", "VV")]
     [InlineData("TriadPrimary", "RK78")]
-    [InlineData("TriadPrimary", "VV")]
     [InlineData("TriadSecondary", "RK78")]
-    [InlineData("TriadSecondary", "VV")]
     public void ThePropagatorConstructor_RefusesAChainWithAnotherSpacecraftsInstrument(string form, string integrator)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
@@ -154,13 +150,9 @@ public class ForeignInstrumentTests
 
     [Theory]
     [InlineData("Pointing", "RK78")]
-    [InlineData("Pointing", "VV")]
     [InlineData("Triad", "RK78")]
-    [InlineData("Triad", "VV")]
     [InlineData("TriadPrimary", "RK78")]
-    [InlineData("TriadPrimary", "VV")]
     [InlineData("TriadSecondary", "RK78")]
-    [InlineData("TriadSecondary", "VV")]
     public void Propagate_RefusesAChainWithAnotherSpacecraftsInstrument(string form, string integrator)
     {
         // Arrange: a propagator built on a valid plan, the foreign attitude linked after it
@@ -200,7 +192,7 @@ public class ForeignInstrumentTests
         var attitude = AttitudeOf(form, spacecraft, spacecraft, engine);
 
         spacecraft.SetManeuvers(attitude);
-        spacecraft.Propagate(Window, Options(earth, "VV"));
+        spacecraft.Propagate(Window, Options(earth, "RK"));
 
         Assert.Equal([attitude], spacecraft.ExecutedManeuvers);
     }

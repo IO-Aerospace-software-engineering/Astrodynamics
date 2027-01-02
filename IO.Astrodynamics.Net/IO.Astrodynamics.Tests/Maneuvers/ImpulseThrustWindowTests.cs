@@ -133,17 +133,15 @@ public class ImpulseThrustWindowTests
     }
 
     /// <summary>
-    /// In a propagation, about the Earth (TT seconds) and the Moon (TDB seconds), in RK7(8) and Velocity-Verlet: the
+    /// In a propagation, about the Earth (TT seconds) and the Moon (TDB seconds): the
     /// thrust window of a burn of 2 039 m/s (x = 0.5) opens f dt before its event in seconds of the time argument, and
     /// the attitude chained after it activates at the end of its window, its gate; the impulse's attitude is recorded from
     /// the opening of its thrust window.
     /// </summary>
     [Theory]
-    [InlineData("RK", "Earth", -7511)]
-    [InlineData("VV", "Earth", -7512)]
-    [InlineData("RK", "Moon", -7513)]
-    [InlineData("VV", "Moon", -7514)]
-    public void Propagation_ThrustWindowOpensAtTheCentroid_AndGatesTheNextManeuver(string integrator, string central, int naifId)
+    [InlineData("Earth", -7511)]
+    [InlineData("Moon", -7513)]
+    public void Propagation_ThrustWindowOpensAtTheCentroid_AndGatesTheNextManeuver(string central, int naifId)
     {
         // Arrange
         bool earthCentred = central == "Earth";
@@ -163,9 +161,7 @@ public class ImpulseThrustWindowTests
         var window = new Window(Start, Start.AddSeconds(1800.0));
 
         // Act
-        var solution = integrator == "RK"
-            ? spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new CelestialItem[] { body }, CovariancePropagation = CovariancePropagationOptions.None })
-            : spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = new CelestialItem[] { body } });
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new CelestialItem[] { body }, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert: the event, the base of the segment after the impulse; the windows in seconds of the time argument
         var argument = solution.TimeArgument;
@@ -177,7 +173,7 @@ public class ImpulseThrustWindowTests
         double startError = argument.SecondsBetween(thrust.StartDate, tc) - lead * dt;
         double endError = argument.SecondsBetween(tc, thrust.EndDate) - (1.0 - lead) * dt;
         double gateError = (nadir.ManeuverWindow!.Value.StartDate - impulse.ManeuverWindow!.Value.EndDate).TotalSeconds;
-        _output.WriteLine($"MEASURE #335 {integrator} {central}: f = {lead:R}, dt = {dt:R} s, event {(tc - burn).TotalSeconds:E3} s from " +
+        _output.WriteLine($"MEASURE #335 {central}: f = {lead:R}, dt = {dt:R} s, event {(tc - burn).TotalSeconds:E3} s from " +
                           $"the burn epoch, start {startError:E3} s, end {endError:E3} s, gate {gateError:E3} s");
         Assert.True(System.Math.Abs(startError) <= 1.0e-7, $"start {startError:E3} s");
         Assert.True(System.Math.Abs(endError) <= 1.0e-7, $"end {endError:E3} s");

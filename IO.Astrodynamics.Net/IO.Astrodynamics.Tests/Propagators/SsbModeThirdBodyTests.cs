@@ -144,20 +144,15 @@ public class SsbModeThirdBodyTests
     /// of the coordinates.
     /// </summary>
     [Theory]
-    [InlineData("ECLIPJ2000", "VV")]
-    [InlineData("GALACTIC", "VV")]
-    [InlineData("ECLIPJ2000", "RK")]
-    [InlineData("GALACTIC", "RK")]
-    public void FrameTwins_EndTogether(string frameName, string integrator)
+    [InlineData("ECLIPJ2000")]
+    [InlineData("GALACTIC")]
+    public void FrameTwins_EndTogether(string frameName)
     {
         // Arrange
         var frame = frameName == "ECLIPJ2000" ? Frames.Frame.ECLIPJ2000 : Frames.Frame.GALACTIC;
-        int id = frameName == "ECLIPJ2000" ? -5763 : -5765;
-        if (integrator == "RK") id -= 10;
+        int id = frameName == "ECLIPJ2000" ? -5773 : -5775;
 
-        PropagationSolution Propagate(Frames.Frame f, int naifId) => integrator == "VV"
-            ? NewSpacecraft(SsbState(f), naifId).Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }, ThirdBodies = Bodies() })
-            : NewSpacecraft(SsbState(f), naifId).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, ThirdBodies = Bodies(), CovariancePropagation = CovariancePropagationOptions.None });
+        PropagationSolution Propagate(Frames.Frame f, int naifId) => NewSpacecraft(SsbState(f), naifId).Propagate(Window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 }, ThirdBodies = Bodies(), CovariancePropagation = CovariancePropagationOptions.None });
 
         // Act
         var twin = Propagate(frame, id);
@@ -165,13 +160,9 @@ public class SsbModeThirdBodyTests
 
         // Assert
         double apart = (FinalPosition(twin, frame) - FinalPosition(reference, Frames.Frame.ICRF)).Magnitude();
-        _output.WriteLine($"MEASURE {frameName} {integrator}: {apart:E3} m from the ICRF twin after 1 h ({Steps(twin)} and {Steps(reference)} steps)");
-        Assert.True(apart < (integrator == "VV" ? TwinApartVelocityVerlet : TwinApartRk78), $"{apart:E3} m");
+        _output.WriteLine($"MEASURE {frameName}: {apart:E3} m from the ICRF twin after 1 h ({Steps(twin)} and {Steps(reference)} steps)");
+        Assert.True(apart < TwinApartRk78, $"{apart:E3} m");
     }
-
-    /// <summary>Twice the worst with the fix, 6.187e-4 m (GALACTIC) on Linux x64, Windows x64 and macOS arm64 alike (CI run
-    /// 44225490669; 1.14 m on a85098d), rounded up.</summary>
-    private const double TwinApartVelocityVerlet = 1.3e-3;
 
     /// <summary>Twice the worst, 1.779e-3 m on macOS arm64 (ECLIPJ2000, 24 and 20 steps; 1.419e-3 m, 23 and 20 steps, on Linux x64 and
     /// Windows x64; CI of #902), rounded up: the

@@ -485,7 +485,7 @@ public partial class CentralBodyPropagator : PropagatorBase
     /// <see cref="IIntegrator.Initialize"/> by the caller between construction and <see cref="PropagatorBase.Propagate"/>
     /// has no effect on the run (#782, decision 23 of lot L4 of #668, decided by S. Guillet, 2026-11-22: before, a later
     /// one by the caller replaced it for the first segment, and with another observer or frame changed the run, under
-    /// both integrators). Before 11.0.0 the integrator was used as given, and one its caller had not initialized threw
+    /// RK7(8)). Before 11.0.0 the integrator was used as given, and one its caller had not initialized threw
     /// <see cref="NullReferenceException"/> at the first step.
     /// </para>
     /// <para>

@@ -54,13 +54,13 @@ public class MassDependentForcesTests
         return new Spacecraft(id, "MASS" + -id, mass, orbit, 3000.0, new Clock("mass" + -id, 65536), 10.0);
     }
 
-    private static IntegratorOptions IntegratorOptions(string kind) => kind == "RK"
+    private static RK78IntegratorOptions IntegratorOf(string kind) => kind == "RK"
         ? RK78IntegratorOptions.Default
-        : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) };
+        : new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(10.0) };
 
     private static PropagationOptions Options(string kind, string force) => new()
     {
-        Integrator = IntegratorOptions(kind),
+        Integrator = IntegratorOf(kind),
         AtmosphericDrag = force == "drag",
         SolarRadiationPressure = force == "srp",
         AlbedoRadiationPressure = force == "albedo",
@@ -101,7 +101,7 @@ public class MassDependentForcesTests
             default:
             {
                 // An integrator that holds its forces, the gravitation of the Earth and the force of the case
-                Integrator integrator = kind == "RK" ? new RK78Integrator() : new VVIntegrator(TimeSpan.FromSeconds(10.0));
+                Integrator integrator = kind == "RK" ? new RK78Integrator() : new RK78Integrator(10.0);
                 integrator.AddForce(new GravitationalAcceleration(earth));
                 integrator.AddForce(Force(force, spacecraft, earth));
                 var propagator = new CentralBodyPropagator(Window, spacecraft, integrator);
@@ -112,12 +112,12 @@ public class MassDependentForcesTests
 
     public static IEnumerable<object[]> Cases() =>
         from path in new[] { "Spacecraft.Propagate", "CentralBodyPropagator", "Integrator" }
-        from kind in new[] { "RK", "VV" }
+        from kind in new[] { "RK", "RKf10" }
         from force in new[] { "drag", "srp", "albedo", "thermal" }
         select new object[] { path, kind, force };
 
     /// <summary>
-    /// A dry mass of 0 without tank or payload: every path, both integrators and each force that divides by the mass
+    /// A dry mass of 0 without tank or payload: every path, the adaptive and the fixed-step RK7(8) and each force that divides by the mass
     /// refuse the run with <see cref="InvalidOperationException"/> naming the spacecraft, the mass and the force, before
     /// the re-arm, so that the state stored before the run is still there.
     /// </summary>
@@ -147,7 +147,6 @@ public class MassDependentForcesTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void AMassOf0_InSsbMode_WithDrag_Throws_BeforeAnythingChanges(string kind)
     {
         // Arrange
@@ -174,18 +173,15 @@ public class MassDependentForcesTests
     /// </summary>
     [Theory]
     [InlineData("RK", 0.0, 100.0, false)]
-    [InlineData("VV", 0.0, 100.0, false)]
     [InlineData("RK", 100.0, 0.0, false)]
-    [InlineData("VV", 100.0, 0.0, false)]
     [InlineData("RK", 100.0, 100.0, true)]
-    [InlineData("VV", 100.0, 100.0, true)]
     public void AnIntegratorWithAContext_IsCheckedAgainstTheMassOfItsContext(string kind, double contextMass,
         double spacecraftMass, bool propagated)
     {
         // Arrange
         var earth = NewEarth();
         var spacecraft = NewSpacecraft(earth, spacecraftMass);
-        Integrator integrator = kind == "RK" ? new RK78Integrator() : new VVIntegrator(TimeSpan.FromSeconds(10.0));
+        Integrator integrator = kind == "RK" ? new RK78Integrator() : new RK78Integrator(10.0);
         integrator.AddForce(new GravitationalAcceleration(earth));
         integrator.AddForce(new AtmosphericDrag(spacecraft, earth));
         integrator.EvaluateForcesWith(new ForceEvaluationContext(contextMass, 2.2, 1.0));
@@ -207,10 +203,9 @@ public class MassDependentForcesTests
         }
     }
 
-    /// <summary>A mass of 0 without a force that divides by it is propagated, on both integrators.</summary>
+    /// <summary>A mass of 0 without a force that divides by it is propagated.</summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void AMassOf0_WithoutAForceThatDividesByIt_IsPropagated(string kind)
     {
         // Arrange
@@ -232,11 +227,8 @@ public class MassDependentForcesTests
     /// </summary>
     [Theory]
     [InlineData("RK", "tank", true)]
-    [InlineData("VV", "tank", true)]
     [InlineData("RK", "payload", true)]
-    [InlineData("VV", "payload", true)]
     [InlineData("RK", "empty tank", false)]
-    [InlineData("VV", "empty tank", false)]
     public void TheMassAtTheStartOfTheRun_IsChecked(string kind, string component, bool propagated)
     {
         // Arrange
@@ -277,7 +269,6 @@ public class MassDependentForcesTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void Scenario_ASpacecraftOfMass0_WithDrag_Throws_BeforeAnythingRuns(string kind)
     {
         // Arrange
@@ -336,7 +327,6 @@ public class MassDependentForcesTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void Batch_TheTaskOfMass0_FailsAlone(string kind)
     {
         // Arrange
@@ -363,7 +353,6 @@ public class MassDependentForcesTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void MonteCarlo_ATemplateOfMass0_WithDrag_Throws_BeforeAnythingIsSampled(string kind)
     {
         // Arrange

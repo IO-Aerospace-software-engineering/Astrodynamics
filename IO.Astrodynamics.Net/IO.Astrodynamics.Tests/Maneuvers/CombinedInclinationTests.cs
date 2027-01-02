@@ -247,10 +247,6 @@ public class CombinedInclinationTests
     [InlineData("Earth", "RK78", 1e-3, 0.0, 0.3, 5.0, false)] // equatorial, its apogee at 1.3 rad from the x axis: no burn before 13.2.0
     [InlineData("Earth", "RK78", 0.1, 180.0, 2.0, 170.0, false)]
     [InlineData("Moon", "RK78", 0.01, 90.0, 0.4, 85.0, false)]
-    [InlineData("Earth", "VV", 1e-3, 51.6, 0.4, 51.1, false)]
-    [InlineData("Earth", "VV", 5e-3, 98.0, 3.5, 98.5, true)]
-    [InlineData("Earth", "VV", 1e-3, 0.0, 0.3, 5.0, false)]
-    [InlineData("Moon", "VV", 0.01, 90.0, 0.4, 85.0, false)]
     public void APropagation_GivesTheInclination(string center, string integrator, double e, double inclination, double periapsisArgument, double target,
         bool ecliptic)
     {
@@ -267,7 +263,7 @@ public class CombinedInclinationTests
 
         var solution = spacecraft.Propagate(new Window(Start, TimeSpan.FromSeconds(1.2 * period)), new PropagationOptions
         {
-            Integrator = integrator == "RK78" ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(5.0) }
+            Integrator = RK78IntegratorOptions.Default
         });
 
         var after = solution.GetStateVector(Assert.Single(solution.Maneuvers).Epoch);

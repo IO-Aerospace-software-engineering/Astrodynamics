@@ -24,7 +24,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers;
 
 /// <summary>
 /// The exception of a burn at a date that can no longer be executed (#1079): what it gives in each case, about the Earth
-/// (whose runs count TT seconds) and the Moon (TDB seconds), with both integrators, through a scenario, a batch and a Monte
+/// (whose runs count TT seconds) and the Moon (TDB seconds), with RK7(8), through a scenario, a batch and a Monte
 /// Carlo campaign. The expected windows come from the rocket equation, the messages are those of 13.1.0 but two.
 /// </summary>
 public class MissedManeuverExceptionTests
@@ -39,10 +39,10 @@ public class MissedManeuverExceptionTests
         TestKernels.EnsureSolarSystem();
     }
 
-    public static IEnumerable<object[]> Runs() => from body in new[] { 399, 301 } from verlet in new[] { false, true } select new object[] { body, verlet };
+    public static IEnumerable<object[]> Runs() => from body in new[] { 399, 301 } from fixedStep in new[] { false, true } select new object[] { body, fixedStep };
 
-    private static PropagationOptions Options(bool verlet) => verlet
-        ? new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) } }
+    private static PropagationOptions Options(bool fixedStep) => fixedStep
+        ? new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(60.0) } }
         : new PropagationOptions();
 
     private static Spacecraft Craft(int naifId, int body = 399)
@@ -82,9 +82,9 @@ public class MissedManeuverExceptionTests
 
     [Theory]
     [MemberData(nameof(Runs))]
-    public void ADateBeforeTheStart(int body, bool verlet)
+    public void ADateBeforeTheStart(int body, bool fixedStep)
     {
-        var error = Missed(Craft(-77101, body), Options(verlet), Burn(-10.0));
+        var error = Missed(Craft(-77101, body), Options(fixedStep), Burn(-10.0));
         Assert.Equal(MissedManeuverReason.DateBeforeStart, error.Reason);
         Assert.Null(error.BlockingManeuver);
         Assert.Null(error.BlockingWindowEnd);
@@ -94,29 +94,28 @@ public class MissedManeuverExceptionTests
 
     [Theory]
     [MemberData(nameof(Runs))]
-    public void ADateInsideTheWindowOfTheManeuverBefore(int body, bool verlet)
+    public void ADateInsideTheWindowOfTheManeuverBefore(int body, bool fixedStep)
     {
         // The hold of an attitude; that of the attitude right before it, whatever stands before
         var nadir = new NadirAttitude(Start, TimeSpan.FromHours(1.0));
-        Covered(Missed(Craft(-77102, body), Options(verlet), nadir, Burn(600.0)), nadir, 3600.0);
+        Covered(Missed(Craft(-77102, body), Options(fixedStep), nadir, Burn(600.0)), nadir, 3600.0);
         var second = new ZenithAttitude(At(400.0), TimeSpan.FromSeconds(300.0));
-        Covered(Missed(Craft(-77102, body), Options(verlet), new NadirAttitude(Start), second, Burn(600.0)), second, 700.0);
+        Covered(Missed(Craft(-77102, body), Options(fixedStep), new NadirAttitude(Start), second, Burn(600.0)), second, 700.0);
 
-        // The hold of a burn, counted from the start of its thrust, and a plan out of order. Velocity-Verlet burns at the end of
-        // a step, here on the date
+        // The hold of a burn, counted from the start of its thrust, and a plan out of order
         var burn = Burn(600.0, 300.0);
-        Covered(Missed(Craft(-77102, body), Options(verlet), burn, Burn(700.0)), burn, 900.0 - Lead());
+        Covered(Missed(Craft(-77102, body), Options(fixedStep), burn, Burn(700.0)), burn, 900.0 - Lead());
         burn = Burn(1200.0, 300.0);
-        Covered(Missed(Craft(-77102, body), Options(verlet), burn, Burn(600.0)), burn, 1500.0 - Lead());
+        Covered(Missed(Craft(-77102, body), Options(fixedStep), burn, Burn(600.0)), burn, 1500.0 - Lead());
         return;
 
         void Covered(MissedManeuverException error, Maneuver.Maneuver blocking, double end)
         {
             Assert.Equal(MissedManeuverReason.PrecedingWindowEndsAfterDate, error.Reason);
             Assert.Same(blocking, error.BlockingManeuver);
-            // The label in the scale of the date; TDB - TT moves by 1e-7 s at most over these windows, Velocity-Verlet a step late
+            // The label in the scale of the date; TDB - TT moves by 1e-7 s at most over these windows
             Assert.Equal(TimeScale.UTC, error.BlockingWindowEnd!.Value.Scale);
-            Assert.InRange((error.BlockingWindowEnd.Value - At(end)).TotalSeconds, -2e-6, verlet && blocking is DeltaVManeuver ? 1.0 + 2e-6 : 2e-6);
+            Assert.InRange((error.BlockingWindowEnd.Value - At(end)).TotalSeconds, -2e-6, 2e-6);
             // True whether the date is inside that window or before it, as in a plan out of order
             Assert.EndsWith($"can no longer be executed: the window of the {blocking.GetType().Name} before it in the plan ends after its date, at " +
                             $"{error.BlockingWindowEnd}. Shorten the hold or the burn of that maneuver, order the plan by date, or move the date.", error.Message);
@@ -125,7 +124,7 @@ public class MissedManeuverExceptionTests
 
     [Theory]
     [MemberData(nameof(Runs))]
-    public void ADateBeforeTheApsisBurnBeforeIt_IsNotSaidInsideItsWindow(int body, bool verlet)
+    public void ADateBeforeTheApsisBurnBeforeIt_IsNotSaidInsideItsWindow(int body, bool fixedStep)
     {
         // A plan out of order whose first maneuver has no date: the burn of an apogee, half a period after the perigee of the
         // start, long after the date of the second
@@ -138,7 +137,7 @@ public class MissedManeuverExceptionTests
         spacecraft.SetInitialOrbitalParameters(new StateVector(new Vector3(perigee, 0.0, 0.0),
             new Vector3(0.0, 0.7 * speed, System.Math.Sqrt(0.51) * speed), center, Start, Frames.Frame.ICRF));
         var apsis = new PerigeeHeightManeuver(perigee + 2.0e4);
-        var error = Missed(spacecraft, Options(verlet), apsis, Burn(600.0));
+        var error = Missed(spacecraft, Options(fixedStep), apsis, Burn(600.0));
         Assert.Equal(MissedManeuverReason.PrecedingWindowEndsAfterDate, error.Reason);
         Assert.Same(apsis, error.BlockingManeuver);
         // The rest of a burn of a few m/s, at 0.5 kg/s
@@ -150,14 +149,14 @@ public class MissedManeuverExceptionTests
 
     [Theory]
     [MemberData(nameof(Runs))]
-    public void ADateBehindAManeuverThatWasNotExecuted(int body, bool verlet)
+    public void ADateBehindAManeuverThatWasNotExecuted(int body, bool fixedStep)
     {
         // The first maneuver that was not executed, not the one right before the burn
         var late = new NadirAttitude(At(3.0 * 3600.0));
-        Waited(Missed(Craft(-77103, body), Options(verlet), late, new ZenithAttitude(Start), Burn(600.0)), late);
+        Waited(Missed(Craft(-77103, body), Options(fixedStep), late, new ZenithAttitude(Start), Burn(600.0)), late);
         double radius = body == 399 ? 6.9e6 : 1.85e6;
         var perigee = new PerigeeHeightManeuver(radius, minEpoch: At(7190.0));
-        Waited(Missed(Craft(-77103, body), Options(verlet), perigee, Burn(600.0)), perigee);
+        Waited(Missed(Craft(-77103, body), Options(fixedStep), perigee, Burn(600.0)), perigee);
         return;
 
         void Waited(MissedManeuverException error, Maneuver.Maneuver blocking)
@@ -173,7 +172,7 @@ public class MissedManeuverExceptionTests
 
     [Theory]
     [MemberData(nameof(Runs))]
-    public void ASecondBurnAtTheEnd_NamesTheFirstOne(int body, bool verlet)
+    public void ASecondBurnAtTheEnd_NamesTheFirstOne(int body, bool fixedStep)
     {
         // Burns of a few milliseconds, within the 4 ms a date accepts: the first leaves no time to search for the second, and
         // the message named the integrator (review of #1080). A hold that ends at the end does not prevent a burn (#1085).
@@ -186,7 +185,7 @@ public class MissedManeuverExceptionTests
         MissedManeuverException error;
         try
         {
-            var solution = spacecraft.Propagate(TwoHours, Options(verlet));
+            var solution = spacecraft.Propagate(TwoHours, Options(fixedStep));
             Assert.Equal([first, second], solution.Maneuvers.Select(x => x.Definition));
             Assert.All(solution.Maneuvers, x => Assert.Equal(0.005, x.DeltaV.Magnitude(), 1e-12));
             return;
@@ -223,7 +222,7 @@ public class MissedManeuverExceptionTests
 
         CentralBodyPropagator Propagator()
         {
-            var inner = new VVIntegrator(TimeSpan.FromSeconds(60.0));
+            var inner = new RK78Integrator(60.0);
             inner.AddForce(new GravitationalAcceleration((CelestialItem)spacecraft.InitialOrbitalParameters.Observer));
             return new CentralBodyPropagator(TwoHours, spacecraft, new Gateless(inner));
         }

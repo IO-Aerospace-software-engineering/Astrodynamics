@@ -82,7 +82,7 @@ public class ManeuverInferenceTests
 
     private static PropagationOptions Options(CelestialBody earth, string integrator, bool ssb = false) => new()
     {
-        Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
+        Integrator = new RK78IntegratorOptions(),
         ThirdBodies = ssb ? [earth, new CelestialBody(Stars.Sun, Frame.ICRF, S)] : [earth],
         CovariancePropagation = CovariancePropagationOptions.None
     };
@@ -147,11 +147,10 @@ public class ManeuverInferenceTests
     // The largest angle between the axes two rotations give (the sign of a quaternion is free)
     // Measured by the CI of #820 at 5d97c750 (2026-11-25), identical on Linux x64, Windows x64 and macOS arm64, each threshold twice the worst rounded up at the second digit:
     // - the front along the velocity of a plan of attitudes only, read on the attitude every 60 s,
-    //   3.004e-11 rad (RK7(8)) and 3.005e-11 rad (Velocity-Verlet);
-    // - the SSB pointing, the boresight to the Moon, 2.058e-16 rad on both integrators;
-    // - the SSB user attitude, the front to the position from the Earth, 1.684e-16 rad (RK7(8)), 6.603e-17 rad
-    //   (Velocity-Verlet);
-    // - the SSB TRIAD, the recorded attitude to the law, 0 rad on both, held at the pointing's bound, the rounding of one
+    //   3.004e-11 rad;
+    // - the SSB pointing, the boresight to the Moon, 2.058e-16 rad;
+    // - the SSB user attitude, the front to the position from the Earth, 1.684e-16 rad;
+    // - the SSB TRIAD, the recorded attitude to the law, 0 rad, held at the pointing's bound, the rounding of one
     //   direction.
     private const double AttitudesOnlyThreshold = 6.1e-11;
     private const double SsbPointingThreshold = 4.2e-16;
@@ -186,7 +185,6 @@ public class ManeuverInferenceTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void NullBeforeARun_ResolvedAfterIt_AndTheRunIsThatOfTheExplicitValues(string integrator)
     {
         var earth = Earth();
@@ -332,7 +330,6 @@ public class ManeuverInferenceTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void APlanOfAttitudesOnly_RunsOnASpacecraftWithoutTankOrEngine(string integrator)
     {
         var earth = Earth();
@@ -440,16 +437,11 @@ public class ManeuverInferenceTests
 
     [Theory]
     [InlineData("UserTarget", "RK")]
-    [InlineData("UserTarget", "VV")]
     [InlineData("DerivedCelestialTarget", "RK")]
     [InlineData("UserAttitude", "RK")]
-    [InlineData("UserAttitude", "VV")]
     [InlineData("UserTriadSubclass", "RK")]
-    [InlineData("UserTriadSubclass", "VV")]
     [InlineData("UserPointingSubclass", "RK")]
-    [InlineData("UserPointingSubclass", "VV")]
     [InlineData("OrbitalDirection", "RK")]
-    [InlineData("Nadir", "VV")]
     [InlineData("PointingAtAnOrbitalDirection", "RK")]
     public void SsbMode_ALawThatReadsItsCentre_GivenNone_ThrowsInTheConstructorAndInPropagate(string law, string integrator)
     {
@@ -473,10 +465,7 @@ public class ManeuverInferenceTests
 
     [Theory]
     [InlineData("UserTarget", "RK")]
-    [InlineData("UserTarget", "VV")]
     [InlineData("UserAttitude", "RK")]
-    [InlineData("UserAttitude", "VV")]
-    [InlineData("PointingAtAnOrbitalDirection", "VV")]
     public void SsbMode_ALawThatReadsItsCentre_GivenIt_Runs(string law, string integrator)
     {
         var earth = Earth();
@@ -502,7 +491,6 @@ public class ManeuverInferenceTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void SsbMode_ATriadOfCelestialTargetsOnly_GivenNoCentre_TakesTheCentralBodyOfTheRun(string integrator)
     {
         var earth = Earth();
@@ -532,7 +520,6 @@ public class ManeuverInferenceTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void SsbMode_APointingAtACelestialTarget_GivenNoCentre_TakesTheCentralBodyOfTheRun(string integrator)
     {
         var earth = Earth();

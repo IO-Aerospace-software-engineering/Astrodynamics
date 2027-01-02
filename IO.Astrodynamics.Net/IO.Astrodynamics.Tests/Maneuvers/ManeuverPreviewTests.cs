@@ -62,9 +62,9 @@ public class ManeuverPreviewTests
         return spacecraft;
     }
 
-    private static PropagationOptions Options(CelestialBody earth, string integrator = "VV") => new()
+    private static PropagationOptions Options(CelestialBody earth, string integrator = "RK") => new()
     {
-        Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
+        Integrator = integrator == "RK" ? RK78IntegratorOptions.Default : throw new ArgumentOutOfRangeException(nameof(integrator)),
         ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
     };
 
@@ -132,7 +132,6 @@ public class ManeuverPreviewTests
 
     /// <summary>A preview after a finished run changes nothing the run left (#802: the public TryExecute took the fuel).</summary>
     [Theory]
-    [InlineData("VV")]
     [InlineData("RK")]
     public void ComputeDeltaV_AfterARun_ChangesNothing(string integrator)
     {
@@ -333,7 +332,6 @@ public class ManeuverPreviewTests
     /// clears the node and the crossing direction, as a fresh maneuver's (before, the direction of the last node stayed).
     /// </summary>
     [Theory]
-    [InlineData("VV")]
     [InlineData("RK")]
     public void PlaneAlignment_TheReArm_ClearsTheCrossingDirection(string integrator)
     {
@@ -361,7 +359,6 @@ public class ManeuverPreviewTests
     /// does not reach it (decision 51; before, the hold the burn computed was left for good).
     /// </summary>
     [Theory]
-    [InlineData("VV")]
     [InlineData("RK")]
     public void Phasing_TheHold_IsTheLastRunsValue(string integrator)
     {
@@ -455,7 +452,6 @@ public class ManeuverPreviewTests
     /// holds there (the migration of <c>Attitude.StateOrientation</c>, removed by decision 52).
     /// </summary>
     [Theory]
-    [InlineData("VV")]
     [InlineData("RK")]
     public void ComputeStateOrientation_IsTheRecordAtTheActivation(string integrator)
     {
