@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using IO.Astrodynamics.Math;
 
 namespace IO.Astrodynamics.Ssa;
@@ -15,7 +16,8 @@ namespace IO.Astrodynamics.Ssa;
 /// Nothing is assumed of the encounter: neither a straight motion, nor a fixed uncertainty, nor a meeting near the closest
 /// approach of the mean orbits. The whole approach is scanned for the dates where the two may meet, which can be several
 /// when they stay together, and minutes away from the closest approach when the uncertainty bends with the orbit. The
-/// integral is then cut around each, and its panels halved until it settles.
+/// integral is then cut around each, and its panels halved until it settles. A survey is the same with coarser grids, for the
+/// searches that compare many uncertainties.
 /// </remarks>
 internal sealed class ExpectedCollisions
 {
@@ -26,7 +28,7 @@ internal sealed class ExpectedCollisions
     private const double LargestError = 1.0e-3;
 
     // The same two when a search only compares its values
-    private const double ToleranceOfASurvey = 1.0e-2;
+    private const double ToleranceOfASurvey = 2.0e-3;
     private const double LargestErrorOfASurvey = 0.2;
 
     private const int MaximumPanels = 400;
@@ -38,6 +40,16 @@ internal sealed class ExpectedCollisions
 
     // A density this far below the greatest, in units of −2 ln, adds nothing
     private const double Negligible = 60.0;
+    private const double NegligibleInASurvey = 20.0;
+
+    // The error of the date of a meeting, as a share of the interval of the scan where it is
+    private const double DateTolerance = 1.0e-7;
+    private const double DateToleranceOfASurvey = 1.0e-3;
+
+    // A least of the scan this far, in units of −2 ln, is no meeting by itself: a survey follows the straight motion from it, a few
+    // steps at most, and looks for the date only when that leads nearer
+    private const double Far = 1.0e4;
+    private const int StepsFromFar = 5;
 
     // The half-width of the first panels around a meeting, in sigmas of the density in time
     private const double Reach = 5.0;
@@ -49,17 +61,23 @@ internal sealed class ExpectedCollisions
     private readonly double _period;
     private readonly double _before;
     private readonly double _after;
+    private readonly bool _survey;
     private readonly double _tolerance;
     private readonly double _largestError;
+    private readonly double _negligible;
+    private readonly CancellationToken _cancellation;
     private bool _unsettled;
 
-    private ExpectedCollisions(CollisionRate rate, double period, double before, double after, bool survey)
+    private ExpectedCollisions(CollisionRate rate, double period, ApproachSpan span, bool survey, CancellationToken cancellation)
     {
-        (_tolerance, _largestError) = survey ? (ToleranceOfASurvey, LargestErrorOfASurvey) : (Tolerance, LargestError);
+        _survey = survey;
+        (_tolerance, _largestError, _negligible) = survey
+            ? (ToleranceOfASurvey, LargestErrorOfASurvey, NegligibleInASurvey)
+            : (Tolerance, LargestError, Negligible);
         _rate = rate;
         _period = period;
-        _before = before;
-        _after = after;
+        (_before, _after) = span;
+        _cancellation = cancellation;
     }
 
     /// <summary>The expected number of collisions, at most 1; null when it could not be computed.</summary>
@@ -80,47 +98,68 @@ internal sealed class ExpectedCollisions
     /// <param name="radius">The sum of the two radii, in m.</param>
     /// <param name="before">The seconds before the closest approach that the two-body motion holds for, a burn for instance.</param>
     /// <param name="after">The seconds after it.</param>
+    /// <param name="cancellation">Stops the computation.</param>
     internal static ExpectedCollisions Of(OrbitUncertainty first, OrbitUncertainty second, double radius,
-        double before = double.PositiveInfinity, double after = double.PositiveInfinity)
-    {
-        var collisions = Prepare(first, second, radius, before, after);
-        collisions.Integrate();
-        return collisions;
-    }
+        double before = double.PositiveInfinity, double after = double.PositiveInfinity, CancellationToken cancellation = default) =>
+        Integrated(Prepare(first, second, radius, before, after, false, cancellation));
 
     /// <summary>
-    /// The same to about 1 % and several times cheaper, for a search that compares its values; null when it could not be computed.
+    /// The same over an approach already known, for a search whose uncertainties all have one.
     /// </summary>
-    internal static double? Survey(OrbitUncertainty first, OrbitUncertainty second, double radius, double before, double after)
-    {
-        var collisions = Prepare(first, second, radius, before, after, true);
-        collisions.Integrate();
-        return collisions.Value;
-    }
+    internal static ExpectedCollisions Of(OrbitUncertainty first, OrbitUncertainty second, double radius, ApproachSpan approach,
+        CancellationToken cancellation = default) =>
+        Integrated(Prepare(first, second, radius, approach, false, cancellation));
 
     /// <summary>
-    /// The dates where the two may meet, as <see cref="Of"/> finds them before it integrates.
+    /// The same to some thousandths and many times cheaper, for a search that compares its values; null when it could not be computed.
     /// </summary>
-    internal static IReadOnlyList<double> MeetingsOf(OrbitUncertainty first, OrbitUncertainty second, double radius, double before, double after)
+    internal static double? Survey(OrbitUncertainty first, OrbitUncertainty second, double radius, double before, double after,
+        CancellationToken cancellation = default) =>
+        Integrated(Prepare(first, second, radius, before, after, true, cancellation)).Value;
+
+    /// <summary>
+    /// The same over an approach already known.
+    /// </summary>
+    internal static double? Survey(OrbitUncertainty first, OrbitUncertainty second, double radius, ApproachSpan approach,
+        CancellationToken cancellation = default) =>
+        Integrated(Prepare(first, second, radius, approach, true, cancellation)).Value;
+
+    /// <summary>
+    /// The dates where the two may meet, as <see cref="Of(OrbitUncertainty, OrbitUncertainty, double, double, double, CancellationToken)"/>
+    /// finds them before it integrates.
+    /// </summary>
+    internal static IReadOnlyList<double> MeetingsOf(OrbitUncertainty first, OrbitUncertainty second, double radius, double before, double after,
+        CancellationToken cancellation = default)
     {
-        var collisions = Prepare(first, second, radius, before, after);
+        var collisions = Prepare(first, second, radius, before, after, false, cancellation);
         return collisions.Meetings(collisions.Scan()).ConvertAll(meeting => meeting.Seconds);
     }
 
     /// <summary>
-    /// The dates read over the approach to look for the meetings.
+    /// The dates read over the approach to look for the meetings, from its start to its end, the closest one among them.
     /// </summary>
-    internal static IReadOnlyList<double> DatesOf(OrbitUncertainty first, OrbitUncertainty second, double radius, double before, double after) =>
-        Prepare(first, second, radius, before, after).Scan().ConvertAll(sample => sample.Seconds);
+    internal static IReadOnlyList<double> DatesOf(OrbitUncertainty first, OrbitUncertainty second, double radius, double before, double after,
+        CancellationToken cancellation = default) =>
+        Prepare(first, second, radius, before, after, false, cancellation).Scan().ConvertAll(sample => sample.Seconds);
+
+    private static ExpectedCollisions Integrated(ExpectedCollisions collisions)
+    {
+        collisions.Integrate();
+        return collisions;
+    }
 
     private static ExpectedCollisions Prepare(OrbitUncertainty first, OrbitUncertainty second, double radius, double before, double after,
-        bool survey = false)
+        bool survey, CancellationToken cancellation)
     {
         var rate = new CollisionRate(first, second, radius, survey);
         var (farthestBefore, farthestAfter) = Approach(first, second, rate.StraightMeeting());
-        return new ExpectedCollisions(rate, System.Math.Min(first.Period, second.Period), -System.Math.Min(farthestBefore, System.Math.Max(before, 0.0)),
-            System.Math.Min(farthestAfter, System.Math.Max(after, 0.0)), survey);
+        var span = new ApproachSpan(-System.Math.Min(farthestBefore, System.Math.Max(before, 0.0)), System.Math.Min(farthestAfter, System.Math.Max(after, 0.0)));
+        return new ExpectedCollisions(rate, System.Math.Min(first.Period, second.Period), span, survey, cancellation);
     }
+
+    private static ExpectedCollisions Prepare(OrbitUncertainty first, OrbitUncertainty second, double radius, ApproachSpan approach, bool survey,
+        CancellationToken cancellation) =>
+        new(new CollisionRate(first, second, radius, survey), System.Math.Min(first.Period, second.Period), approach, survey, cancellation);
 
     /// <summary>
     /// The seconds from the closest approach back to the farthest point before it, and on to the farthest after it, half an
@@ -246,6 +285,7 @@ internal sealed class ExpectedCollisions
         var scan = new List<Sample>();
         void Add(double seconds)
         {
+            _cancellation.ThrowIfCancellationRequested();
             double center = _rate.Read(seconds);
             _rate.Keep(seconds);
             scan.Add(new Sample(seconds, center, center + _rate.SquaredDistanceToSphere - _rate.SquaredDistance));
@@ -260,7 +300,8 @@ internal sealed class ExpectedCollisions
                 step = System.Math.Min(step * Growth, LongestStep * _period);
             }
 
-            if (limit > 0.0)
+            // The closest approach too when nothing comes before it
+            if (limit > 0.0 || side < 0)
             {
                 Add(side * limit);
             }
@@ -275,10 +316,13 @@ internal sealed class ExpectedCollisions
     private List<Candidate> Meetings(List<Sample> scan)
     {
         var meetings = new List<Candidate>();
+        double tolerance = _survey ? DateToleranceOfASurvey : DateTolerance;
+        bool mayBeFar = _survey && scan.Exists(sample => sample.AtCenter < Far);
         void Least(Func<Sample, double> distance, Func<double, double> read, bool crossings)
         {
             for (int i = 0; i < scan.Count; i++)
             {
+                _cancellation.ThrowIfCancellationRequested();
                 double here = distance(scan[i]);
                 if (!double.IsFinite(here) || i > 0 && distance(scan[i - 1]) < here || i + 1 < scan.Count && distance(scan[i + 1]) <= here)
                 {
@@ -286,7 +330,13 @@ internal sealed class ExpectedCollisions
                 }
 
                 double low = scan[System.Math.Max(i - 1, 0)].Seconds, high = scan[System.Math.Min(i + 1, scan.Count - 1)].Seconds;
-                double seconds = Brent.Minimize(read, low, high, 1.0e-7 * (high - low), out double least);
+                if (mayBeFar && here > Far && !LeadsToAMeeting(read, scan[i].Seconds, low, high))
+                {
+                    meetings.Add(new Candidate(scan[i].Seconds, DateToleranceOfASurvey * (high - low), scan[i].AtSphere));
+                    continue;
+                }
+
+                double seconds = Brent.Minimize(read, low, high, tolerance * (high - low), out double least);
                 if (!(least <= here))
                 {
                     (seconds, least) = (scan[i].Seconds, here);
@@ -310,7 +360,7 @@ internal sealed class ExpectedCollisions
         if (meetings.Count > 0)
         {
             double least = meetings.Min(meeting => meeting.AtSphere);
-            meetings.RemoveAll(meeting => meeting.AtSphere > least + Negligible);
+            meetings.RemoveAll(meeting => meeting.AtSphere > least + _negligible);
 
             // One of those found twice
             meetings.Sort((a, b) => a.Seconds.CompareTo(b.Seconds));
@@ -325,8 +375,8 @@ internal sealed class ExpectedCollisions
             // A date that could not be read, where the two could have met
             for (int i = 0; i < scan.Count; i++)
             {
-                _unsettled |= !double.IsFinite(scan[i].AtSphere) && (i > 0 && scan[i - 1].AtSphere < least + Negligible ||
-                                                                     i + 1 < scan.Count && scan[i + 1].AtSphere < least + Negligible);
+                _unsettled |= !double.IsFinite(scan[i].AtSphere) && (i > 0 && scan[i - 1].AtSphere < least + _negligible ||
+                                                                     i + 1 < scan.Count && scan[i + 1].AtSphere < least + _negligible);
             }
         }
         else
@@ -335,6 +385,34 @@ internal sealed class ExpectedCollisions
         }
 
         return meetings;
+    }
+
+    // Whether the straight motion from a date, a few times, leads to one where the two are near enough to count. An uncertainty hardly
+    // larger than the objects says nothing of it
+    private bool LeadsToAMeeting(Func<double, double> read, double seconds, double low, double high)
+    {
+        _rate.Read(seconds);
+        if (_rate.RadiusInSigmas > 0.5)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < StepsFromFar && _rate.Straight() is { } straight; i++)
+        {
+            double next = System.Math.Clamp(seconds - straight.Slope / straight.Stiffness, low, high);
+            if (System.Math.Abs(next - seconds) < DateToleranceOfASurvey * (high - low))
+            {
+                break;
+            }
+
+            seconds = next;
+            if (read(seconds) < Far)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Where the relative orbit goes into the sphere and out of it, around its nearest point
@@ -440,7 +518,7 @@ internal sealed class ExpectedCollisions
         void Cut(double seconds)
         {
             double distance = AtSphere(seconds);
-            cuts[seconds] = !double.IsFinite(distance) || distance < least + Negligible;
+            cuts[seconds] = !double.IsFinite(distance) || distance < least + _negligible;
         }
 
         Cut(_before);
@@ -484,30 +562,38 @@ internal sealed class ExpectedCollisions
 
     private readonly record struct Panel(double From, double To, double Value, double Error);
 
-    // The integral over a panel by the 21 points of Gauss and Kronrod, its error from the 10 of Gauss within them
+    // The integral over a panel by the points of Gauss and Kronrod, its error from those of Gauss within them
     private Panel Read(double from, double to)
     {
+        _cancellation.ThrowIfCancellationRequested();
+        var (abscissas, kronrodWeights, gaussWeights) = _survey ? SevenPoints : TwentyOnePoints;
+        int center = abscissas.Length - 1, count = 2 * center + 1;
         double half = 0.5 * (to - from), middle = 0.5 * (to + from), kronrod = 0.0, gauss = 0.0;
-        Span<double> values = stackalloc double[21];
-        for (int i = 0; i < 21; i++)
+        Span<double> values = stackalloc double[count];
+        for (int i = 0; i < count; i++)
         {
-            int k = i <= 10 ? i : 20 - i;
-            double abscissa = i <= 10 ? -KronrodAbscissas[k] : KronrodAbscissas[k];
+            int k = i <= center ? i : 2 * center - i;
+            double abscissa = i <= center ? -abscissas[k] : abscissas[k];
             values[i] = Rate(middle + half * abscissa);
-            kronrod += KronrodWeights[k] * values[i];
+            kronrod += kronrodWeights[k] * values[i];
             if (k % 2 == 1)
             {
-                gauss += GaussWeights[k / 2] * values[i];
+                gauss += gaussWeights[k / 2] * values[i];
             }
         }
 
-        double mean = 0.5 * kronrod, spread = 0.0;
-        for (int i = 0; i < 21; i++)
+        double difference = System.Math.Abs(kronrod - gauss);
+        if (_survey)
         {
-            spread += KronrodWeights[i <= 10 ? i : 20 - i] * System.Math.Abs(values[i] - mean);
+            return new Panel(from, to, half * kronrod, half * ShareOfTheDifference * difference);
         }
 
-        double difference = System.Math.Abs(kronrod - gauss);
+        double mean = 0.5 * kronrod, spread = 0.0;
+        for (int i = 0; i < count; i++)
+        {
+            spread += kronrodWeights[i <= center ? i : 2 * center - i] * System.Math.Abs(values[i] - mean);
+        }
+
         double error = spread > 0.0 ? spread * System.Math.Min(1.0, System.Math.Pow(200.0 * difference / spread, 1.5)) : difference;
         return new Panel(from, to, half * kronrod, half * error);
     }
@@ -519,25 +605,40 @@ internal sealed class ExpectedCollisions
         return _rate.IsSettled && _rate.SquaredDistanceToSphere < 1400.0 ? _rate.Flow() : 0.0;
     }
 
-    private static readonly double[] KronrodAbscissas =
-    [
-        0.995657163025808080735527280689003, 0.973906528517171720077964012084452, 0.930157491355708226001207180059508,
-        0.865063366688984510732096688423493, 0.780817726586416897063717578345042, 0.679409568299024406234327365114874,
-        0.562757134668604683339000099272694, 0.433395394129247190799265943165784, 0.294392862701460198131126603103866,
-        0.148874338981631210884826001129720, 0.0
-    ];
+    // The rules of Gauss and Kronrod, half of their symmetric points, the center last: the abscissas, the weights, and those of Gauss at
+    // the odd ones
+    private static readonly (double[] Abscissas, double[] Kronrod, double[] Gauss) TwentyOnePoints = (
+        [
+            0.995657163025808080735527280689003, 0.973906528517171720077964012084452, 0.930157491355708226001207180059508,
+            0.865063366688984510732096688423493, 0.780817726586416897063717578345042, 0.679409568299024406234327365114874,
+            0.562757134668604683339000099272694, 0.433395394129247190799265943165784, 0.294392862701460198131126603103866,
+            0.148874338981631210884826001129720, 0.0
+        ],
+        [
+            0.011694638867371874278064396062192, 0.032558162307964727478818972459390, 0.054755896574351996031381300244580,
+            0.075039674810919952767043140916190, 0.093125454583697605535065465083366, 0.109387158802297641899210590325805,
+            0.123491976262065851077958109585166, 0.134709217311473325928054001771707, 0.142775938577060080797094273138717,
+            0.147739104901338491374841515972068, 0.149445554002916905664936468389821
+        ],
+        [
+            0.066671344308688137593568809893332, 0.149451349150580593145871339694481, 0.219086362515982043995534934228163,
+            0.269266719309996355091226921569469, 0.295524224714752870173815619188769
+        ]);
 
-    private static readonly double[] KronrodWeights =
-    [
-        0.011694638867371874278064396062192, 0.032558162307964727478818972459390, 0.054755896574351996031381300244580,
-        0.075039674810919952767043140916190, 0.093125454583697605535065465083366, 0.109387158802297641899210590325805,
-        0.123491976262065851077958109585166, 0.134709217311473325928054001771707, 0.142775938577060080797094273138717,
-        0.147739104901338491374841515972068, 0.149445554002916905664936468389821
-    ];
+    private static readonly (double[] Abscissas, double[] Kronrod, double[] Gauss) SevenPoints = (
+        [0.960491268708020283423507092629080, 0.774596669241483377035853079956480, 0.434243749346802558002071502844628, 0.0],
+        [
+            0.104656226026467265193823857192073, 0.268488089868333440728569280666710, 0.401397414775962222905051818618432,
+            0.450916538658474142345110087045571
+        ],
+        [0.555555555555555555555555555555556, 0.888888888888888888888888888888889]);
 
-    private static readonly double[] GaussWeights =
-    [
-        0.066671344308688137593568809893332, 0.149451349150580593145871339694481, 0.219086362515982043995534934228163,
-        0.269266719309996355091226921569469, 0.295524224714752870173815619188769
-    ];
+    // The seven points are far more right than the three within them: what is counted of the difference of the two
+    private const double ShareOfTheDifference = 0.3;
 }
+
+/// <summary>
+/// The approach that a number of collisions is counted over, in seconds from the closest one: from its start, 0 or before, to its
+/// end, 0 or after.
+/// </summary>
+internal readonly record struct ApproachSpan(double From, double To);

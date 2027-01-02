@@ -726,7 +726,8 @@ S. Guillet, 2026-11-22): `Spacecraft.Propagate(window, options, cancellationToke
 `Spacecraft.PropagateBackward(start, options, cancellationToken)`,
 `Scenario.Simulate(options, cancellationToken)`, `IPropagator.Propagate(cancellationToken)` (`CentralBodyPropagator`
 and `TlePropagator`), `BatchPropagator.Propagate(…, cancellationToken)` and
-`MonteCarloPropagator.Propagate(config, [progress,] cancellationToken)`. No constructor, record or property holds a
+`MonteCarloPropagator.Propagate(config, [progress,] cancellationToken)`; the conjunction analysis too, since 14.0.0
+([Stop an analysis](conjunction-assessment.md#stop-an-analysis)). No constructor, record or property holds a
 token. The work is synchronous: the asynchronous members over it (`Spacecraft.PropagateAsync`, `Star.PropagateAsync`,
 `Scenario.SimulateAsync`, `BatchPropagator.PropagateAsync`, `MonteCarloPropagator.PropagateAsync`) are removed in
 11.0.0, and a caller that wants a task runs the call in one.

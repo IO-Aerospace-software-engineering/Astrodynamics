@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using IO.Astrodynamics.Math;
 
 namespace IO.Astrodynamics.Ssa;
@@ -72,6 +73,7 @@ internal sealed class ScaledMaximumSearch
     private readonly double _radius;
     private readonly double _before;
     private readonly double _after;
+    private readonly CancellationToken _cancellation;
     private readonly ApproximateCollisions _approximation;
     private double _smallestGain = SmallestGain;
     private bool _unread;
@@ -84,21 +86,23 @@ internal sealed class ScaledMaximumSearch
     /// <param name="radius">The sum of the two radii, in m.</param>
     /// <param name="before">The seconds before the closest approach that the two-body motion holds for.</param>
     /// <param name="after">The seconds after it.</param>
+    /// <param name="cancellation">Stops the search.</param>
     internal ScaledMaximumSearch(OrbitUncertainty first, OrbitUncertainty second, double radius,
-        double before = double.PositiveInfinity, double after = double.PositiveInfinity)
+        double before = double.PositiveInfinity, double after = double.PositiveInfinity, CancellationToken cancellation = default)
     {
         _first = first;
         _second = second;
         _radius = radius;
         _before = before;
         _after = after;
-        _approximation = new ApproximateCollisions(radius, before, after);
+        _cancellation = cancellation;
+        _approximation = new ApproximateCollisions(radius, before, after, cancellation);
     }
 
     /// <summary>Gets the number of values integrated, at the end of the search.</summary>
     internal int Integrals { get; private set; }
 
-    /// <summary>Gets the number of values surveyed to about 1 %, which are most of its cost.</summary>
+    /// <summary>Gets the number of values surveyed, which are most of its cost.</summary>
     internal int Surveys { get; private set; }
 
     /// <summary>Gets the number of estimates.</summary>
@@ -182,7 +186,7 @@ internal sealed class ScaledMaximumSearch
         foreach (var top in tops.Where(top => top.Value >= (1.0 - SurveyError) * tops.Max(other => other.Value)))
         {
             Integrals++;
-            best = ExpectedCollisions.Of(_first.Scaled(System.Math.Sqrt(top.W1)), _second.Scaled(System.Math.Sqrt(top.W2)), _radius, _before, _after).Value is { } value
+            best = ExpectedCollisions.Of(_first.Scaled(System.Math.Sqrt(top.W1)), _second.Scaled(System.Math.Sqrt(top.W2)), _radius, _before, _after, _cancellation).Value is { } value
                 ? System.Math.Max(best ?? value, value)
                 : null;
         }
@@ -193,11 +197,11 @@ internal sealed class ScaledMaximumSearch
     private static bool IsTrusted(double estimate, double value) =>
         System.Math.Max(estimate, value) < Nothing || estimate > value / LargestMisjudgment && estimate < value * LargestMisjudgment;
 
-    // The expected number of collisions to about 1 %
+    // The expected number of collisions, surveyed
     private double Survey(double w1, double w2)
     {
         Surveys++;
-        double? value = ExpectedCollisions.Survey(_first.Scaled(System.Math.Sqrt(w1)), _second.Scaled(System.Math.Sqrt(w2)), _radius, _before, _after);
+        double? value = ExpectedCollisions.Survey(_first.Scaled(System.Math.Sqrt(w1)), _second.Scaled(System.Math.Sqrt(w2)), _radius, _before, _after, _cancellation);
         _unread |= value is null;
         return value ?? 0.0;
     }

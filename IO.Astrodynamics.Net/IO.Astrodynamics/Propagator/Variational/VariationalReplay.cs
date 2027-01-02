@@ -2,6 +2,7 @@
 
 using System;
 using System.Linq;
+using System.Threading;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Propagator.Forces;
@@ -57,6 +58,7 @@ internal static class VariationalReplay
     /// <param name="end">The epoch the replay reaches: it stops at the end of the step that contains it.</param>
     /// <param name="initialCovariance">P0 in place of the covariance of the initial orbital parameters of
     /// <paramref name="participant"/> (a remediated one); null for that covariance.</param>
+    /// <param name="cancellation">Stops the replay, at each step.</param>
     /// <returns>A solution over the replayed steps, from which Φ, Ψ and P are read as from a propagation with
     /// <paramref name="options"/>.</returns>
     /// <exception cref="ArgumentException"><paramref name="options"/> put Φ and Ψ in the step control, which would change
@@ -64,7 +66,8 @@ internal static class VariationalReplay
     /// <exception cref="InvalidOperationException">The solution is not an RK7(8) propagation, already propagated the
     /// covariance, or does not reach <paramref name="end"/>; or P0 is rejected (<see cref="PropagatorBase.CreateCovarianceModel(ILocalizable, in Time, VariationalOptions, System.Nullable{IO.Astrodynamics.Math.Matrix})"/>).</exception>
     internal static PropagationSolution Replay(PropagationSolution solution, ILocalizable participant,
-        CovariancePropagationOptions options, in Time end, Math.Matrix? initialCovariance = null)
+        CovariancePropagationOptions options, in Time end, Math.Matrix? initialCovariance = null,
+        CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(solution);
         ArgumentNullException.ThrowIfNull(participant);
@@ -92,7 +95,7 @@ internal static class VariationalReplay
                 "A process noise adds uncertainty with time and cannot be propagated back in time, where the initial state is " +
                 "after the start of the propagation: give the covariance of the state without it.", nameof(options));
 
-        var run = new Part(solution, source, participant, options, initialCovariance);
+        var run = new Part(solution, source, participant, options, initialCovariance, cancellation);
         var replayed = new PropagationSolution
         {
             TimeArgument = solution.TimeArgument,
@@ -110,7 +113,7 @@ internal static class VariationalReplay
             var (entryY, entryQ) = run.Origin();
             if (solution.Carry is { } carry)
             {
-                var part = new Part(solution, carry.Dynamics, participant, options, initialCovariance);
+                var part = new Part(solution, carry.Dynamics, participant, options, initialCovariance, cancellation);
                 replayed.Carry = part.Replay(carry, entryY, entryQ, double.PositiveInfinity);
                 (entryY, entryQ) = part.ValuesAt(replayed.Carry.Integrated, double.PositiveInfinity, restart: false);
             }
@@ -124,7 +127,7 @@ internal static class VariationalReplay
                 if (segment.Dynamics is { } pastDynamics)
                 {
                     // The past, computed back from the start of the run: its values start from those there too
-                    replayed.AddSegment(new Part(solution, pastDynamics, participant, options, initialCovariance)
+                    replayed.AddSegment(new Part(solution, pastDynamics, participant, options, initialCovariance, cancellation)
                         .Replay(segment, entryY, entryQ, double.PositiveInfinity));
                     continue;
                 }
@@ -165,10 +168,12 @@ internal static class VariationalReplay
         private double[] _q0;
         private double[] _q1;
         private readonly double[] _jacobians;
+        private readonly CancellationToken _cancellation;
 
         internal Part(PropagationSolution solution, PropagationDynamics source, ILocalizable participant,
-            CovariancePropagationOptions options, Math.Matrix? initialCovariance)
+            CovariancePropagationOptions options, Math.Matrix? initialCovariance, CancellationToken cancellation)
         {
+            _cancellation = cancellation;
             _source = source;
             _variationalOptions = options.ToVariationalOptions(source.Forces);
             var covariance = PropagatorBase.CreateCovarianceModel(participant,
@@ -244,6 +249,7 @@ internal static class VariationalReplay
             {
                 foreach (var step in integrated.Steps)
                 {
+                    _cancellation.ThrowIfCancellationRequested();
                     copy.AddStep(step);
                     // The stage states of the accepted step, its first stage the acceleration it stored (#956)
                     _stepper.StepFromStartAcceleration(step.StartPosition, step.StartVelocity, step.StartAcceleration,

@@ -52,8 +52,15 @@ AAS 23-398, 2023).
   that can be imagined: one of the velocity too can give more in a slow encounter. Hiding either of the two covariances of
   the 53 encounters gave at least the probability each time. When the known uncertainty is long enough to bend with the orbit,
   the worst line is not that of the closest approach but of a date up to minutes away, at up to twice the probability: the
-  search reads the whole approach, and no node of a grid of dates and lengths was above it (`ExpectedCollisionsTests`, eight
-  encounters, the grid 0.02 % to 5 % below).
+  search reads the whole approach. On the 53 encounters, either covariance hidden, it is never more than 2.5 % below a
+  reading of every length and every date around it ([Validation](../guides/validation.md#against-real-encounters-of-nasa)).
+- **One covariance is missing and the two pass far from each other.** An object that nobody knows may always be badly known
+  enough, so this greatest probability decreases slowly with the distance, and says little beyond some tens of kilometres. Give
+  `ConjunctionAnalysisOptions.SingleCovarianceMaximumDistanceMeters` a distance, and an encounter whose miss is above it has no
+  probability, costs nothing, and carries `EncounterQualityFlags.BeyondSingleCovarianceMaximumDistance`. It is far, not unknown:
+  `Screen` ranks it below every encounter with a probability, and `EvaluateAvoidance` counts it as 0, where an encounter whose
+  probability could not be computed counts as 1. There is no distance by default, and it is never read when both covariances are
+  known.
 - **Both are missing.** There is no probability, and `CovarianceUnavailable` is raised.
 
 ### The 2D probability, by its name
@@ -322,6 +329,8 @@ Checked against the program of NASA on its 53 real encounters, and against colli
 | `AnalyzeAll(protectedSpacecraft, secondary, window)` | Return every detected conjunction in a window |
 | `EvaluateAvoidance(encounter, options)` | Generate impulsive avoidance options for an encounter, each judged on the riskiest approach left ([Avoidance Studies](avoidance.md)) |
 
+Each takes a `CancellationToken` as its last parameter ([Stop an analysis](#stop-an-analysis)).
+
 Each method has two families of overloads. Both refuse the protected spacecraft as its own secondary: a secondary
 with the NAIF identifier of the protected spacecraft throws `ArgumentException` naming `secondaryObject`, the rule by
 which `Screen` skips it ([#683](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/683): a miss
@@ -422,7 +431,9 @@ the grid of `AvoidanceSearchOptions` is the constraint ([Avoidance](avoidance.md
 `MaxEventSearchStep`, a `DefaultSecondaryHardBodyRadiusMeters` and a `LowRelativeSpeedThresholdMetersPerSecond` of
 its own, removed for `Analysis` (structuring choice 2 of #668, decided by S. Guillet, 2026-11-19).
 
-Results are ordered by descending collision probability, then by miss distance.
+Results are ordered by descending collision probability, then by miss distance. An encounter whose probability could not be
+computed comes first (14.0.0; last before, where `MaxResults` could drop it): nothing says that it is safe. Those without any
+covariance, or beyond `SingleCovarianceMaximumDistanceMeters`, come last.
 
 ## EncounterCase
 
@@ -511,6 +522,7 @@ The ages of the covariances are `ProtectedCovariance.Age` and `SecondaryCovarian
 | `CovariancePropagation` | `Covariance` mode, no noise, no consider parameter | Propagation of the covariance of the participants to TCA; `CovariancePropagationOptions.None` for the covariance held in RTN, null throwing `ArgumentNullException` in `init` (R06 of #668, structuring choice 3, decided by S. Guillet, 2026-11-19: null held it in RTN before 11.0.0, and is Auto in `PropagationOptions`). `StateTransitionOnly` and `IncludeInStepControl` are rejected (`ArgumentException`), as is a consider parameter whose force a propagated participant lacks |
 | `ComputeNonlinearityIndex` | false | Whether the non-linearity index of each propagated covariance is computed (12 STM propagations per participant) |
 | `NonlinearityIndexThreshold` | 1.0 | Index above which `NonlinearCovariancePropagation` is raised |
+| `SingleCovarianceMaximumDistanceMeters` | +∞ | Miss above which an encounter with one covariance only has no probability ([With one covariance, or none](#with-one-covariance-or-none)); above 0. Since 14.0.0 |
 
 `ConjunctionAnalysisOptions.Default` is `new ConjunctionAnalysisOptions()`, the one record of the settings of an analysis,
 read by `Analyze` and `AnalyzeAll` and contained in `ScreeningOptions.Analysis` and `AvoidanceSearchOptions.Analysis`
@@ -550,6 +562,52 @@ Console.WriteLine($"Pc {now:E2}, up to {couldReach:E2} if the orbits were better
   `tools/collision_probability/scaled_maximum_reference.py`); on five of the slow encounters of Alfano it is above every node
   of a grid of reduced covariances.
 
+## The probability with another size
+
+`CollisionProbability.WithRadius(encounter, combinedHardBodyRadiusMeters)` gives the probability that the analysis would have
+given with another combined radius, without doing it again: for a size that is assumed, or for one part of an object (14.0.0).
+With the radius of the encounter it is its `ProbabilityOfCollision`, bit for bit.
+
+```csharp
+// Inputs: encounter (EncounterCase)
+double assumed = encounter.CollisionRisk.CombinedHardBodyRadiusMeters;
+foreach (double radius in new[] { assumed / 2.0, assumed, 2.0 * assumed })
+{
+    Console.WriteLine($"{radius:F1} m: {CollisionProbability.WithRadius(encounter, radius):E2}");
+}
+```
+
+Use it rather than `CollisionProbability.Of` of `ProtectedState` and `SecondaryState`: these two states carry a covariance only
+when it was propagated to TCA, and say nothing of a burn that cuts the approach. It is null where the analysis gives no
+probability, and follows the same rules with one covariance only, the distance included.
+
+## Stop an analysis
+
+`Screen`, `Analyze`, `AnalyzeAll`, `EvaluateAvoidance` and the methods of `CollisionProbability` but `Foster2D` take a
+`CancellationToken` as their last parameter (14.0.0). Two objects that stay together can take seconds: a server whose user has
+gone, or that has a limit of time, stops there.
+
+```csharp
+// Inputs: protectedSpacecraft and secondarySpacecraft (Spacecraft), window (Window)
+var options = ConjunctionAnalysisOptions.Default with { SingleCovarianceMaximumDistanceMeters = 25_000.0 };
+using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+try
+{
+    var encounter = ConjunctionAssessment.Analyze(protectedSpacecraft, secondarySpacecraft, window, options, limit.Token);
+    var study = ConjunctionAssessment.EvaluateAvoidance(encounter, cancellationToken: limit.Token);
+    Console.WriteLine($"{encounter}: {study.Options.Count} burns");
+}
+catch (OperationCanceledException)
+{
+    Console.WriteLine("Stopped after 30 s");
+}
+```
+
+The token is read at each state of the search, at each step of the covariance, of the non-linearity index and of the
+trajectories after a burn, and in the integral of the probability: at most 128 evaluations of the atmosphere, of
+some 80,000, were made after a stop (`ConjunctionCancellationTests`). A stopped call throws `OperationCanceledException` with your token, gives
+no partial result and changes nothing on the spacecraft: call it again.
+
 ## Practical Limits
 
 - `CollisionProbability.Of(object1, object2, combinedHardBodyRadiusMeters)` gives the probability of two states at TCA, each with
@@ -558,6 +616,7 @@ Console.WriteLine($"Pc {now:E2}, up to {couldReach:E2} if the orbits were better
   at one instant, in one frame and about one observer (`ArgumentException` naming `object2` otherwise; a pair in another
   inertial frame converted to ICRF), the radius finite and above 0 (`ArgumentOutOfRangeException`); `Of` null when
   a covariance is missing, `FrisbeeMax` null without one and `ArgumentException` with both; `Foster2D` by the rules of `Of`.
+  They know no distance: `SingleCovarianceMaximumDistanceMeters` is of the analysis.
   `Cdm.ToEncounter` builds the encounter of a CDM at its TCA ([CDM](cdm.md#ingest)).
 - It counts the meetings: for two objects that meet, part and meet again in one approach it is above the probability
   that they meet at least once. It is never above 1.

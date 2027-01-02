@@ -76,10 +76,43 @@ internal static class ConjunctionAssessmentPage
         #endregion
     }
 
-    // docs/reference/conjunction-assessment.md, "Example"
-    internal static void Block03(Spacecraft protectedSpacecraft, Spacecraft secondarySpacecraft, Time epoch)
+    // docs/reference/conjunction-assessment.md, "The probability with another size"
+    internal static void Block03(EncounterCase encounter)
     {
         #region docs/reference/conjunction-assessment.md:3
+        // Inputs: encounter (EncounterCase)
+        double assumed = encounter.CollisionRisk.CombinedHardBodyRadiusMeters;
+        foreach (double radius in new[] { assumed / 2.0, assumed, 2.0 * assumed })
+        {
+            Console.WriteLine($"{radius:F1} m: {CollisionProbability.WithRadius(encounter, radius):E2}");
+        }
+        #endregion
+    }
+
+    // docs/reference/conjunction-assessment.md, "Stop an analysis"
+    internal static void Block04(Spacecraft protectedSpacecraft, Spacecraft secondarySpacecraft, Window window)
+    {
+        #region docs/reference/conjunction-assessment.md:4
+        // Inputs: protectedSpacecraft and secondarySpacecraft (Spacecraft), window (Window)
+        var options = ConjunctionAnalysisOptions.Default with { SingleCovarianceMaximumDistanceMeters = 25_000.0 };
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            var encounter = ConjunctionAssessment.Analyze(protectedSpacecraft, secondarySpacecraft, window, options, limit.Token);
+            var study = ConjunctionAssessment.EvaluateAvoidance(encounter, cancellationToken: limit.Token);
+            Console.WriteLine($"{encounter}: {study.Options.Count} burns");
+        }
+        catch (OperationCanceledException)
+        {
+            Console.WriteLine("Stopped after 30 s");
+        }
+        #endregion
+    }
+
+    // docs/reference/conjunction-assessment.md, "Example"
+    internal static void Block05(Spacecraft protectedSpacecraft, Spacecraft secondarySpacecraft, Time epoch)
+    {
+        #region docs/reference/conjunction-assessment.md:5
         // Inputs: protectedSpacecraft and secondarySpacecraft (Spacecraft), epoch (Time)
         var encounter = ConjunctionAssessment.Analyze(
             protectedSpacecraft,

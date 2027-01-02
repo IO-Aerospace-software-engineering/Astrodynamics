@@ -1876,8 +1876,11 @@ public partial class ConjunctionAssessmentTests
         Assert.NotNull(directKnownOnlyPc);
         Assert.True(maximumPc.Value >= directKnownOnlyPc.Value,
             $"Maximum Pc {maximumPc:E12} should bound direct known-only Pc {directKnownOnlyPc:E12}");
-        // The greatest over the lines of every date of the approach, the closest one among them, which is Frisbee's
-        Assert.InRange(encounter.CollisionRisk.ProbabilityOfCollision.Value / maximumPc.Value, 1.0, 1.001);
+        // The greatest over the lines of every date of the approach, the closest one among them, which is Frisbee's: 0.8 % above it
+        // here, for states 7 km from the center turn with the place of the unknown object (tools/collision_probability/unknown_line_reference.py)
+        // (the covariance there is the one given, not held in RTN from the start of the window: 7e-5)
+        Assert.InRange(maximumPc.Value / 3.144066e-5, 0.9998, 1.0002);
+        Assert.InRange(encounter.CollisionRisk.ProbabilityOfCollision.Value / 3.169648e-5, 0.998, 1.002);
     }
 
     [Fact]
