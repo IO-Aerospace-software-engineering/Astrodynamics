@@ -1,6 +1,7 @@
 // Copyright 2027. Sylvain Guillet (sylvain.guillet@tutamail.com)
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace IO.Astrodynamics.Ssa;
 
@@ -21,6 +22,7 @@ internal sealed class ApproximateCollisions
     private readonly double _radius;
     private readonly double _before;
     private readonly double _after;
+    private readonly CancellationToken _cancellation;
     private readonly List<double> _starts = [];
 
     /// <summary>
@@ -29,11 +31,13 @@ internal sealed class ApproximateCollisions
     /// <param name="radius">The sum of the two radii, in m.</param>
     /// <param name="before">The seconds before the closest approach that the two-body motion holds for.</param>
     /// <param name="after">The seconds after it.</param>
-    internal ApproximateCollisions(double radius, double before, double after)
+    /// <param name="cancellation">Stops an estimate.</param>
+    internal ApproximateCollisions(double radius, double before, double after, CancellationToken cancellation = default)
     {
         _radius = radius;
         _before = before;
         _after = after;
+        _cancellation = cancellation;
     }
 
     /// <summary>
@@ -42,7 +46,7 @@ internal sealed class ApproximateCollisions
     internal void Learn(OrbitUncertainty first, OrbitUncertainty second)
     {
         var known = Meetings(new CollisionRate(first, second, _radius), _starts).ToList();
-        foreach (double meeting in ExpectedCollisions.MeetingsOf(first, second, _radius, _before, _after))
+        foreach (double meeting in ExpectedCollisions.MeetingsOf(first, second, _radius, _before, _after, _cancellation))
         {
             if (!known.Exists(other => System.Math.Abs(other.Seconds - meeting) < other.Width))
             {
@@ -78,6 +82,7 @@ internal sealed class ApproximateCollisions
         var found = new List<(double Seconds, double Width)>();
         foreach (double start in starts)
         {
+            _cancellation.ThrowIfCancellationRequested();
             double seconds = start, previousSeconds = double.NaN, previousSlope = double.NaN;
             StraightEncounter? settled = null;
             rate.Restart();

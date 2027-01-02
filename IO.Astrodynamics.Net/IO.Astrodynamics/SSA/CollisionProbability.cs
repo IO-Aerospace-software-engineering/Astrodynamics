@@ -1,6 +1,7 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 using IO.Astrodynamics.Body;
 using System;
+using System.Threading;
 using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.OrbitalParameters;
 
@@ -29,6 +30,7 @@ public static class CollisionProbability
     /// <param name="object2">The state of object 2 at TCA, with its covariance.</param>
     /// <param name="combinedHardBodyRadiusMeters">The radius of the sphere that bounds both objects, in m, finite and
     /// above 0.</param>
+    /// <param name="cancellationToken">Stops the computation.</param>
     /// <returns>The probability; null when a state has no covariance (<see cref="FrisbeeMax"/> for one covariance), when a
     /// covariance is not one beyond the rounding of its terms, or when the integral does not settle: nothing says then that
     /// the encounter is safe.</returns>
@@ -47,12 +49,14 @@ public static class CollisionProbability
     /// <exception cref="ArgumentOutOfRangeException">The radius is not finite or not above 0.</exception>
     /// <exception cref="ArgumentException">The states are at two instants, in two frames or about two observers (named
     /// <paramref name="object2"/>).</exception>
-    public static double? Of(StateVector object1, StateVector object2, double combinedHardBodyRadiusMeters)
+    /// <exception cref="OperationCanceledException">The computation was stopped.</exception>
+    public static double? Of(StateVector object1, StateVector object2, double combinedHardBodyRadiusMeters,
+        CancellationToken cancellationToken = default)
     {
         (object1, object2) = Checked(object1, object2, combinedHardBodyRadiusMeters);
         return object1.Covariance is null || object2.Covariance is null
             ? null
-            : Encounter(object1, object2, combinedHardBodyRadiusMeters).Compute().Probability;
+            : Encounter(object1, object2, combinedHardBodyRadiusMeters).Compute(cancellation: cancellationToken).Probability;
     }
 
     /// <summary>
@@ -97,6 +101,7 @@ public static class CollisionProbability
     /// <param name="object2">The state of object 2 at TCA, with or without its covariance.</param>
     /// <param name="combinedHardBodyRadiusMeters">The radius of the sphere that bounds both objects, in m, finite and
     /// above 0.</param>
+    /// <param name="cancellationToken">Stops the computation.</param>
     /// <returns>The maximum probability; null when neither state has a covariance, or when the expected number of collisions
     /// of the other object known exactly cannot be computed.</returns>
     /// <remarks>
@@ -110,7 +115,9 @@ public static class CollisionProbability
     /// <exception cref="ArgumentOutOfRangeException">The radius is not finite or not above 0.</exception>
     /// <exception cref="ArgumentException">Both states have a covariance (use <see cref="Of"/>), or the states are
     /// at two instants, in two frames or about two observers (named <paramref name="object2"/>).</exception>
-    public static double? FrisbeeMax(StateVector object1, StateVector object2, double combinedHardBodyRadiusMeters)
+    /// <exception cref="OperationCanceledException">The computation was stopped.</exception>
+    public static double? FrisbeeMax(StateVector object1, StateVector object2, double combinedHardBodyRadiusMeters,
+        CancellationToken cancellationToken = default)
     {
         (object1, object2) = Checked(object1, object2, combinedHardBodyRadiusMeters);
         if (object1.Covariance is not null && object2.Covariance is not null)
@@ -125,7 +132,7 @@ public static class CollisionProbability
             return null;
         }
 
-        return Encounter(object1, object2, combinedHardBodyRadiusMeters).Compute().Probability;
+        return Encounter(object1, object2, combinedHardBodyRadiusMeters).Compute(cancellation: cancellationToken).Probability;
     }
 
     /// <summary>
@@ -139,6 +146,7 @@ public static class CollisionProbability
     /// above 0.</param>
     /// <param name="maximumReduction">The greatest factor the sigmas of an object are divided by, from 1 to 1e6 (1000 by
     /// default).</param>
+    /// <param name="cancellationToken">Stops the computation.</param>
     /// <returns>The probability, never below <see cref="Of"/>; null when it is null, or when a value that the search compares
     /// could not be computed.</returns>
     /// <remarks>
@@ -151,34 +159,72 @@ public static class CollisionProbability
     /// 1 and 1e6.</exception>
     /// <exception cref="ArgumentException">The states are at two instants, in two frames or about two observers (named
     /// <paramref name="object2"/>).</exception>
+    /// <exception cref="OperationCanceledException">The computation was stopped.</exception>
     public static double? ScaledMax(StateVector object1, StateVector object2, double combinedHardBodyRadiusMeters,
-        double maximumReduction = 1000.0)
+        double maximumReduction = 1000.0, CancellationToken cancellationToken = default)
     {
         (object1, object2) = Checked(object1, object2, combinedHardBodyRadiusMeters);
         CheckReduction(maximumReduction);
-        return Encounter(object1, object2, combinedHardBodyRadiusMeters).ScaledMaximum(maximumReduction);
+        return Encounter(object1, object2, combinedHardBodyRadiusMeters).ScaledMaximum(maximumReduction, cancellationToken);
     }
 
     /// <summary>
-    /// <see cref="ScaledMax(StateVector, StateVector, double, double)"/> of an encounter, with the covariances its analysis
+    /// <see cref="ScaledMax(StateVector, StateVector, double, double, CancellationToken)"/> of an encounter, with the covariances its analysis
     /// used (propagated to TCA, held in RTN or given there) and its combined hard-body radius (#1094).
     /// </summary>
     /// <param name="encounter">The encounter of an analysis, of an avoidance option or of a CDM.</param>
     /// <param name="maximumReduction">The greatest factor the sigmas of an object are divided by, from 1 to 1e6 (1000 by
     /// default).</param>
+    /// <param name="cancellationToken">Stops the computation.</param>
     /// <returns>The probability, never below that of the encounter; null when a participant has no covariance (the maximum
     /// probability of the encounter is then <see cref="FrisbeeMax"/>'s) or the encounter no probability.</returns>
     /// <exception cref="ArgumentNullException">The encounter is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The reduction is not between 1 and 1e6.</exception>
-    public static double? ScaledMax(EncounterCase encounter, double maximumReduction = 1000.0)
+    /// <exception cref="OperationCanceledException">The computation was stopped.</exception>
+    public static double? ScaledMax(EncounterCase encounter, double maximumReduction = 1000.0,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(encounter);
         CheckReduction(maximumReduction);
-        return encounter.Probability?.ScaledMaximum(maximumReduction);
+        return encounter.Probability?.ScaledMaximum(maximumReduction, cancellationToken);
+    }
+
+    /// <summary>
+    /// The probability of an encounter if the two objects had another size: the probability that its analysis would give with this
+    /// combined hard-body radius, everything else the same.
+    /// </summary>
+    /// <param name="encounter">The encounter of an analysis, of an avoidance option or of a CDM.</param>
+    /// <param name="combinedHardBodyRadiusMeters">The radius of the sphere that bounds both objects, in m, finite and
+    /// above 0.</param>
+    /// <param name="cancellationToken">Stops the computation.</param>
+    /// <returns>The probability, that of the encounter bit for bit with its own radius; null where the analysis gives none.</returns>
+    /// <remarks>
+    /// The covariances are those the analysis used, propagated to TCA, held in RTN or given there, and a burn of either object
+    /// still ends the approach that is read: <see cref="Of"/> of the two states of the encounter knows neither. It is for a size that is
+    /// assumed, or for that of one part of an object.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The encounter is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The radius is not finite or not above 0.</exception>
+    /// <exception cref="OperationCanceledException">The computation was stopped.</exception>
+    public static double? WithRadius(EncounterCase encounter, double combinedHardBodyRadiusMeters,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(encounter);
+        CheckRadius(combinedHardBodyRadiusMeters);
+        return encounter.Probability?.WithRadius(combinedHardBodyRadiusMeters).Compute(cancellation: cancellationToken).Probability;
     }
 
     private static EncounterProbability Encounter(StateVector object1, StateVector object2, double radius) =>
         new(new PairUncertainty(object1, object2), radius);
+
+    private static void CheckRadius(double combinedHardBodyRadiusMeters)
+    {
+        if (!double.IsFinite(combinedHardBodyRadiusMeters) || combinedHardBodyRadiusMeters <= 0.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(combinedHardBodyRadiusMeters), combinedHardBodyRadiusMeters,
+                "The combined hard-body radius must be finite and above 0.");
+        }
+    }
 
     private static void CheckReduction(double maximumReduction)
     {
@@ -194,11 +240,7 @@ public static class CollisionProbability
     {
         ArgumentNullException.ThrowIfNull(object1);
         ArgumentNullException.ThrowIfNull(object2);
-        if (!double.IsFinite(combinedHardBodyRadiusMeters) || combinedHardBodyRadiusMeters <= 0.0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(combinedHardBodyRadiusMeters), combinedHardBodyRadiusMeters,
-                "The combined hard-body radius must be finite and above 0.");
-        }
+        CheckRadius(combinedHardBodyRadiusMeters);
 
         if (object1.Epoch != object2.Epoch || !object1.Frame.Equals(object2.Frame) || object1.Observer.NaifId != object2.Observer.NaifId)
         {

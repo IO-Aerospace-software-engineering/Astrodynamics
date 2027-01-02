@@ -75,5 +75,13 @@ public enum EncounterQualityFlags
     /// <see cref="AvoidanceOption.MitigatedEncounter"/> of an avoidance option whose burn carries its TCA past an end of the
     /// window, whatever the other approaches of the window (#1093).
     /// </summary>
-    TcaAtWindowEnd = 1 << 8
+    TcaAtWindowEnd = 1 << 8,
+
+    /// <summary>
+    /// The covariance of one participant alone is known, and the two pass farther from each other than
+    /// <see cref="ConjunctionAnalysisOptions.SingleCovarianceMaximumDistanceMeters"/>: the greatest probability that the other could
+    /// give was not asked for, and the encounter has none. It is then ranked below every encounter with a probability, not taken
+    /// as unsafe. Never raised with the default, which sets no distance.
+    /// </summary>
+    BeyondSingleCovarianceMaximumDistance = 1 << 9
 }

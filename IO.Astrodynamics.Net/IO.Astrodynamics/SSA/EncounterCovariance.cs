@@ -1,5 +1,6 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 using System;
+using System.Threading;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
@@ -119,6 +120,7 @@ internal sealed class EncounterCovarianceResolver
     private readonly Time _replayEnd;
     private readonly bool _computeNonlinearityIndex;
     private readonly Time? _heldCovarianceEpoch;
+    private readonly CancellationToken _cancellation;
     private PropagationSolution _replayed;
     private bool _initialCovarianceResolved;
     private bool _initialCovarianceUsable;
@@ -133,9 +135,10 @@ internal sealed class EncounterCovarianceResolver
     /// <param name="computeNonlinearityIndex">Whether the non-linearity index of a propagated covariance is computed.</param>
     /// <param name="heldCovarianceEpoch">The epoch of a covariance held in RTN, when it is not that of the initial state
     /// of the participant (<see cref="EncounterCovariance.Resolve"/>).</param>
+    /// <param name="cancellation">Stops the replay and the perturbed propagations of the index.</param>
     internal EncounterCovarianceResolver(ILocalizable participant, PropagationSolution solution,
         CovariancePropagationOptions options, in Time lastEncounter, bool computeNonlinearityIndex = false,
-        Time? heldCovarianceEpoch = null)
+        Time? heldCovarianceEpoch = null, CancellationToken cancellation = default)
     {
         _participant = participant ?? throw new ArgumentNullException(nameof(participant));
         _solution = solution;
@@ -143,6 +146,7 @@ internal sealed class EncounterCovarianceResolver
         _replayEnd = lastEncounter;
         _computeNonlinearityIndex = computeNonlinearityIndex;
         _heldCovarianceEpoch = heldCovarianceEpoch;
+        _cancellation = cancellation;
     }
 
     /// <summary>The replay of the variational equations of the participant, once made; null before, and when its
@@ -179,7 +183,7 @@ internal sealed class EncounterCovarianceResolver
             try
             {
                 _replayed = VariationalReplay.Replay(_solution, _participant, _options, end > epoch ? end : epoch,
-                    _remediatedInitialCovariance);
+                    _remediatedInitialCovariance, _cancellation);
             }
             catch (ArgumentException e)
             {
@@ -254,7 +258,7 @@ internal sealed class EncounterCovarianceResolver
             if (end < epoch)
                 end = epoch;
             _nonlinearityIndex = NonlinearityIndex.Create(solution, _participant, end,
-                solution == _replayed ? _remediatedInitialCovariance : null);
+                solution == _replayed ? _remediatedInitialCovariance : null, _cancellation);
             _nonlinearityIndexCreated = true;
         }
 

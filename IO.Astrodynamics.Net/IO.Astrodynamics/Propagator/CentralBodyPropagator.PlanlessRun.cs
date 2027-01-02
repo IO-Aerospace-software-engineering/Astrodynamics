@@ -219,7 +219,7 @@ public partial class CentralBodyPropagator
     /// the conjunction analysis, whose encounter is before the epoch of the state. The caller holds the lock.
     /// </summary>
     internal static PropagationSolution PropagateBackward(StateVector state, in Time start, PropagationDynamics dynamics,
-        in ForceEvaluationContext context, CovariancePropagationOptions options)
+        in ForceEvaluationContext context, CovariancePropagationOptions options, CancellationToken cancellationToken)
     {
         var integrator = (RK78Integrator)dynamics.Integrator.WithSameSettings();
         integrator.TimeArgument = dynamics.TimeArgument;
@@ -234,7 +234,7 @@ public partial class CentralBodyPropagator
         var end = start.ToTdb();
         var result = IntegrateRun(integrator, context, state, state.Epoch, end,
             dynamics.TimeArgument.SecondsBetween(end, state.Epoch), dynamics.TimeArgument, dynamics.OrientationCache,
-            variationalOptions, null, null, null, dynamics.SyncRoot, dynamics.OwnerName, CancellationToken.None);
+            variationalOptions, null, null, null, dynamics.SyncRoot, dynamics.OwnerName, cancellationToken);
         return new PropagationSolution
         {
             TimeArgument = dynamics.TimeArgument, Dynamics = result.Dynamics, Observer = state.Observer, Frame = state.Frame,

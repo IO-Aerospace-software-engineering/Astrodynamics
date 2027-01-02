@@ -1,6 +1,7 @@
 // Copyright 2027. Sylvain Guillet (sylvain.guillet@tutamail.com)
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.TimeSystem;
@@ -21,6 +22,8 @@ internal sealed class EncounterProbability
     private readonly double _radius;
     private readonly double _before;
     private readonly double _after;
+    private readonly double _miss;
+    private readonly double _farthestSingle;
     private readonly OrbitUncertainty _orbit1;
     private readonly OrbitUncertainty _orbit2;
 
@@ -30,9 +33,13 @@ internal sealed class EncounterProbability
     /// <param name="pair">The states of the two objects at the closest approach, and their uncertainty.</param>
     /// <param name="radius">The sum of the two radii, in m.</param>
     /// <param name="burns">The dates of the burns of either object, in any order; null for none.</param>
-    internal EncounterProbability(PairUncertainty pair, double radius, IEnumerable<Time> burns = null)
+    /// <param name="farthestSingle">The distance of the two, in m, beyond which the greatest probability that one covariance alone
+    /// allows is not computed (<see cref="ConjunctionAnalysisOptions.SingleCovarianceMaximumDistanceMeters"/>).</param>
+    internal EncounterProbability(PairUncertainty pair, double radius, IEnumerable<Time> burns = null,
+        double farthestSingle = double.PositiveInfinity)
     {
         (_epoch, _radius) = (pair.State1.Epoch, radius);
+        (_miss, _farthestSingle) = ((pair.State2.Position - pair.State1.Position).Magnitude(), farthestSingle);
         HasFirst = pair.Covariance1.HasValue;
         HasSecond = pair.Covariance2.HasValue;
         bool remediated1 = false, remediated2 = false;
@@ -54,6 +61,15 @@ internal sealed class EncounterProbability
         }
     }
 
+    // The same encounter, with another radius
+    private EncounterProbability(EncounterProbability encounter, double radius)
+    {
+        (_epoch, _radius, _before, _after) = (encounter._epoch, radius, encounter._before, encounter._after);
+        (_miss, _farthestSingle) = (encounter._miss, encounter._farthestSingle);
+        (_orbit1, _orbit2) = (encounter._orbit1, encounter._orbit2);
+        (HasFirst, HasSecond, Remediated) = (encounter.HasFirst, encounter.HasSecond, encounter.Remediated);
+    }
+
     private bool HasFirst { get; }
 
     private bool HasSecond { get; }
@@ -61,17 +77,25 @@ internal sealed class EncounterProbability
     /// <summary>Whether the covariance of object 1 alone, or that of object 2 alone, is known.</summary>
     internal bool IsSingle => HasFirst ^ HasSecond;
 
+    /// <summary>Whether one covariance alone is known and the two pass farther from each other than its greatest probability is
+    /// asked for: there is no probability then.</summary>
+    internal bool IsBeyondSingleDistance => IsSingle && _miss > _farthestSingle;
+
     /// <summary>Whether a covariance that the rounding of its terms had made negative was clipped.</summary>
     internal bool Remediated { get; }
 
     /// <summary>
     /// The probability and the date of the most probable meeting: the expected number of collisions when both covariances
     /// are known, the greatest that any uncertainty of the other object along a line can give when one alone is; no
-    /// probability without any, or when it could not be computed.
+    /// probability without any, beyond the distance of a single covariance, or when it could not be computed.
     /// </summary>
-    internal (double? Probability, Time? MostProbableMeeting) Compute()
+    /// <param name="floor">A probability already found elsewhere, for a caller that only looks for a greater one: the search of a single
+    /// covariance is given up, and a lower value returned, when it is far below. 0 for the value whatever it is.</param>
+    /// <param name="cancellation">Stops the computation.</param>
+    internal (double? Probability, Time? MostProbableMeeting) Compute(double floor = 0.0, CancellationToken cancellation = default)
     {
-        if (!HasFirst && !HasSecond || _orbit1 is null || _orbit2 is null || !double.IsFinite(_radius))
+        cancellation.ThrowIfCancellationRequested();
+        if (!HasFirst && !HasSecond || IsBeyondSingleDistance || _orbit1 is null || _orbit2 is null || !double.IsFinite(_radius))
         {
             return (null, null);
         }
@@ -81,20 +105,23 @@ internal sealed class EncounterProbability
             return (0.0, null);
         }
 
-        var collisions = HasFirst && HasSecond ? ExpectedCollisions.Of(_orbit1, _orbit2, _radius, _before, _after)
-            : HasFirst ? new UnknownUncertaintySearch(_orbit1.Alone(), _orbit2, _radius, _before, _after).Run()
-            : new UnknownUncertaintySearch(_orbit2.Alone(), _orbit1, _radius, _before, _after).Run();
+        var collisions = HasFirst && HasSecond ? ExpectedCollisions.Of(_orbit1, _orbit2, _radius, _before, _after, cancellation)
+            : HasFirst ? new UnknownUncertaintySearch(_orbit1.Alone(), _orbit2, _radius, _before, _after, cancellation).Run(floor)
+            : new UnknownUncertaintySearch(_orbit2.Alone(), _orbit1, _radius, _before, _after, cancellation).Run(floor);
         return (collisions.Value, collisions.Meeting is { } seconds ? Shifted(_epoch, seconds) : null);
     }
+
+    /// <summary>The same encounter when the sum of the two radii is another one, in m.</summary>
+    internal EncounterProbability WithRadius(double radius) => new(this, radius);
 
     /// <summary>
     /// The greatest expected number of collisions when the sigmas of each object are divided, by a factor of its own, by up
     /// to a reduction; never below the probability, null when it is null, when a covariance is unknown or when the search could
     /// not read a part of what it compares.
     /// </summary>
-    internal double? ScaledMaximum(double maximumReduction)
+    internal double? ScaledMaximum(double maximumReduction, CancellationToken cancellation = default)
     {
-        if (!HasFirst || !HasSecond || Compute().Probability is not { } probability)
+        if (!HasFirst || !HasSecond || Compute(cancellation: cancellation).Probability is not { } probability)
         {
             return null;
         }
@@ -104,7 +131,7 @@ internal sealed class EncounterProbability
             return probability;
         }
 
-        return new ScaledMaximumSearch(_orbit1, _orbit2, _radius, _before, _after).Run(maximumReduction) is { } greatest
+        return new ScaledMaximumSearch(_orbit1, _orbit2, _radius, _before, _after, cancellation).Run(maximumReduction) is { } greatest
             ? System.Math.Max(probability, greatest)
             : null;
     }
