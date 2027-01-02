@@ -33,7 +33,7 @@ using OrbitalParams = IO.Astrodynamics.OrbitalParameters.OrbitalParameters;
 /// from its activation to the next one, an attitude activated at the later of its minimum epoch and the end of the window
 /// of the maneuver before it, the impulse's attitude over [tc − f dt, end of its maneuver window] (f the lead of the centroid of the burn's acceleration, #335), the law in force
 /// before an impulse resumed after it, no activation past the end, the holds and the windows in TT seconds about the
-/// Earth. The cases of the design on the grid of both integrators, every activation path, the inertial frames, SSB mode
+/// Earth. The cases of the design on the grid of RK7(8), every activation path, the inertial frames, SSB mode
 /// and the Moon.
 /// </summary>
 /// <remarks>
@@ -69,8 +69,7 @@ using OrbitalParams = IO.Astrodynamics.OrbitalParameters.OrbitalParameters;
 /// the burn, within #577's bounds; the number of burns too: the first impulse the rules reach without a burn has its
 /// closed-form apsis past the end of the window (less those bounds), every impulse of the SSB rows fires.
 /// <c>ExecutedManeuvers</c> (#570) against the activations of the rules, the fuel against
-/// the rocket equation. The solution of every path is the reference, the Velocity-Verlet path of <c>Scenario.Simulate</c>
-/// included (#955, C3: before, it kept none and a twin propagated by <c>Spacecraft.Propagate</c> was read).
+/// the rocket equation. The solution of every path is the reference.
 /// </para>
 /// <para>
 /// <b>Limits.</b> The existing ones, set on Linux, Windows and macOS arm64, never relaxed. <see cref="LawBetweenEntriesAt60"/>
@@ -87,8 +86,13 @@ public class AttitudeTimelineTests
 
     /// <summary>The SLERP residual between the samples of a law at 60 s outputs, rad, a property of the step (it grows as
     /// its square: 4.1e-5 rad at 10 s, 3.1e-7 rad at 1 s). Twice the Linux worst, 1.49e-3 rad (E2, nadir,
-    /// RK7(8) and Velocity-Verlet alike; CI run 42021804663), rounded up at two digits: the grid runs on Linux only (Validation).</summary>
+    /// CI run 42021804663), rounded up at two digits: the grid runs on Linux only (Validation).</summary>
     internal const double LawBetweenEntriesAt60 = 3.0e-3;
+
+    /// <summary>A burn at an apsis less the Keplerian closed form, s, for the rows of the default tolerance of RK7(8), 1e-9 (the
+    /// other rows take 1e-13): the integration error at the apsis. Twice the Linux worst, 2.608e-6 s (B, 2027-01-02), the only
+    /// platform of the grid (Validation), rounded up at two digits.</summary>
+    private const double BurnAtDefaultTolerance = 5.3e-6;
 
     /// <summary>Within this of an activation of the rules, the side of the activation is not resolved: the bound of the rules
     /// and the 1 µs lead before a discrete change (<see cref="SpacecraftFrame.DiscreteChangeLead"/>).</summary>
@@ -110,18 +114,18 @@ public class AttitudeTimelineTests
 
     private static readonly string[] Frames = ["ICRF", "ECLIPJ2000", "B1950", "FK4", "ECLIPB1950", "GALACTIC"];
 
-    private static readonly string[] WorstRows = ["B|RK|Propagate|ICRF|10", "C|VV1|Propagate|ICRF|10", "M0|RK|Propagate|ICRF|10", "F3|VV1|Propagate|ICRF|10"];
+    private static readonly string[] WorstRows = ["B|RK|Propagate|ICRF|10", "C|RK|Propagate|ICRF|10", "M0|RK|Propagate|ICRF|10", "F3|RK|Propagate|ICRF|10"];
 
     private static string[] BuildGrid()
     {
         var rows = new List<string>();
         foreach (var letter in Letters)
-        foreach (var integrator in new[] { "VV1", "RK" })
+        foreach (var integrator in new[] { "RK" })
             rows.Add($"{letter}|{integrator}|Propagate|ICRF|{(letter == "G" ? 60 : 10)}");
 
         // CK grids of 1 and 60 s; the inertial frames; SSB mode; fixed-step RK7(8), whose gates sit in its first step
         foreach (var letter in new[] { "A", "B", "E2" })
-        foreach (var integrator in new[] { "VV1", "RK" })
+        foreach (var integrator in new[] { "RK" })
         {
             rows.Add($"{letter}|{integrator}|Propagate|ICRF|1");
             rows.Add($"{letter}|{integrator}|Propagate|ICRF|60");
@@ -133,25 +137,22 @@ public class AttitudeTimelineTests
 
         // About the Moon (TDB seconds): A, B and C
         foreach (var letter in new[] { "A", "B", "C" })
-        foreach (var integrator in new[] { "VV1", "RK" })
+        foreach (var integrator in new[] { "RK" })
             rows.Add($"{letter}|{integrator}|Propagate|Moon|10");
 
         // The activation paths, with a leading hold and an attitude after an impulse (B, C)
         foreach (var letter in new[] { "B", "C" })
         {
-            rows.Add($"{letter}|VV1|Default|ICRF|1");
+            rows.Add($"{letter}|Default|Default|ICRF|1");
             rows.Add($"{letter}|RK|PropagateCov|ICRF|10");
             rows.Add($"{letter}|RK|PropagateCovStep|ICRF|10");
-            rows.Add($"{letter}|VV1|Scenario|ICRF|10");
             rows.Add($"{letter}|RK|Scenario|ICRF|10");
-            rows.Add($"{letter}|VV1|ScenarioDefault|ICRF|1");
+            rows.Add($"{letter}|Default|ScenarioDefault|ICRF|1");
             rows.Add($"{letter}|RK|ScenarioCov|ICRF|10");
             rows.Add($"{letter}|RK|ScenarioCovStep|ICRF|10");
-            rows.Add($"{letter}|VV1|Batch|ICRF|10");
             rows.Add($"{letter}|RK|Batch|ICRF|10");
             rows.Add($"{letter}|RK|BatchCov|ICRF|10");
             rows.Add($"{letter}|RK|BatchCovStep|ICRF|10");
-            rows.Add($"{letter}|VV1|Direct|ICRF|10");
             rows.Add($"{letter}|RK|Direct|ICRF|10");
         }
 
@@ -212,25 +213,19 @@ public class AttitudeTimelineTests
         }
 
         Assert.True(m.Fuel <= 1e-9, $"fuel - rocket equation {m.Fuel:E3} kg");
-        double lag = MinimumEpochGateTests.VelocityVerletLagLimit[run.Moon ? "moon|VV1" : "apsis|VV1"];
-        double rk = MinimumEpochGateTests.Rk78Epoch[run.Moon ? "moon" : "apsis"] + (run.Moon ? 1.0e-7 : 0.0);
+        double rk = run.Integrator == "Default"
+            ? BurnAtDefaultTolerance
+            : MinimumEpochGateTests.Rk78Epoch[run.Moon ? "moon" : "apsis"] + (run.Moon ? 1.0e-7 : 0.0);
         for (int k = 0; k < m.BurnErrors.Count; k++)
         {
             double error = m.BurnErrors[k];
-            if (run.IsVelocityVerlet)
-            {
-                Assert.InRange(error, -lag, 1.0 + lag);
-            }
-            else
-            {
-                Assert.True(System.Math.Abs(error) <= rk, $"burn {k}: {error:E3} s");
-            }
+            Assert.True(System.Math.Abs(error) <= rk, $"burn {k}: {error:E3} s");
         }
 
         // An impulse without a burn: its closed-form apsis past the end, but for the bound of a burn that may fall after it
         if (m.UnfiredApsis is { } unfired)
         {
-            Assert.True(unfired > -(run.IsVelocityVerlet ? 1.0 + lag : rk),
+            Assert.True(unfired > -rk,
                 $"impulse {Array.IndexOf(run.Chain, m.Expected.Unfired)} not fired, its closed-form apsis {-unfired:F3} s before the end");
         }
     }
@@ -249,7 +244,6 @@ public class AttitudeTimelineTests
         public string FrameName { get; private init; }
         public bool Ssb => FrameName == "SSB";
         public bool Moon => FrameName == "Moon";
-        public bool IsVelocityVerlet => Integrator.StartsWith("VV");
         /// <summary>The step of the grid of the CK the attitude is checked at, s (#955, C10: the output step before).</summary>
         public double KernelStep { get; private init; }
         public Frame Frame { get; private init; }
@@ -324,9 +318,8 @@ public class AttitudeTimelineTests
             var given = chain.Select(x => x.MinEpoch).ToArray();
             var window = new Window(S, S.AddSeconds(hours * 3600.0));
             var step = TimeSpan.FromSeconds(output);
-            IntegratorOptions NewIntegrator() => integrator switch
+            RK78IntegratorOptions NewIntegrator() => integrator switch
             {
-                "VV1" => new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
                 "RKf60" => new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(60.0) },
                 _ => ssb ? new RK78IntegratorOptions { AbsoluteTolerance = AttitudeRecordTests.SsbRk78Tolerance, RelativeTolerance = AttitudeRecordTests.SsbRk78Tolerance } : new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }
             };
@@ -340,8 +333,8 @@ public class AttitudeTimelineTests
                     solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
                     break;
                 case "Default":
-                    Assert.Equal("VV1", integrator);
-                    solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = bodies });
+                    Assert.Equal("Default", integrator);
+                    solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies });
                     break;
                 case "PropagateCov":
                 case "PropagateCovStep":
@@ -357,7 +350,7 @@ public class AttitudeTimelineTests
                     scenario.AddSpacecraft(spacecraft);
                     summary = scenario.Simulate(path switch
                     {
-                        "ScenarioDefault" => new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step } },
+                        "ScenarioDefault" => new PropagationOptions { Integrator = RK78IntegratorOptions.Default },
                         "Scenario" => new PropagationOptions { Integrator = NewIntegrator(), CovariancePropagation = CovariancePropagationOptions.None },
                         _ => new PropagationOptions { Integrator = NewIntegrator(), CovariancePropagation = options ?? CovariancePropagationOptions.None }
                     }).SpacecraftSummaries.Single();

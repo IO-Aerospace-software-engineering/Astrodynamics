@@ -76,7 +76,6 @@ public class UnreachedAttitudeTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ALeadingAttitudePastTheStop_IsWithdrawn(string kind)
     {
         var earth = NewEarth();
@@ -98,7 +97,6 @@ public class UnreachedAttitudeTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ALeadingAttitudeReachedBeforeTheStop_StaysExecuted(string kind)
     {
         var earth = NewEarth();
@@ -119,7 +117,6 @@ public class UnreachedAttitudeTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void AttitudesChainedAfterAnImpulse_PastTheStop_AreWithdrawn(string kind)
     {
         // The impulse fires near +6140 s, the stop at +7200 s
@@ -154,7 +151,6 @@ public class UnreachedAttitudeTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void OfTwoChainedAttitudes_TheOneReachedStays_TheOtherIsWithdrawn(string kind)
     {
         var earth = NewEarth();
@@ -204,7 +200,6 @@ public class UnreachedAttitudeTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void InSsbMode_TheAttitudesPastTheStopAreWithdrawn(string kind)
     {
         // A leading attitude at +3600 s, the stop near +300 s
@@ -248,7 +243,6 @@ public class UnreachedAttitudeTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ARunThrownInsideASegment_WithdrawsTheAttitudePastIt_AndLeavesTheSpacecraftAsAStop(string kind)
     {
         var earth = NewEarth();
@@ -272,7 +266,6 @@ public class UnreachedAttitudeTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ARunThrownAtTheEvent_KeepsTheAttitudeBeforeIt(string kind)
     {
         var earth = NewEarth();
@@ -318,19 +311,19 @@ public class UnreachedAttitudeTests
     #endregion
 
     /// <summary>
-    /// An integrator outside the library, over a Velocity-Verlet at 10 s of the central gravity, which reads no token: it
+    /// An integrator outside the library, over a fixed-step RK7(8) at 10 s of the central gravity, which reads no token: it
     /// runs <paramref name="beforeFirstSegment"/> as its first segment starts, and <paramref name="afterEvent"/> once a
     /// segment returns an event.
     /// </summary>
     private sealed class OuterIntegrator(CelestialItem earth, Action beforeFirstSegment = null, Action afterEvent = null)
         : IIntegrator
     {
-        private readonly VVIntegrator _inner = NewInner(earth);
+        private readonly RK78Integrator _inner = NewInner(earth);
         private bool _started;
 
-        private static VVIntegrator NewInner(CelestialItem earth)
+        private static RK78Integrator NewInner(CelestialItem earth)
         {
-            var inner = new VVIntegrator(TimeSpan.FromSeconds(10.0));
+            var inner = new RK78Integrator(10.0);
             inner.AddForce(new GravitationalAcceleration(earth));
             return inner;
         }

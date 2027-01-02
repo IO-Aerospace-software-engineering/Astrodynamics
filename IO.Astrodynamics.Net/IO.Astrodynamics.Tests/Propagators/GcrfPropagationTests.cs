@@ -93,10 +93,7 @@ public class GcrfPropagationTests
     }
 
     [Theory]
-    [InlineData("VV")]
     [InlineData("RK78")]
-    [InlineData("VV-Impulse-Nadir")]
-    [InlineData("VV-SSB")]
     public void Propagation_FromGcrf_IsThePropagationOfItsIcrfTwin_BitForBit(string variant)
     {
         (PropagationSolution Solution, Spacecraft Spacecraft) Run(Frames.Frame frame, int id)
@@ -128,7 +125,7 @@ public class GcrfPropagationTests
                 spacecraft.SetManeuvers(apogee, new NadirAttitude(Start.AddSeconds(100.0), TimeSpan.Zero, earth));
             }
 
-            IntegratorOptions integrator = variant == "RK78" ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
+            RK78IntegratorOptions integrator = RK78IntegratorOptions.Default;
             var solution = spacecraft.Propagate(Window, new PropagationOptions { Integrator = integrator, ThirdBodies = Bodies(earth), AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None });
             return (solution, spacecraft);
         }

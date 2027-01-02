@@ -22,10 +22,8 @@ namespace IO.Astrodynamics.Maneuver;
 /// to 1/2; <c>MAN_EPOCH_IGNITION</c> of an OPM is that start.
 /// </para>
 /// <para>
-/// An <see cref="Propagator.Integrators.RK78Integrator"/> burns at the date, its label the date
-/// (#1081); a
-/// <see cref="Propagator.Integrators.VVIntegrator"/> at the first end of a step at or after it, as for every maneuver, so up
-/// to a step late: give it a date on its steps.
+/// The burn is at the date, its label the date (#1081). An <see cref="Propagator.Integrators.IIntegrator"/> outside the
+/// library burns where it locates the crossing of the date, at the end of a step at the latest.
 /// </para>
 /// <para>
 /// A date inside the propagated window is never lost in silence. The run throws a <see cref="MissedManeuverException"/>
@@ -178,9 +176,8 @@ public sealed class DeltaVManeuver : ImpulseManeuver
 
     /// <inheritdoc />
     /// <remarks>
-    /// A hold up to the date ends at its label or at the tick beside it, and a step of
-    /// <see cref="Propagator.Integrators.VVIntegrator"/> on the date too, by the rounding of the labels: the gate opens a
-    /// tick before the date, so that the step end finds it open.
+    /// A hold up to the date ends at its label or at the tick beside it, and a step end of an integrator on the date too, by
+    /// the rounding of the labels: the gate opens a tick before the date, so that the step end finds it open.
     /// </remarks>
     internal override Time OpeningOf(in Time gate) =>
         TicksSinceEpoch(gate) is >= 0 and <= LabelToleranceTicks ? Epoch.ToTdb().Add(TimeSpan.FromTicks(-LabelToleranceTicks)) : gate;

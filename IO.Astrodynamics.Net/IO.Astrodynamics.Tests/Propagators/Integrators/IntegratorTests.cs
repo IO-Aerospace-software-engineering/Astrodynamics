@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator.Forces;
@@ -36,15 +37,41 @@ public class IntegratorTests
         forces.Add(new AtmosphericDrag(spc, earth));
         forces.Add(new SolarRadiationPressure(spc,[earth]));
         var initialState = spc.InitialOrbitalParameters.ToStateVector();
-        VVIntegrator vvIntegrator = new VVIntegrator(forces, TimeSpan.FromSeconds(1.0), initialState);
+        var integrator = new RK78Integrator(1.0);
+        foreach (var force in forces)
+            integrator.AddForce(force);
+        integrator.Initialize(initialState);
 
         // Integrate one step (1 second)
-        var result = vvIntegrator.IntegrateSegment(
+        var result = integrator.IntegrateSegment(
             initialState.Position, initialState.Velocity,
             initialState.Epoch, 1.0);
 
         var (pos, vel) = result.Segment.InterpolateAt(1.0);
-        Assert.Equal(new Vector3(6799995.684483348, 7656.217667342655, -0.0012397643540559202), pos, TestHelpers.VectorComparer);
-        Assert.Equal(new Vector3(-8.631030741663455, 7656.210057569128, -0.0024794199962349384), vel, TestHelpers.VectorComparer);
+
+        // The reference: the classical fourth-order Runge-Kutta method written here, 16 steps of the same forces, whose own
+        // error over 1 s, (ωh)⁵ of the radius a step, is far below the rounding of the position
+        const int steps = 16;
+        const double h = 1.0 / steps;
+        var (r, v) = (initialState.Position, initialState.Velocity);
+        Vector3 Acceleration(Vector3 position, Vector3 velocity, double t)
+        {
+            var state = new StateVector(position, velocity, earth, initialState.Epoch.AddSeconds(t), Frames.Frame.ICRF);
+            return forces.Aggregate(Vector3.Zero, (sum, force) => sum + force.Apply(state));
+        }
+
+        for (int k = 0; k < steps; k++)
+        {
+            double t = k * h;
+            var a1 = Acceleration(r, v, t);
+            var (v2, a2) = (v + a1 * (h / 2), Acceleration(r + v * (h / 2), v + a1 * (h / 2), t + h / 2));
+            var (v3, a3) = (v + a2 * (h / 2), Acceleration(r + v2 * (h / 2), v + a2 * (h / 2), t + h / 2));
+            var (v4, a4) = (v + a3 * h, Acceleration(r + v3 * h, v + a3 * h, t + h));
+            r += (v + v2 * 2.0 + v3 * 2.0 + v4) * (h / 6.0);
+            v += (a1 + a2 * 2.0 + a3 * 2.0 + a4) * (h / 6.0);
+        }
+
+        Assert.True((pos - r).Magnitude() < 1e-7, $"position {(pos - r).Magnitude():E3} m from the reference");
+        Assert.True((vel - v).Magnitude() < 1e-9, $"velocity {(vel - v).Magnitude():E3} m/s from the reference");
     }
 }

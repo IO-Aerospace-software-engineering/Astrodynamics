@@ -242,14 +242,12 @@ A managed spacecraft reads one trajectory, of two kinds, never both
   (`GetEphemeris`, `GetGeometricStateRelativeTo`, the window searches, the instruments, the `ILocalizable` overloads of
   the conjunction analysis, `ToOpm`) reads it at the epoch asked, at the accuracy of the integrator: RK7(8) by the
   continuous extension of the accepted step that holds the epoch (#961, [Integrators](integrators.md#the-continuous-extension-of-rk78)),
-  Velocity-Verlet and an integrator outside the library by the cubic Hermite of the step, the state `PropagationSolution.GetStateVector` returns, rotated to ICRF. Before 12.0.0 the
+  an integrator outside the library by the cubic Hermite of the step, the state `PropagationSolution.GetStateVector` returns, rotated to ICRF. Before 12.0.0 the
   reads interpolated output states, one every `PropagationOptions.OutputStep`, by the 8-point Lagrange polynomial, so
   the output step set their accuracy without a warning
   ([#954](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/954): in LEO 0.44 mm at 60 s,
   3 cm at 120 s, 20 m at 300 s, 3.9 km at 600 s, 13 160 km with an output step equal to the window). `OutputStep` is
   removed: the SPK and the CK take a window and a step of their own ([The step of the kernels](#the-step-of-the-kernels)).
-  A Velocity-Verlet propagation keeps its solution since
-  12.0.0 (it was not kept before), its reads at the epochs of the former outputs bit for bit those outputs.
 - **The tables** a caller gives a spacecraft without a solution by `AddPropagatedStates`, an ephemeris of its own, read
   by Lagrange interpolation ([Impulses, arcs and tables](#the-stored-states-across-an-impulse)); a TLE spacecraft reads
   SGP4 whatever its tables, which serve its SPK only (`WriteEphemeris`, `WriteKernels`, which read them at their grid). On a spacecraft that
@@ -275,7 +273,7 @@ The epoch a light-time correction reads, the observation epoch shifted by the li
 outside it, the observation epoch itself within it; so the managed geometry searches over a window that leaves the
 trajectory throw too. Beyond the ends of a solution, within that margin, the dynamics of the propagation are stepped:
 RK7(8) by shortened steps from the end of the last accepted step, its end acceleration as first stage, and back from the
-start of the first, each sub-step no longer than the accepted step it continues; Velocity-Verlet by its own steps; an
+start of the first, each sub-step no longer than the accepted step it continues; an
 integrator outside the library by the cubic Hermite of its last step, extrapolated. Before 12.0.0 the 8-point Lagrange
 polynomial of the output states was extrapolated there; the tables still extrapolate theirs.
 
@@ -310,8 +308,7 @@ spacecraft interpolated):
 - **An arc** holds the state after the impulse that opens it, the states of the grid strictly inside it and the state
   before the impulse that closes it, both at the impulse's epoch: the states of the integrator at the event, before and
   after the maneuver. A grid point closer to an impulse than a tenth of the step is not written, the impulse's state is:
-  beside it, two nodes that close make the interpolation ill-conditioned (Velocity-Verlet puts a grid point at tc or one
-  tick after it; a grid point 3 µs from an RK7(8) impulse put the SPK 301 m off at 10 s). The first and the last grid
+  beside it, two nodes that close make the interpolation ill-conditioned (a grid point 3 µs from an RK7(8) impulse put the SPK 301 m off at 10 s). The first and the last grid
   point, the ends of the window, are always written: an impulse within 2 µs of the start or of the end keeps them in an
   arc of two states with its own state. An impulse at the start of the window opens its first arc with the state after
   it, and one at its end closes the last arc with the state before it, the state after it left out (below).
@@ -335,8 +332,7 @@ spacecraft interpolated):
   last, a read at the first returned the state before them all, 50 m/s off for a 50 m/s burn 1 µs after a trim, and an
   SPK read between them threw SPKINSUFFDATA). From 11.0.0 to 12.0.0 the reads followed the arcs too; since 12.0.0 they
   read the solution, which gives the state between the impulses there (#955), and the grouping serves the SPK alone.
-  An impulse at the end of the propagation (Velocity-Verlet locates a crossing of its last step at its end, RK7(8)
-  a root at the end of the window) is carried by a last segment of zero length (#575): it opens a last arc of one state,
+  An impulse at the end of the propagation (a root at the end of the window) is carried by a last segment of zero length (#575): it opens a last arc of one state,
   the state after it; a read at the end gives the state after it, as the solution does, and so do the corrected reads
   within the light time past the end. An SPK segment needs two epochs: `WriteEphemeris` leaves that arc out, and so it
   does at an impulse at the end of the window of the call, so that the
@@ -433,7 +429,7 @@ spacecraft interpolated):
 is the solution itself, and the rows of `spkezr` hold for the SPK (`PropagatedArcsTests`, the worst over Linux x64, Windows and macOS arm64, CI run
 41651463194, 2026-11-03, and run 41689602272 for the velocities in SSB mode against the anchored reference; the
 cases: #540's LEO, 233.8 m/s at perigee; perigee, plane alignment, combined maneuvers; the chain of four of `ScenarioTests`;
-Velocity-Verlet and RK7(8); 1, 10 and 60 s outputs; the paths of `Propagate` and `Scenario`;
+Velocity-Verlet, the integrator removed in 14.0.0, and RK7(8); 1, 10 and 60 s outputs; the paths of `Propagate` and `Scenario`;
 the initial frames; SSB mode; the Moon; within ±150 s of each impulse, every 0.25 s and at tc ± 1 µs; against the
 solution of the propagation, itself checked against `prop2b` in the two-body cases; and a timed impulse 2.2 µs to 1 s
 from an output, on either side):
@@ -761,8 +757,8 @@ spacecraft clock kernel must be loaded. `InvalidOperationException` for a kernel
   of its `Clock`, 65 536 ticks per second by default: for that clock a double whose spacing is 2.4e-7 s up to 2025-01-19 03:13 TDB and 4.8e-7 s from then to 2093. It is the floor of the
   attitude read from the CK.
 - **Accuracy** (CSPICE N0067 in the test process on the kernels the library writes, against the closed forms of the
-  attitude laws on the solution of the propagation, never on the SPK the library wrote; 8 attitude cases, Velocity-Verlet
-  and RK7(8), the six inertial frames, the scenario path in three frames, SSB mode (RK7(8) at 1e-9, 1e-10 since #752), an epoch after
+  attitude laws on the solution of the propagation, never on the SPK the library wrote; 8 attitude cases, RK7(8) and
+  Velocity-Verlet, removed in 14.0.0, the six inertial frames, the scenario path in three frames, SSB mode (RK7(8) at 1e-9, 1e-10 since #752), an epoch after
   2025-01-19, `AttitudeRecordTests`; the worst over Linux x64, Windows x64 and macOS arm64, CI run 41522747911,
   2026-11-02, the same on the three: the whole grid on Linux, the case of each worst on the three; the rows of the
   attitude, its rate and the spacecraft frame since 12.0.0 measured again on the three, CI run 48950695632, 2026-12-12):

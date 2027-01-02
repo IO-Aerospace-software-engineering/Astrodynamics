@@ -27,10 +27,6 @@ namespace IO.Astrodynamics.Tests.Mission
 {
     public class ScenarioTests
     {
-        // The fuel of the apsidal alignment, in kg: the half unit of the second decimal to which it was compared before
-        // #501, an explicit band around the literal rather than a rounding whose boundary a move of 2.3e-4 kg crossed
-        private const double FuelTolerance = 5e-3;
-
         // Bounds of PropagateSpacecraftFromTLE, m and m/s: twice the worst over Linux x64, Windows x64 and macOS arm64
         // (CI run 47500512305, 2026-12-05, the same on the three), 9.107e-3 m and 1.199e-5 m/s at the end (GMAT's TEME,
         // and 2.7 mm of SGP4 at the TDB instant, whose TT the library and CSPICE convert 1 us apart); 1.263e-2 m and
@@ -90,7 +86,7 @@ namespace IO.Astrodynamics.Tests.Mission
             scenario.AddSite(site);
 
             //Propagate site
-            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
+            scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
             var res = site.GetEphemeris(window, TestHelpers.EarthAtJ2000, Frames.Frame.ICRF, TimeSpan.FromHours(1), Aberration.None);
             var orbitalParametersEnumerable = res as Astrodynamics.OrbitalParameters.OrbitalParameters[] ?? res.ToArray();
             Assert.Equal(new Vector3(4054782.9682010966, -4799280.7492771307, 1100392.3676426695), orbitalParametersEnumerable.ElementAt(0).ToStateVector().Position,
@@ -170,73 +166,91 @@ namespace IO.Astrodynamics.Tests.Mission
 
             scenario.AddSpacecraft(spacecraft);
 
-            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
+            var summary = scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
-            // Read maneuver results. Each thrust window opens f dt before its impulse, f the lead of the centroid of the
-            // burn's acceleration, about 0.504 here (#335): 1.32, 2.90, 1.58 and 1.50 s later than with the fixed 0.666 before
-            // 11.0.0, the events, ΔV and fuel unchanged (the gates bind none of them)
-            Astrodynamics.Maneuver.Maneuver maneuver1 = spacecraft.Maneuvers[0];
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:45.0548076 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:45.0548076 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(8.1351551, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(-94.14445372426307, 104.53035584860734, -115.98373632250973), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
+            AssertTheChain(scenario, summary, spacecraft, targetOrbit);
+        }
 
-            Assert.Equal(406.7577570325318, maneuver1.FuelBurned, 2);
-
-            maneuver1 = maneuver1.NextManeuver;
-
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.5910436 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.1273137 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.5910436 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.1273137 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(18.5362701, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(-376.9080237724911, -131.7969898799572, 198.5378949712922), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-            // The maneuvers from here on moved with #1066: the alignment burns on the target orbit, no longer with the ΔV of an
-            // intersection of the osculating orbit up to a step away. After the burn at this step of 1 s the eccentricity vector
-            // times a is 65 m from the target's, 14.1 km before, and |ΔV| 445.92 m/s, 442.21 m/s before, for 446.23 m/s with RK7(8),
-            // which burns at the crossing itself. The fuel was 919.4852 kg before #1066 and 919.4850 kg before #501:
-            // the parking orbit is given 47.3 h before the window, and the start state
-            // is the two-body motion over the TT seconds to it, 2.96e-5 s fewer than the TDB seconds, 0.169 m along the
-            // orbit (choice 8 of #501), then integrated in TT: 2.3e-4 kg more, 1.4e-3 kg per metre of the start. Held to
-            // FuelTolerance, not to two decimals, whose rounding boundary the move crossed
-            Assert.Equal(926.8135027091382, maneuver1.FuelBurned, FuelTolerance);
-
-            maneuver1 = maneuver1.NextManeuver;
-
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:04.0526298 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:19:29.9504303 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:04.0526298 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:13.8827671 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(9.8301373, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(-140.94647901600192, 85.58070355983395, 195.99612273238986), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-            Assert.Equal(491.50686735155625, maneuver1.FuelBurned, 2);
-
-            maneuver1 = maneuver1.NextManeuver;
-
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:19.3315864 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:19.3315864 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(9.2775569, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-            // 1.8 mm/s and 1.5 g of fuel from the values before #1054: Velocity-Verlet fires at a step end, 0.45 m above the
-            // perigee radius here, and the burn takes the radius it is at. The apogee is 0.5 m from its target, 5.2 m before
-            Assert.Equal(new Vector3(140.89522164560697, -85.68757409589212, -196.05044138611393), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-            Assert.Equal(463.87784680110207, maneuver1.FuelBurned, 2);
-
-            LabelAssert.Equal(scenario.Window, summary.Window);
-            Assert.Single(summary.SpacecraftSummaries);
-            var maneuverWindow1 = summary.SpacecraftSummaries.First().ManeuverWindow;
-            if (maneuverWindow1 != null)
+        /// <summary>
+        /// The chain of four impulses and three attitudes of <see cref="PropagateSpacecraft"/> against the laws it follows,
+        /// not recorded values: the order of the plan, the jump of the velocity of the solution, the rocket equation, the
+        /// duration of the thrust at 50 kg/s, the orbit that each impulse is for (the plane, then the eccentricity vector of
+        /// the target, the target met one turn after the phasing, the apogee), the windows that follow one another and the
+        /// summary. Until 14.0.0 the values were those recorded from Velocity-Verlet at 1 s, which burned at the end of a step.
+        /// </summary>
+        private void AssertTheChain(Scenario scenario, ScenarioSummary summary, Spacecraft spacecraft, StateVector targetOrbit)
+        {
+            var solution = spacecraft.LastPropagation;
+            var records = solution.Maneuvers;
+            Assert.Equal(7, records.Count);
+            for (int k = 0; k < records.Count; k++)
             {
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525", TimeScale.TDB), maneuverWindow1.Value.StartDate, TestHelpers.TimeComparer);
-                // The three attitudes chained after the last impulse activate at the end of its maneuver window (#539),
-                // asserted above, and hold 60 s each, counted in TT seconds about the Earth (#547): 1e-9 s from TDB seconds
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB").AddSeconds(3 * 60.0), maneuverWindow1.Value.EndDate, TestHelpers.TimeComparer);
+                Assert.Same(spacecraft.Maneuvers[k], records[k].Definition);
+                if (k > 0)
+                    Assert.True(records[k].ManeuverWindow.StartDate >= records[k - 1].ManeuverWindow.EndDate);
             }
 
-            Assert.Equal(2288.9559719503773, summary.SpacecraftSummaries.First().FuelConsumption, 2);
+            const double probe = 1e-3;
+            double gm = targetOrbit.Observer.GM, mass = 10050.0, fuel = 0.0;
+            var target = targetOrbit.AtEpoch(records[0].Epoch).ToStateVector();
+            for (int k = 0; k < 4; k++)
+            {
+                var record = records[k];
+                var after = solution.GetStateVector(record.Epoch);
+                var before = solution.GetStateVector(record.Epoch.AddSeconds(-probe));
+                // The velocity before the burn, by the attraction of the Earth over the last millisecond
+                var r = before.Position;
+                var jump = after.Velocity - (before.Velocity - r * (gm * probe / System.Math.Pow(r.Magnitude(), 3)));
+                double jumpError = (jump - record.DeltaV).Magnitude();
+                double burned = mass * (1.0 - System.Math.Exp(-record.DeltaV.Magnitude() / (450.0 * IO.Astrodynamics.Constants.StandardGravity)));
+                _output.WriteLine($"MEASURE ScenarioTests.AssertTheChain: impulse {k}, |ΔV| {record.DeltaV.Magnitude():F3} m/s, jump - ΔV {jumpError:E2} m/s");
+                Assert.True(jumpError < 1e-6, $"{jumpError:E2} m/s");
+                Assert.Equal(mass, record.MassBefore, 1e-9);
+                Assert.Equal(burned, record.FuelBurned, 1e-9);
+                Assert.Equal(record.FuelBurned / 50.0, record.ThrustWindow.Length.TotalSeconds, 2e-7);
+                Assert.InRange(record.Epoch.ToTdb().DateTime, record.ThrustWindow.StartDate.ToTdb().DateTime, record.ThrustWindow.EndDate.ToTdb().DateTime);
+                mass -= burned;
+                fuel += burned;
+
+                switch (k)
+                {
+                    case 0:
+                        double plane = after.SpecificAngularMomentum().Angle(target.SpecificAngularMomentum());
+                        _output.WriteLine($"MEASURE ScenarioTests.AssertTheChain: plane {plane:E2} rad");
+                        Assert.True(plane < 1e-7, $"{plane:E2} rad");
+                        break;
+                    case 1:
+                        double eccentricity = (after.EccentricityVector() - target.EccentricityVector()).Magnitude();
+                        _output.WriteLine($"MEASURE ScenarioTests.AssertTheChain: eccentricity vector {eccentricity:E2}");
+                        Assert.True(eccentricity < 1e-6, $"{eccentricity:E2}");
+                        break;
+                    case 2:
+                        // One turn of the orbit of phasing later, the target is in the direction of the burn
+                        double phase = targetOrbit.AtEpoch(record.Epoch + after.Period()).ToStateVector().Position.Angle(after.Position);
+                        _output.WriteLine($"MEASURE ScenarioTests.AssertTheChain: phase {phase:E2} rad");
+                        Assert.True(phase < 1e-5, $"{phase:E2} rad");
+                        break;
+                    case 3:
+                        double apogee = after.ApogeeVector().Magnitude() - 15866666.666666666;
+                        _output.WriteLine($"MEASURE ScenarioTests.AssertTheChain: apogee {apogee:E2} m");
+                        Assert.True(System.Math.Abs(apogee) < 1e-3, $"{apogee:E2} m");
+                        break;
+                }
+            }
+
+            // The attitudes hold 60 s each, one after the other, from the end of the last impulse (#539)
+            for (int k = 4; k < 7; k++)
+            {
+                Assert.Equal(records[k - 1].ManeuverWindow.EndDate, records[k].ManeuverWindow.StartDate, TestHelpers.TimeComparer);
+                Assert.Equal(60.0, records[k].ManeuverWindow.Length.TotalSeconds, 1e-6);
+                Assert.Equal(0.0, records[k].FuelBurned);
+            }
+
+            LabelAssert.Equal(scenario.Window, summary.Window);
+            var spacecraftSummary = Assert.Single(summary.SpacecraftSummaries);
+            LabelAssert.Equal(records[0].ManeuverWindow.StartDate, spacecraftSummary.ManeuverWindow!.Value.StartDate);
+            LabelAssert.Equal(records[6].ManeuverWindow.EndDate, spacecraftSummary.ManeuverWindow!.Value.EndDate);
+            Assert.Equal(fuel, spacecraftSummary.FuelConsumption, 1e-9);
         }
 
         [Fact]
@@ -269,7 +283,7 @@ namespace IO.Astrodynamics.Tests.Mission
 
             scenario.AddSpacecraft(spacecraft);
 
-            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
+            var summary = scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
             // Read maneuver results
             Assert.Equal(TimeSystem.Time.Parse("2024-07-30T13:49:39.1833013 TDB"), progradeAttitude.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
@@ -397,119 +411,23 @@ namespace IO.Astrodynamics.Tests.Mission
 
             scenario.AddSpacecraft(spacecraft);
 
+            var summary1 = scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default });
+            AssertTheChain(scenario, summary1, spacecraft, targetOrbit);
+            var first = spacecraft.LastPropagation.Maneuvers;
+
+            // The same simulation again: the same burns, bit for bit
+            var summary2 = scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default });
+            AssertTheChain(scenario, summary2, spacecraft, targetOrbit);
+            var second = spacecraft.LastPropagation.Maneuvers;
+            Assert.NotSame(first, second);
+            for (int k = 0; k < first.Count; k++)
             {
-                var summary1 = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
-
-                // Read maneuver results
-                // The windows of PropagateSpacecraft, the burn's acceleration centred on each impulse (#335)
-                Astrodynamics.Maneuver.Maneuver maneuver1 = spacecraft.Maneuvers[0];
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:45.0548076 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:45.0548076 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(8.1351551, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-                Assert.Equal(new Vector3(-94.14445372426307, 104.53035584860734, -115.98373632250973), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-
-                Assert.Equal(406.7577570325318, maneuver1.FuelBurned, 2);
-
-                maneuver1 = maneuver1.NextManeuver;
-
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.5910436 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.1273137 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.5910436 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.1273137 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(18.5362701, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-                Assert.Equal(new Vector3(-376.9080237724911, -131.7969898799572, 198.5378949712922), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-                // The start state of choice 8 of #501 and the alignment of #1066, as above
-                Assert.Equal(926.8135027091382, maneuver1.FuelBurned, FuelTolerance);
-
-                maneuver1 = maneuver1.NextManeuver;
-
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:04.0526298 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:19:29.9504303 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:04.0526298 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:13.8827671 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(9.8301373, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-                Assert.Equal(new Vector3(-140.94647901600192, 85.58070355983395, 195.99612273238986), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-                Assert.Equal(491.50686735155625, maneuver1.FuelBurned, 2);
-
-                maneuver1 = maneuver1.NextManeuver;
-
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:19.3315864 TDB"), maneuver1.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB"), maneuver1.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:19.3315864 TDB"), maneuver1.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB"), maneuver1.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-                Assert.Equal(9.2775569, maneuver1.ThrustWindow.Value.Length.TotalSeconds, 2);
-                Assert.Equal(new Vector3(140.89522164560697, -85.68757409589212, -196.05044138611393), ((ImpulseManeuver)maneuver1).DeltaV, TestHelpers.VectorComparer);
-                Assert.Equal(463.87784680110207, maneuver1.FuelBurned, 2);
-
-                LabelAssert.Equal(scenario.Window, summary1.Window);
-                Assert.Single(summary1.SpacecraftSummaries);
-                var maneuverWindow1 = summary1.SpacecraftSummaries.First().ManeuverWindow;
-                if (maneuverWindow1 != null)
-                {
-                    Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525", TimeScale.TDB), maneuverWindow1.Value.StartDate, TestHelpers.TimeComparer);
-                    // The three attitudes chained after the last impulse activate at the end of its maneuver window (#539),
-                    // asserted above, and hold 60 s each, counted in TT seconds about the Earth (#547): 1e-9 s from TDB seconds
-                    Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB").AddSeconds(3 * 60.0), maneuverWindow1.Value.EndDate, TestHelpers.TimeComparer);
-                }
-
-                Assert.Equal(2288.9559719503773, summary1.SpacecraftSummaries.First().FuelConsumption, 2);
+                LabelAssert.Equal(first[k].Epoch, second[k].Epoch);
+                Assert.Equal(first[k].DeltaV, second[k].DeltaV);
+                Assert.Equal(first[k].FuelBurned, second[k].FuelBurned);
+                LabelAssert.Equal(first[k].ThrustWindow, second[k].ThrustWindow);
+                LabelAssert.Equal(first[k].ManeuverWindow, second[k].ManeuverWindow);
             }
-            var summary2 = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
-            // Read maneuver results
-            Astrodynamics.Maneuver.Maneuver maneuver2 = spacecraft.Maneuvers[0];
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525 TDB"), maneuver2.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:45.0548076 TDB"), maneuver2.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525 TDB"), maneuver2.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:45.0548076 TDB"), maneuver2.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(8.1351551, maneuver2.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(-94.14445372426307, 104.53035584860734, -115.98373632250973), ((ImpulseManeuver)maneuver2).DeltaV, TestHelpers.VectorComparer);
-
-            Assert.Equal(406.7577570325318, maneuver2.FuelBurned, 2);
-
-            maneuver2 = maneuver2.NextManeuver;
-
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.5910436 TDB"), maneuver2.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.1273137 TDB"), maneuver2.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:21.5910436 TDB"), maneuver2.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T01:19:40.1273137 TDB"), maneuver2.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(18.5362701, maneuver2.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(-376.9080237724911, -131.7969898799572, 198.5378949712922), ((ImpulseManeuver)maneuver2).DeltaV, TestHelpers.VectorComparer);
-            Assert.Equal(926.8135027091382, maneuver2.FuelBurned, FuelTolerance);
-
-            maneuver2 = maneuver2.NextManeuver;
-
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:04.0526298 TDB"), maneuver2.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:19:29.9504303 TDB"), maneuver2.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:04.0526298 TDB"), maneuver2.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T04:36:13.8827671 TDB"), maneuver2.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(9.8301373, maneuver2.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(-140.94647901600192, 85.58070355983395, 195.99612273238986), ((ImpulseManeuver)maneuver2).DeltaV, TestHelpers.VectorComparer);
-            Assert.Equal(491.50686735155625, maneuver2.FuelBurned, 2);
-
-            maneuver2 = maneuver2.NextManeuver;
-
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:19.3315864 TDB"), maneuver2.ManeuverWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB"), maneuver2.ManeuverWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:19.3315864 TDB"), maneuver2.ThrustWindow!.Value.StartDate, TestHelpers.TimeComparer);
-            Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB"), maneuver2.ThrustWindow!.Value.EndDate, TestHelpers.TimeComparer);
-            Assert.Equal(9.2775569, maneuver2.ThrustWindow.Value.Length.TotalSeconds, 2);
-            Assert.Equal(new Vector3(140.89522164560697, -85.68757409589212, -196.05044138611393), ((ImpulseManeuver)maneuver2).DeltaV, TestHelpers.VectorComparer);
-            Assert.Equal(463.87784680110207, maneuver2.FuelBurned, 2);
-
-            LabelAssert.Equal(scenario.Window, summary2.Window);
-            Assert.Single(summary2.SpacecraftSummaries);
-            var maneuverWindow2 = summary2.SpacecraftSummaries.First().ManeuverWindow;
-            if (maneuverWindow2 != null)
-            {
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T00:34:36.9196525", TimeScale.TDB), maneuverWindow2.Value.StartDate, TestHelpers.TimeComparer);
-                // The three attitudes chained after the last impulse activate at the end of its maneuver window (#539),
-                // asserted above, and hold 60 s each, counted in TT seconds about the Earth (#547): 1e-9 s from TDB seconds
-                Assert.Equal(TimeSystem.Time.Parse("2021-03-04T08:44:28.6091433 TDB").AddSeconds(3 * 60.0), maneuverWindow2.Value.EndDate, TestHelpers.TimeComparer);
-            }
-
-            Assert.Equal(2288.9559719503773, summary2.SpacecraftSummaries.First().FuelConsumption, 2);
         }
 
         [Fact]
@@ -542,7 +460,7 @@ namespace IO.Astrodynamics.Tests.Mission
             spacecraft.AddCircularInstrument("CAM601", 80.0 * IO.Astrodynamics.Constants.Deg2Rad, Vector3.VectorZ, Vector3.VectorX, Vector3.VectorX, naifId: -1785601, model: "mod1");
 
             scenario.AddSpacecraft(spacecraft);
-            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
+            var summary = scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
             LabelAssert.Equal(scenario.Window, summary.Window);
             Assert.Single(summary.SpacecraftSummaries);
@@ -571,7 +489,7 @@ namespace IO.Astrodynamics.Tests.Mission
             Scenario scenario = new Scenario("scn100", mission, new Window(start, end));
             scenario.AddStar(star);
 
-            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(1.0) }});
+            var summary = scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
             LabelAssert.Equal(scenario.Window, summary.Window);
 
@@ -602,7 +520,7 @@ namespace IO.Astrodynamics.Tests.Mission
             Assert.False(star.IsPropagated);
 
             // Act
-            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(1.0) }});
+            scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
             // Assert
             Assert.True(star.IsPropagated);
@@ -623,8 +541,8 @@ namespace IO.Astrodynamics.Tests.Mission
 
             // Act: the star's step is the window over 1000, at most 60 s (#955, C10: the output step of each simulation here
             // before 12.0.0, a day and 12 h)
-            first.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromDays(1.0) }});
-            second.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromHours(12.0) }});
+            first.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
+            second.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
             // Assert: the second simulation's states alone, as Spacecraft.Propagate replaces its states
             var replaced = IO.Astrodynamics.Tests.Body.StarTests.Grid(firstWindow, TimeSpan.FromDays(1.0))
@@ -654,7 +572,7 @@ namespace IO.Astrodynamics.Tests.Mission
             Assert.False(star.IsPropagated);
 
             // Act
-            scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }});
+            scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
             // Assert: the stored states exist, and SPICE reads them back from the SPK the star writes, against the catalog
             // position moved along its straight line (#718): after k days, dt = k / 365.25 Julian years,
@@ -725,19 +643,14 @@ namespace IO.Astrodynamics.Tests.Mission
             var simulated = CreateLeoSpacecraft(-1801, "RK78A", window.StartDate);
             scenario.AddSpacecraft(simulated);
             var reference = CreateLeoSpacecraft(-1802, "RK78B", window.StartDate);
-            var velocityVerlet = CreateLeoSpacecraft(-1811, "VVC", window.StartDate);
 
             // Act
             scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default, CovariancePropagation = CovariancePropagationOptions.None });
             reference.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = scenario.CelestialBodies.ToArray(), CovariancePropagation = CovariancePropagationOptions.None });
-            velocityVerlet.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = scenario.CelestialBodies.ToArray() });
 
-            // Assert: the same integrator gives bit-identical states, the default one does not.
+            // Assert: the same integrator gives bit-identical states.
             Assert.True(simulated.IsPropagated);
             AssertSameEphemeris(reference, simulated, window);
-            var earth = TestHelpers.EarthAtJ2000;
-            Assert.NotEqual(velocityVerlet.GetEphemeris(window.EndDate, earth, Frames.Frame.ICRF, Aberration.None).Position,
-                simulated.GetEphemeris(window.EndDate, earth, Frames.Frame.ICRF, Aberration.None).Position);
         }
 
         private static Scenario CreateIntegratorScenario(Window window)
@@ -801,7 +714,7 @@ namespace IO.Astrodynamics.Tests.Mission
             scenario.AddSpacecraft(spacecraft);
 
             // Act
-            var exception = await Assert.ThrowsAsync<ArgumentException>(() => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }})));
+            var exception = await Assert.ThrowsAsync<ArgumentException>(() => Task.FromResult(scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default})));
 
             // Assert
             Assert.Equal("spacecraft", exception.ParamName);
@@ -819,7 +732,7 @@ namespace IO.Astrodynamics.Tests.Mission
             Astrodynamics.Mission.Mission mission = new Astrodynamics.Mission.Mission("mission04");
             Scenario scenario = new Scenario("scn1", mission, new Window(startPropagator, end));
             Assert.Throws<ArgumentNullException>(() => scenario.AddSpacecraft(null));
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }}));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default}));
         }
 
         /// <summary>
@@ -879,7 +792,7 @@ namespace IO.Astrodynamics.Tests.Mission
             scenario.AddCelestialItem(new Barycenter(6));
             scenario.AddCelestialItem(new Barycenter(7));
             scenario.AddCelestialItem(new Barycenter(8));
-            var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(100.0) }});
+            var summary = scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
             var spcSV = spc.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None);
             var moonSV = moon.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None);
@@ -930,7 +843,7 @@ namespace IO.Astrodynamics.Tests.Mission
                 scenario.AddCelestialItem(new Barycenter(6));
                 scenario.AddCelestialItem(new Barycenter(7));
                 scenario.AddCelestialItem(new Barycenter(8));
-                var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }});
+                var summary = scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
                 var spcSV = spc.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None);
 
@@ -1011,7 +924,7 @@ namespace IO.Astrodynamics.Tests.Mission
                 scenario.AddCelestialItem(new Barycenter(6));
                 scenario.AddCelestialItem(new Barycenter(7));
                 scenario.AddCelestialItem(new Barycenter(8));
-                var summary = scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }});
+                var summary = scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
                 var spcSV = spc.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None);
 
@@ -1085,7 +998,7 @@ namespace IO.Astrodynamics.Tests.Mission
                 scenario10s.AddCelestialItem(new Barycenter(5));
                 scenario10s.AddCelestialItem(new Barycenter(6));
                 var step = TimeSpan.FromSeconds(stepSize);
-                var summary2 = scenario10s.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }});
+                var summary2 = scenario10s.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
 
                 var spc10SV = spc10s.GetEphemeris(end, earth, Frames.Frame.ICRF, Aberration.None);
 

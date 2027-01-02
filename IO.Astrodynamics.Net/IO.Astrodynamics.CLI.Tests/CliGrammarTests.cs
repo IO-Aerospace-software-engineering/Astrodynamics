@@ -111,8 +111,8 @@ public class CliGrammarTests
     {
         Assert.Equal(new[] { "find-windows-from-distance-constraint", "--kernels=k", "--begin=0", "--value=-5deg", "--", "-1000", "EARTH" },
             Program.Normalize(["find-windows-from-distance-constraint", "-1000", "-K", "k", "EARTH", "--begin", "0", "--value", "-5deg"]));
-        Assert.Equal(new[] { "propagate", "--drag", "--srp", "--integrator=vv", "--", "S" },
-            Program.Normalize(["propagate", "--drag", "S", "--srp", "--integrator=vv"]));
+        Assert.Equal(new[] { "propagate", "--drag", "--srp", "--atmosphere=standard", "--", "S" },
+            Program.Normalize(["propagate", "--drag", "S", "--srp", "--atmosphere=standard"]));
         // An option before the command, read against the options of the command (#1034)
         Assert.Equal(new[] { "ephemeris", "--kernels=k", "--", "-1000", "EARTH" },
             Program.Normalize(["-K", "k", "ephemeris", "-1000", "EARTH"]));

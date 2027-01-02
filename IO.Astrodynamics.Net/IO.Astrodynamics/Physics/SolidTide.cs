@@ -29,7 +29,7 @@ public abstract class SolidTide : IEquatable<SolidTide>
     public static SolidTide None { get; } = new NoTide();
 
     /// <summary>
-    /// The tide of the Earth of the IERS Conventions (2010), sections 6.2 and 6.4 (to be verified by S. Guillet), raised by the
+    /// The tide of the Earth of the IERS Conventions (2010), sections 6.2 and 6.4, raised by the
     /// Moon and the Sun: the response of an anelastic Earth of degree 2 to 4, its dependence on the frequency, and the solid Earth
     /// pole tide where the axes of the field know the pole (the Earth orientation parameters of
     /// <see cref="Configuration.SetEarthOrientationParameters"/>). It is accepted in a model of the Earth only, whose tables it
@@ -47,7 +47,7 @@ public abstract class SolidTide : IEquatable<SolidTide>
     /// <summary>
     /// The elastic tide of degree 2 of any body, by its Love number k₂: the change of its gravity field is k₂ times the tidal
     /// potential of <paramref name="bodies"/>, at once (IERS Conventions 2010, equation 6.6 with one real number for the three
-    /// orders; to be verified by S. Guillet). The delay of the deformation and the degree 3 are not computed.
+    /// orders). The delay of the deformation and the degree 3 are not computed.
     /// </summary>
     /// <param name="loveNumber">The Love number k₂, above 0 and at most 1.5, that of a homogeneous fluid: 0.02405 for the Moon
     /// (GL0660B) and 0.169 for Mars (MRO120F), for instance. The publication of the gravity model gives the one it was determined

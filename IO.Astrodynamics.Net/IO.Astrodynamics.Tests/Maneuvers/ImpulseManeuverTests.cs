@@ -314,8 +314,8 @@ namespace IO.Astrodynamics.Tests.Maneuvers
                     PlaneChangeStart, Frames.Frame.ICRF)
                 : CircularOrbit(earth, 32.0);
 
-        private static IntegratorOptions PlaneChangeIntegrator(string integrator) =>
-            integrator == "VV" ? new VVIntegratorOptions { Step = PlaneChangeStep } : RK78IntegratorOptions.Default;
+        private static RK78IntegratorOptions PlaneChangeIntegrator(string integrator) =>
+            RK78IntegratorOptions.Default;
 
         private static Spacecraft PlaneChangeSpacecraft(int id, IO.Astrodynamics.OrbitalParameters.OrbitalParameters orbit) =>
             new(id, $"PlaneChange{-id}", 1000.0, orbit, 3000.0, new Clock($"PlaneChangeClk{-id}", 65536));
@@ -342,17 +342,13 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         /// is built, on every spacecraft (#685): built before its tank is on the spacecraft, or before the spacecraft gets
         /// another initial orbit, the maneuver escaped the check of its constructor, and the propagation read the
         /// components of the target as if they were in the integration frame (2807.185 m/s for a plane change of 2°,
-        /// whose ΔV is 263.394 m/s). Leading or chained, both integrators; nothing runs and the previous propagation is
+        /// whose ΔV is 263.394 m/s). Leading or chained, RK7(8); nothing runs and the previous propagation is
         /// left as it was.
         /// </summary>
         [Theory]
-        [InlineData(nameof(PlaneAlignmentManeuver), "tank after", false, "VV")]
         [InlineData(nameof(PlaneAlignmentManeuver), "tank after", true, "RK78")]
         [InlineData(nameof(PlaneAlignmentManeuver), "initial orbit after", false, "RK78")]
-        [InlineData(nameof(PlaneAlignmentManeuver), "initial orbit after", true, "VV")]
         [InlineData(nameof(ApsidalAlignmentManeuver), "tank after", false, "RK78")]
-        [InlineData(nameof(ApsidalAlignmentManeuver), "initial orbit after", true, "VV")]
-        [InlineData(nameof(PhasingManeuver), "tank after", true, "VV")]
         [InlineData(nameof(PhasingManeuver), "initial orbit after", false, "RK78")]
         public void TargetOrbitInAnotherFrame_IsRejectedWhenThePropagationIsBuilt(string maneuver, string order, bool chained, string integrator)
         {
@@ -445,18 +441,16 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         /// reads the chain of the spacecraft again, and the propagation read the components of the ECLIPJ2000 target as if
         /// they were in ICRF (2807.185 m/s for a plane change of 2°, whose ΔV is 263.394 m/s). The state of the spacecraft,
         /// not an argument, so an <see cref="InvalidOperationException"/>, as for its engines (#676). The public options
-        /// constructor, both integrators; nothing runs.
+        /// constructor; nothing runs.
         /// </summary>
-        [Theory]
-        [InlineData("constructor", "VV")]
-        [InlineData("constructor", "RK78")]
-        public void TargetOrbitInAnotherFrame_AttachedAfterThePropagatorIsBuilt_IsRejectedWhenItPropagates(string path, string integrator)
+        [Fact]
+        public void TargetOrbitInAnotherFrame_AttachedAfterThePropagatorIsBuilt_IsRejectedWhenItPropagates()
         {
             // Arrange: the propagator of a spacecraft in ICRF without maneuver, then a plane change on an ECLIPJ2000 target,
             // built before its tank is on the spacecraft (no check at construction)
             var earth = TestHelpers.EarthWithKernelGm;
-            var spacecraft = PlaneChangeSpacecraft(integrator == "VV" ? -6855 : -6856, CircularOrbit(earth, 30.0));
-            var propagator = new Propagator.CentralBodyPropagator(PlaneChangeWindow, spacecraft, new PropagationOptions { Integrator = PlaneChangeIntegrator(integrator), ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
+            var spacecraft = PlaneChangeSpacecraft(-6856, CircularOrbit(earth, 30.0));
+            var propagator = new Propagator.CentralBodyPropagator(PlaneChangeWindow, spacecraft, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
             var tank = new FuelTank("ft685", 1000.0, 900.0, "ftA", "sn6855");
             var engine = new Engine("eng685", 450, 50, tank, "engmk1", "sn6855");
             var rejected = CreateAt(nameof(PlaneAlignmentManeuver), CircularOrbit(earth, 32.0).ToFrame(Frames.Frame.ECLIPJ2000), engine);
@@ -570,13 +564,10 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         /// change 2 v sin(Δi/2) with the GM of the Earth.
         /// </summary>
         [Theory]
-        [InlineData("tank before", false, "VV")]
         [InlineData("tank before", false, "RK78")]
         [InlineData("tank before", true, "RK78")]
         [InlineData("tank after", false, "RK78")]
-        [InlineData("tank after", true, "VV")]
         [InlineData("constructor", false, "RK78")]
-        [InlineData("constructor", true, "VV")]
         public void TargetOrbitInGcrf_OnAnIcrfSpacecraft_BurnsAsInIcrf(string order, bool chained, string integrator)
         {
             // Act
@@ -594,9 +585,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         /// accepted: a target in ECLIPJ2000 is still rejected on it.
         /// </summary>
         [Theory]
-        [InlineData("tank before", "VV")]
         [InlineData("tank before", "RK78")]
-        [InlineData("tank after", "VV")]
         [InlineData("tank after", "RK78")]
         public void TargetOrbitInIcrf_OnAGcrfSpacecraft_IsAccepted(string order, string integrator)
         {
@@ -677,7 +666,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         /// The same target given in the frame of the propagation burns the closed form of the plane change, 2 v sin(Δi/2)
         /// with the GM of the Earth (#685): the ECLIPJ2000 target rotated to ICRF on a spacecraft in ICRF, and a spacecraft
         /// and a target both in ECLIPJ2000, the burn not depending on the frame. RK7(8), whose integration resolves the closed
-        /// form, unlike Velocity-Verlet at 10 s (1.2e-2 m/s off after half an orbit).
+        /// form.
         /// </summary>
         [Theory]
         [InlineData("ICRF")]

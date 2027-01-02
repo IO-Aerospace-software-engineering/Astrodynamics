@@ -21,14 +21,14 @@ using Vector3 = IO.Astrodynamics.Math.Vector3;
 namespace IO.Astrodynamics.Tests.Propagators;
 
 /// <summary>
-/// The refusal of a fixed step whose segment no array can hold (fixed-mode RK7(8) since #768, Velocity-Verlet since #864)
+/// The refusal of a fixed step whose segment no array can hold (fixed-mode RK7(8) since #768)
 /// for a <see cref="PropagatorBase"/> subclass other than <see cref="CentralBodyPropagator"/> (#924): the check lived in
 /// the constructors of <see cref="CentralBodyPropagator"/> only, so a subclass met the refusal of its first segment, by
 /// <see cref="IIntegrator.IntegrateSegment"/>, after the run had re-armed the spacecraft (its stored states, attitude
 /// record and executed maneuvers dropped, not <see cref="Spacecraft.IsPropagated"/>). <see cref="PropagatorBase.Propagate"/>
 /// now refuses it before the re-arm, the last of the run's checks, with an <see cref="ArgumentException"/> naming
 /// <c>integrator</c>, so nothing changes. And <see cref="RK78Integrator"/> resets
-/// <see cref="Integrator.AcceptedSeconds"/> before its capacity check, as <see cref="VVIntegrator"/> since #864, so a
+/// <see cref="Integrator.AcceptedSeconds"/> before its capacity check, so a
 /// refused segment has reached its base, the point a run that throws there reports (#794).
 /// </summary>
 public class PropagatorBaseStorableStepTests
@@ -59,13 +59,12 @@ public class PropagatorBaseStorableStepTests
         return spacecraft;
     }
 
-    // The integrator of a case, with the gravity of the Earth: a step whose segment of a day no array can hold (one tick
-    // for Velocity-Verlet, 8.64e11 steps; 1e-5 s for the fixed-step RK7(8), 8.64e9 steps), or one that fits (10 s)
+    // The integrator of a case, with the gravity of the Earth: a step whose segment of a day no array can hold (1e-5 s,
+    // 8.64e9 steps), or one that fits (10 s)
     private static Integrator NewIntegrator(string integrator, bool storable)
     {
         Integrator result = integrator switch
         {
-            "VV" => new VVIntegrator(storable ? TimeSpan.FromSeconds(10.0) : TimeSpan.FromTicks(1)),
             "FixedRk78" => new RK78Integrator(storable ? 10.0 : 1e-5),
             _ => throw new ArgumentOutOfRangeException(nameof(integrator))
         };
@@ -91,7 +90,6 @@ public class PropagatorBaseStorableStepTests
     /// which does not check, accepts it.
     /// </summary>
     [Theory]
-    [InlineData("VV", "The step of 1E-07 s divides the segment of 86400 s into 864000000000 steps", "Take a longer step.")]
     [InlineData("FixedRk78", "The fixed step of 1E-05 s divides the segment of 86400 s into 8640000000 steps",
         "Take a longer fixed step or the adaptive mode.")]
     public void ASubclass_GivenAStepThatCannotBeStored_IsRefusedBeforeTheReArm(string integrator, string rule,
@@ -138,7 +136,6 @@ public class PropagatorBaseStorableStepTests
     /// the guard as well, and the next run's re-arm erased what it left.
     /// </summary>
     [Theory]
-    [InlineData("VV")]
     [InlineData("FixedRk78")]
     public void ASubclass_RunAfterARefusal_IsTheFreshRun(string integrator)
     {
@@ -179,7 +176,6 @@ public class PropagatorBaseStorableStepTests
     /// refusal of the step, not <see cref="OperationCanceledException"/>); nothing changes either way.
     /// </summary>
     [Theory]
-    [InlineData("VV")]
     [InlineData("FixedRk78")]
     public void TheCheck_ComesAfterTheMassAndBeforeTheToken(string integrator)
     {
@@ -256,7 +252,7 @@ public class PropagatorBaseStorableStepTests
     {
         // The rule itself, on a duration whose steps no array could hold at a fixed step
         PropagatorBase.RequireStorableSteps(new RK78Integrator(1e-9, 1e-9, 1e-300), 1e300, "integrator");
-        PropagatorBase.RequireStorableSteps(new Bare(new VVIntegrator(TimeSpan.FromTicks(1))), 1e300, "integrator");
+        PropagatorBase.RequireStorableSteps(new Bare(new RK78Integrator(1e-7)), 1e300, "integrator");
 
         // A run
         var spacecraft = NewSpacecraft();
@@ -273,12 +269,11 @@ public class PropagatorBaseStorableStepTests
     /// step: <see cref="Integrator.AcceptedSeconds"/>, which a run that throws inside a segment adds to the base of the
     /// segment to tell the point it reached (internal <c>PropagatorBase.ReachedTau</c>, #794), is 0, not the end of the
     /// previous segment's last step (#924: RK7(8) checked its capacity before the reset, so the point reached was the base
-    /// of the refused segment plus the whole of the previous one). Velocity-Verlet resets first since #864. Since #924 a
+    /// of the refused segment plus the whole of the previous one). Since #924 a
     /// run checks its first segment, the longest, before its re-arm, so no segment of a run of the library's integrators
     /// is refused; the integrators are driven here as a run drives them.
     /// </summary>
     [Theory]
-    [InlineData("VV")]
     [InlineData("FixedRk78")]
     public void ARefusedLaterSegment_HasAcceptedNoStep(string integrator)
     {

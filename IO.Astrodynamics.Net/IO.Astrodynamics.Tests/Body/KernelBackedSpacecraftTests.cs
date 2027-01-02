@@ -211,7 +211,7 @@ public class KernelBackedSpacecraftTests
 
             var window = new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.Add(TimeSpan.FromHours(1)));
             Assert.Throws<InvalidOperationException>(() =>
-                sc.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1) }, ThirdBodies = [TestHelpers.EarthAtJ2000] }));
+                sc.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [TestHelpers.EarthAtJ2000] }));
             Assert.Throws<InvalidOperationException>(() => sc.PropagateBackward(TimeSystem.Time.J2000Tdb.AddHours(-1.0)));
         }
         finally

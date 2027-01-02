@@ -7,7 +7,7 @@ dotnet add package IO.Astrodynamics
 ```
 
 One package, no licence key, LGPL-3.0-or-later. It provides the whole API: orbital mechanics, SPICE
-integration, numerical propagation with both integrators, maneuvers, attitude control, geometry
+integration, numerical propagation with an adaptive RK7(8) integrator, maneuvers, attitude control, geometry
 searches, Earth orientation frames, batch and Monte Carlo analysis, conjunction assessment, and
 CCSDS OEM, OMM, OPM and CDM support.
 
@@ -172,30 +172,6 @@ state, which is the form every other API expects. See [TLE & OMM](tutorials/tle-
 
     The orbit is on `PlanetsAndMoons.EarthBody`, which has no atmospheric model: its drag is NRLMSISE-00 at nominal
     space weather. Give the Earth an `IAtmosphericModel` for another one.
-
-=== "Velocity-Verlet"
-
-    The fixed-step symplectic integrator, its own step; the solution is read at any epoch, its cubic Hermite between
-    the steps:
-
-    ```csharp
-    using IO.Astrodynamics.Propagator;
-    using IO.Astrodynamics.Propagator.Integrators;
-
-    // Inputs: epoch (Time), spacecraft (Spacecraft)
-    var window = new Window(epoch, epoch.AddHours(2));
-
-    var solution = spacecraft.Propagate(window, new PropagationOptions
-    {
-        Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
-        ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody }
-    });
-
-    var final = solution.GetStateVector(window.EndDate);
-    ```
-
-    Velocity-Verlet's error grows as the square of its step: a LEO day ends 974 km from Kepler at 60 s, 271 m at 1 s,
-    where RK7(8) at its defaults ends 1.36 m from it.
 
 ## Next Steps
 

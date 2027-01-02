@@ -45,17 +45,17 @@ public abstract class Integrator : IIntegrator
 
     /// <summary>
     /// The cancellation token of the propagation that runs this integrator (R28 of #668, the internal per-step hook):
-    /// set by <see cref="PropagatorBase.Propagate"/> for its run and reset after it, read by <see cref="VVIntegrator"/>
-    /// and <see cref="RK78Integrator"/> at each accepted step (never between rejections, C1 of lot L4). None by default,
+    /// set by <see cref="PropagatorBase.Propagate"/> for its run and reset after it, read by
+    /// <see cref="RK78Integrator"/> at each accepted step (never between rejections, C1 of lot L4). None by default,
     /// so the replays and the propagations of the library that are not a run of a caller never stop. A subclass outside
     /// the library does not read it: the propagator checks the token between its segments.
     /// </summary>
     internal CancellationToken Cancellation { get; set; }
 
     /// <summary>
-    /// The end of the last step <see cref="VVIntegrator"/> or <see cref="RK78Integrator"/> accepted in the segment in
+    /// The end of the last step <see cref="RK78Integrator"/> accepted in the segment in
     /// progress, in seconds of the time argument from its base; 0 at its start, and always 0 for a subclass outside the
-    /// library. A run that ends inside a segment, stopped by the token those integrators read right after a step is
+    /// library. A run that ends inside a segment, stopped by the token that integrator reads right after a step is
     /// accepted or thrown, has reached the base of the segment plus this, which decides the attitudes it counts as
     /// executed (#794, step 3 of #850).
     /// </summary>
@@ -165,13 +165,6 @@ public abstract class Integrator : IIntegrator
     }
 
     /// <summary>
-    /// A new integrator with the settings of this one, without forces: the integrator of the propagation of an avoidance
-    /// option with the forces of the trajectory it leaves (step 10, E4; #402). Null for an integrator whose settings
-    /// cannot be copied.
-    /// </summary>
-    internal virtual Integrator WithSameSettings() => null;
-
-    /// <summary>
     /// Update the reusable EvalState with new position, velocity, and epoch.
     /// </summary>
     protected void UpdateEvalState(in Vector3 position, in Vector3 velocity, in Time epoch)
@@ -193,10 +186,9 @@ public abstract class Integrator : IIntegrator
     }
 
     /// <summary>
-    /// Refuses the steps of a fixed-step segment that an array cannot hold (#768, shared with Velocity-Verlet by #864,
-    /// decided by S. Guillet, 2026-12-05): its ⌈<paramref name="quotient"/>⌉ steps, the last one shortened, their count
+    /// Refuses the steps of a fixed-step segment that an array cannot hold (#768): its ⌈<paramref name="quotient"/>⌉ steps, the last one shortened, their count
     /// above <see cref="Array.MaxLength"/>, or that count times <paramref name="doublesPerStep"/> doubles of the
-    /// variational equations (RK7(8) only). The count is computed in double, so a step far below the segment neither
+    /// variational equations. The count is computed in double, so a step far below the segment neither
     /// overflows an <c>int</c> nor reaches an allocation.
     /// </summary>
     /// <param name="quotient">The duration of the segment over the step, 0 or more.</param>
@@ -204,13 +196,10 @@ public abstract class Integrator : IIntegrator
     /// <param name="stepSeconds">The fixed step, in seconds.</param>
     /// <param name="doublesPerStep">The doubles of the widest variational array per step, 0 without the variational
     /// equations.</param>
-    /// <param name="stepName">The name of the step in the message: "fixed step" for RK7(8), "step" for
-    /// Velocity-Verlet.</param>
-    /// <param name="advice">The last sentence of the message, what the caller can change.</param>
     /// <param name="paramName">The parameter the exception names.</param>
     /// <exception cref="ArgumentException">The steps of the segment cannot be stored.</exception>
     internal static void RequireStorableFixedSegment(double quotient, double durationSeconds, double stepSeconds,
-        int doublesPerStep, string stepName, string advice, string paramName)
+        int doublesPerStep, string paramName)
     {
         double steps = System.Math.Ceiling(quotient);
         long storable = doublesPerStep > 0 ? Array.MaxLength / doublesPerStep : Array.MaxLength;
@@ -218,13 +207,13 @@ public abstract class Integrator : IIntegrator
         {
             throw new ArgumentException(
                 string.Create(CultureInfo.InvariantCulture,
-                    $"The {stepName} of {stepSeconds:R} s divides the segment of {durationSeconds:R} s into {steps:R} " +
+                    $"The fixed step of {stepSeconds:R} s divides the segment of {durationSeconds:R} s into {steps:R} " +
                     $"steps; at most {storable} steps of a segment can be stored") +
                 (doublesPerStep > 0
                     ? string.Create(CultureInfo.InvariantCulture,
                         $" with the variational equations ({doublesPerStep} doubles per step)")
                     : "") +
-                ". " + advice, paramName);
+                ". Take a longer fixed step or the adaptive mode.", paramName);
         }
     }
 
@@ -261,18 +250,6 @@ public abstract class Integrator : IIntegrator
         new(position, velocity, Observer, epoch, ReferenceFrame);
 
     /// <summary>
-    /// The state at <paramref name="t"/>, in seconds of the time argument from <paramref name="baseEpoch"/>, inside the
-    /// accepted <paramref name="step"/>: the state at a gate (#569, <see cref="EventGates"/>). The cubic Hermite of the step
-    /// by default, the state <see cref="PropagationSolution.InterpolateAt"/> reports there for a Velocity-Verlet solution,
-    /// with no force evaluation.
-    /// </summary>
-    internal virtual StateVector StateInsideAcceptedStep(in AcceptedStep step, in Time baseEpoch, double t)
-    {
-        var (position, velocity) = PropagationSegment.HermiteInterpolate(step, t);
-        return StateAt(position, velocity, TimeArgument.EpochAt(baseEpoch, t));
-    }
-
-    /// <summary>
     /// Check event detectors for sign changes: every active detector is evaluated at <paramref name="state"/>, the end of
     /// the step, into <paramref name="currG"/>.
     /// Returns the index of the first detector, in list order, whose g-function crossed zero in its direction since
@@ -281,8 +258,8 @@ public abstract class Integrator : IIntegrator
     /// </summary>
     /// <remarks>
     /// The detector returned is the first in list order, which is not always the earliest crossing of the step: an
-    /// integrator that takes several detectors reports the earliest one (#578), as <see cref="VVIntegrator"/> and
-    /// <see cref="RK78Integrator"/> do.
+    /// integrator that takes several detectors reports the earliest one (#578), as
+    /// <see cref="RK78Integrator"/> does.
     /// </remarks>
     protected static int CheckEventDetectors(
         IReadOnlyList<IEventDetector> detectors,
@@ -376,8 +353,7 @@ public abstract class Integrator : IIntegrator
     /// found again, and its gate, which that event decided, is not judged again. Call it after <see cref="Initialize"/>.
     /// </summary>
     /// <remarks>
-    /// The event time is moved to the 100 ns grid of the epochs (in RK7(8) the midpoint of the last bisection bracket,
-    /// in Velocity-Verlet the end of the step, #572), so the state the segment starts from can be just before the root,
+    /// The event time is moved to the 100 ns grid of the epochs (the midpoint of the last bisection bracket), so the state the segment starts from can be just before the root,
     /// on the side the g-function crossed from. Its g-value would then make the first step cross the same root again.
     /// Starting from the sign past the root is the rule Hipparchus applies to a zero of a g-function at the start of a
     /// step (its <c>EventState</c>; confirmed by S. Guillet, 2026-10-13). A later crossing in the same direction needs a

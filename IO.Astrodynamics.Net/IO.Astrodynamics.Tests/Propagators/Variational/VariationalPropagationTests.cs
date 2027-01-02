@@ -72,16 +72,14 @@ public class VariationalPropagationTests : IClassFixture<PartialsTestCases>
     }
 
     [Fact]
-    public void WithVelocityVerlet_TheSolutionKeepsNoDynamics()
+    public void WithAnIntegratorOutsideTheLibrary_TheSolutionKeepsNoDynamics()
     {
         // Act
-        var solution = PartialsTestCases.Spacecraft(Leo).Propagate(new TimeSystem.Window(Start, Start.AddHours(0.5)), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, ThirdBodies = Bodies });
+        var solution = new CentralBodyPropagator(new TimeSystem.Window(Start, Start.AddHours(0.5)), PartialsTestCases.Spacecraft(Leo),
+            OutsideIntegrator.PointMass(_cases.Earth, 10.0)).Propagate();
 
-        // Assert: no dynamics; the segments carry their mass and coefficients, for the force model the solution keeps for
-        // the avoidance options (#402)
+        // Assert: no dynamics
         Assert.Null(solution.Dynamics);
-        Assert.All(solution.Segments, segment => Assert.NotNull(segment.Context));
-        Assert.NotNull(solution.ForceModel);
         var exception = Assert.Throws<InvalidOperationException>(() =>
             solution.EvaluateVariational(Start.AddMinutes(10.0), new double[36], Array.Empty<double>()));
         Assert.Contains("variational", exception.Message);

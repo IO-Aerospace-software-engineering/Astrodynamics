@@ -248,27 +248,18 @@ public class CdmPropagatedCovarianceTests : IClassFixture<CdmPropagatedCovarianc
         Assert.Null(heldCdm.Segments[1].Metadata.IntrackThrust);
     }
 
-    [Theory]
-    [InlineData("RK7(8)")]
-    [InlineData("Velocity-Verlet")]
-    public void ToCdm_PropagationWithoutSolarRadiationPressure_StatesNoOrOmitsIt(string integrator)
+    [Fact]
+    public void ToCdm_PropagationWithoutSolarRadiationPressure_StatesNoOrOmitsIt()
     {
         // Arrange: both participants propagated with drag and without solar radiation pressure, their Cr 1.5 (a capability)
         var protectedCraft = IO.Astrodynamics.Tests.Propagators.Variational.ReferenceCase.NewSpacecraft(
-            integrator == "RK7(8)" ? -6321 : -6331, _case.PointMassProtectedStart, reflectivityCoefficient: 1.5);
+            -6321, _case.PointMassProtectedStart, reflectivityCoefficient: 1.5);
         var secondaryCraft = IO.Astrodynamics.Tests.Propagators.Variational.ReferenceCase.NewSpacecraft(
-            integrator == "RK7(8)" ? -6322 : -6332, _case.PointMassSecondaryStart, reflectivityCoefficient: 1.5);
+            -6322, _case.PointMassSecondaryStart, reflectivityCoefficient: 1.5);
         var window = new Window(CdmPropagatedCovarianceCase.Start, CdmPropagatedCovarianceCase.Start.AddHours(3.0));
         foreach (var craft in new[] { protectedCraft, secondaryCraft })
         {
-            if (integrator == "RK7(8)")
-            {
-                craft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = _case.PointMassBodies, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None });
-            }
-            else
-            {
-                craft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = _case.PointMassBodies, AtmosphericDrag = true });
-            }
+            craft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = _case.PointMassBodies, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None });
         }
 
         var export = new CdmExportOptions { AllowStaleCovariance = true };
@@ -278,21 +269,12 @@ public class CdmPropagatedCovarianceTests : IClassFixture<CdmPropagatedCovarianc
         var encounter = ConjunctionAssessment.Analyze(protectedCraft, secondaryCraft,
             CdmPropagatedCovarianceCase.AnalysisWindow);
         var cdm = encounter.ToCdm(export);
-        if (integrator == "RK7(8)")
-        {
-            Assert.Equal(CovarianceSource.Propagated, encounter.ProtectedCovariance.Source);
-            Assert.Equal(CovarianceSource.Propagated, encounter.SecondaryCovariance.Source);
-            Assert.False(cdm.Segments[0].Metadata.SolarRadPressure);
-            Assert.False(cdm.Segments[1].Metadata.SolarRadPressure);
-            Assert.Equal(2, System.Xml.Linq.XDocument.Parse(cdm.ToXml()).Descendants()
-                .Count(e => e.Name.LocalName == "SOLAR_RAD_PRESSURE" && e.Value == "NO"));
-        }
-        else
-        {
-            // Velocity-Verlet propagates no covariance: the covariance held in RTN, nothing stated
-            Assert.NotEqual(CovarianceSource.Propagated, encounter.ProtectedCovariance.Source);
-            AssertOmitted(cdm);
-        }
+        Assert.Equal(CovarianceSource.Propagated, encounter.ProtectedCovariance.Source);
+        Assert.Equal(CovarianceSource.Propagated, encounter.SecondaryCovariance.Source);
+        Assert.False(cdm.Segments[0].Metadata.SolarRadPressure);
+        Assert.False(cdm.Segments[1].Metadata.SolarRadPressure);
+        Assert.Equal(2, System.Xml.Linq.XDocument.Parse(cdm.ToXml()).Descendants()
+            .Count(e => e.Name.LocalName == "SOLAR_RAD_PRESSURE" && e.Value == "NO"));
 
         // The covariance held in RTN was not propagated: omitted, as the other force-model keywords (YES from Cr before)
         var held = ConjunctionAssessment.Analyze(protectedCraft, secondaryCraft,

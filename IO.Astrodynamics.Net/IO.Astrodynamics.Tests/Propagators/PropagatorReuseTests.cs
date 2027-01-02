@@ -49,7 +49,7 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// the executed maneuvers (their windows to the tick, ΔV, fuel burned), the fuel left, and Φ and P at the window end.
 /// </para>
 /// <para>
-/// <b>Guards green before the fix</b> (stated in the test names or summaries): Velocity-Verlet and fixed-step RK7(8) keep no
+/// <b>Guards green before the fix</b> (stated in the test names or summaries): fixed-step RK7(8) keeps no
 /// step state; a stop past the impulse left the integrator re-initialized by the event, so the rerun was fresh by chance; a
 /// token already cancelled changes nothing (decision 6); the solution of run 1 is independent of the integrator.
 /// </para>
@@ -215,12 +215,12 @@ public class PropagatorReuseTests
                         new CovariancePropagationOptions { Mode = CovariancePropagationMode.StateTransitionOnly }), s,
                     TwoHours, true, false);
             }
-            case "VelocityVerlet":
+            case "DefaultRk78":
             {
                 var s = WithChain(Leo(forManeuver: true));
                 return new Case(new CentralBodyPropagator(TwoHours, s, new PropagationOptions
                 {
-                    Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = [Earth]
+                    Integrator = RK78IntegratorOptions.Default, ThirdBodies = [Earth]
                 }), s, TwoHours, false, false);
             }
             case "FixedRk78":
@@ -356,7 +356,7 @@ public class PropagatorReuseTests
     /// activation path of an adaptive RK7(8): the options constructor (point mass; the full model with an attitude and an
     /// impulse; the covariance asked for, under Auto, and with process noise, consider parameters and the step control;
     /// SSB mode at 1e-12) and a caller-built <see cref="RK78Integrator"/> on the <see cref="IIntegrator"/> constructors.
-    /// Velocity-Verlet and fixed-step RK7(8) keep no step state: guards, green before the fix.
+    /// A fixed-step RK7(8) keeps no step state: a guard, green before the fix.
     /// </summary>
     [Theory]
     [InlineData("PointMass")]
@@ -367,7 +367,7 @@ public class PropagatorReuseTests
     [InlineData("Ssb")]
     [InlineData("CallerRk78")]
     [InlineData("CallerRk78Stm")]
-    [InlineData("VelocityVerlet")]
+    [InlineData("DefaultRk78")]
     [InlineData("FixedRk78")]
     public void RunsTwoAndThree_OfOneInstance_AreFreshRuns(string name)
     {
@@ -385,7 +385,7 @@ public class PropagatorReuseTests
         AssertSame($"{name} run 1", expected, run1);
         AssertSame($"{name} run 2", expected, run2);
         AssertSame($"{name} run 3", expected, run3);
-        if (name is "FullModel" or "CallerRk78" or "VelocityVerlet" or "FixedRk78")
+        if (name is "FullModel" or "CallerRk78" or "DefaultRk78" or "FixedRk78")
         {
             Assert.Equal(2, run2.Maneuvers.Length);
         }
@@ -773,25 +773,16 @@ public class PropagatorReuseTests
     }
 
     /// <summary>
-    /// The solutions of the runs of one instance share one dynamics lock, that of their force model too, under RK7(8) and
-    /// Velocity-Verlet, and each run holds it while it evaluates the forces, so the evaluations of the solution of an
+    /// The solutions of the runs of one instance share one dynamics lock, that of their force model too, and
+    /// each run holds it while it evaluates the forces, so the evaluations of the solution of an
     /// earlier run and a later run serialize. Before the fix each run took a new lock.
     /// </summary>
-    [Theory]
-    [InlineData("RK78")]
-    [InlineData("VV")]
-    public void TheRunsOfOneInstance_ShareOneLock_AndHoldIt(string kind)
+    [Fact]
+    public void TheRunsOfOneInstance_ShareOneLock_AndHoldIt()
     {
         // Arrange
         var probe = new LockProbeForce();
-        Integrator integrator = kind == "RK78" ? CallerRk78(probe) : new VVIntegrator(Step);
-        if (kind == "VV")
-        {
-            integrator.AddForce(new GravitationalAcceleration(Earth));
-            integrator.AddForce(probe);
-        }
-
-        var propagator = new CentralBodyPropagator(TwoHours, Leo(), integrator);
+        var propagator = new CentralBodyPropagator(TwoHours, Leo(), CallerRk78(probe));
         var solution1 = propagator.Propagate();
         probe.Lock = solution1.ForceModel.SyncRoot;
 
@@ -800,11 +791,8 @@ public class PropagatorReuseTests
 
         // Assert
         Assert.Same(solution1.ForceModel.SyncRoot, solution2.ForceModel.SyncRoot);
-        if (kind == "RK78")
-        {
-            Assert.Same(solution1.ForceModel.SyncRoot, solution1.Dynamics.SyncRoot);
-            Assert.Same(solution1.Dynamics.SyncRoot, solution2.Dynamics.SyncRoot);
-        }
+        Assert.Same(solution1.ForceModel.SyncRoot, solution1.Dynamics.SyncRoot);
+        Assert.Same(solution1.Dynamics.SyncRoot, solution2.Dynamics.SyncRoot);
 
         Assert.True(probe.Calls > 0);
         Assert.Equal(0, probe.CallsWithoutTheLock);

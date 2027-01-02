@@ -43,7 +43,7 @@ public class ExportCheckTests
     }
 
     // A scenario of ten minutes with a spacecraft and its camera, a site from coordinates on the Earth and a star, named as
-    // given, simulated with Velocity-Verlet at 1 s
+    // given, simulated with the default options
     private static Scenario Simulated(string mission = Mission, string scenarioName = ScenarioName, string spacecraftName = "SC799",
         string instrumentName = "CAM799", string siteName = "SITE799", string starName = "STAR799", Astrodynamics.OrbitalParameters.OrbitalParameters orbit = null)
     {
@@ -52,13 +52,13 @@ public class ExportCheckTests
         var scenario = new Scenario(scenarioName, new Astrodynamics.Mission.Mission(mission), new Window(start, start.AddMinutes(10.0)));
         scenario.AddCelestialItem(earth);
         var spacecraft = new Spacecraft(SpacecraftId, spacecraftName, 1000.0,
-            orbit ?? new KeplerianElements(6800000.0, 0.0, 0.5, 0.0, 0.0, 0.0, earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF), 2000.0,
+            orbit ?? new KeplerianElements(6800000.0, 0.0, 0.5, 0.0, 0.0, 0.0, earth, TimeSystem.Time.J2000Tdb.AddYears(21), Frames.Frame.ICRF), 2000.0,
             new Clock("CLK799", 65536));
         spacecraft.AddCircularInstrument(instrumentName, 0.2, Vector3.VectorZ, Vector3.VectorX);
         scenario.AddSpacecraft(spacecraft);
         scenario.AddSite(new Site(799, siteName, earth, new Planetodetic(0.4, -0.6, 120.0)));
         scenario.AddStar(new Star(799, starName, 1E+30, "spec", 2, 0.3792, Equatorial.FromRightAscensionDeclination(1, 1, start), 0.1, 0.1, 0, 0, 0, 0, start));
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
+        scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
         return scenario;
     }
 

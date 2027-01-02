@@ -59,7 +59,6 @@ public class PropagationTypesSmokeTests
     {
         Assert.NotNull(typeof(PropagationOptions));
         Assert.NotNull(typeof(RK78IntegratorOptions));
-        Assert.NotNull(typeof(VVIntegratorOptions));
         Assert.NotNull(typeof(BatchPropagator));
         Assert.NotNull(typeof(MonteCarloPropagator));
         Assert.NotNull(typeof(ConjunctionAssessment));

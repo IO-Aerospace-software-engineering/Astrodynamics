@@ -41,7 +41,7 @@ namespace IO.Astrodynamics.Propagator;
 /// </remarks>
 public sealed record PropagationOptions
 {
-    private readonly IntegratorOptions _integrator = RK78IntegratorOptions.Default;
+    private readonly RK78IntegratorOptions _integrator = RK78IntegratorOptions.Default;
     private readonly ValueList<CelestialItem> _thirdBodies;
 
     /// <summary>The default settings, equal to <c>new()</c>: RK7(8) at 1e-9, the central body alone,
@@ -49,11 +49,12 @@ public sealed record PropagationOptions
     public static PropagationOptions Default { get; } = new();
 
     /// <summary>
-    /// The integrator: <see cref="RK78IntegratorOptions.Default"/> by default (RK7(8) at 1e-9/1e-9, as
-    /// <c>new RK78Integrator()</c>), or <see cref="VVIntegratorOptions"/> for Velocity-Verlet.
+    /// The settings of the integrator, RK7(8): <see cref="RK78IntegratorOptions.Default"/> by default, 1e-9/1e-9 as
+    /// <c>new RK78Integrator()</c>. An integrator of one's own is given to the constructor of
+    /// <see cref="CentralBodyPropagator"/> that takes an <see cref="IIntegrator"/>.
     /// </summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
-    public IntegratorOptions Integrator
+    public RK78IntegratorOptions Integrator
     {
         get => _integrator;
         init => _integrator = value ?? throw new ArgumentNullException(nameof(Integrator),
@@ -136,16 +137,16 @@ public sealed record PropagationOptions
 
     /// <summary>
     /// Whether an initial state given at another date than the start of the window is carried from its date with every
-    /// force of these options, false by default: the state is then moved to the start of the window by two-body motion,
-    /// without the forces, as before 13.8.0.
+    /// force of these options, true by default since 14.0.0. With false, the state is moved to the start of the window by
+    /// two-body motion, without the forces: 230 km to 310 km off after one day in LEO.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// With it, the state is used at its own date T, such as the closest approach of a conjunction data message, and one
+    /// The state is used at its own date T, such as the closest approach of a conjunction data message, and one
     /// propagation gives both the past, back from T to the start of the window, and the future, forwards to its end. The
     /// covariance is the one given, at T, and <see cref="PropagationSolution.GetStateTransitionMatrix"/> counts from T. A T
     /// before the window is carried forwards to its start; a T after its end, back into it. A state at the start of the
-    /// window, or a TLE, which SGP4 gives at any date, is propagated as without the option.
+    /// window, or a TLE, which SGP4 gives at any date, is propagated from there.
     /// </para>
     /// <para>
     /// The state is that of the object without the maneuvers of its plan: a maneuver of the plan before T changes the
@@ -155,12 +156,13 @@ public sealed record PropagationOptions
     /// before T that is not in its plan.
     /// </para>
     /// <para>
-    /// Going back in time takes RK7(8) and no process noise. The mass of the past is that of a start of run, the tanks full.
+    /// The run covers the time between T and the window too: give the state near its window. Going back in time takes no
+    /// process noise. The mass of the past is that of a start of run, the tanks full.
     /// The parts of a round trip add their errors: 1e-10 on the tolerances of <see cref="RK78IntegratorOptions"/> suits a
     /// state a week away from the start.
     /// </para>
     /// </remarks>
-    public bool CarryInitialState { get; init; }
+    public bool CarryInitialState { get; init; } = true;
 
     /// <summary>
     /// The geopotential of the central body, null by default for the body's: a fallback (see the remarks of the type).
@@ -179,8 +181,8 @@ public sealed record PropagationOptions
     /// <summary>
     /// The propagation of the state transition matrix and of the covariance; null by default for Auto (R06 of #668,
     /// structuring choice 3, decided by S. Guillet, 2026-11-19): the covariance of the initial orbital parameters is
-    /// propagated (<see cref="CovariancePropagationMode.Covariance"/>) when the integrator is RK7(8) and the covariance is
-    /// given at the start of the window, or at any epoch with <see cref="CarryInitialState"/>; a covariance at another epoch, under Velocity-Verlet, or none, is not, and
+    /// propagated (<see cref="CovariancePropagationMode.Covariance"/>) when it is given, at the start of the window or at any
+    /// epoch with <see cref="CarryInitialState"/>, the default; without that option a covariance at another epoch is not, and
     /// <see cref="PropagationSolution.GetCovariance"/> says why; a covariance that is not positive semi-definite throws
     /// <see cref="InvalidOperationException"/> naming <see cref="OrbitalParameters.StateVector.WithRemediatedCovariance"/>
     /// and <see cref="CovariancePropagationOptions.None"/>, which turns the propagation off.

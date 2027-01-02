@@ -263,7 +263,7 @@ public class EarthOrientationSettingTests
         return new Spacecraft(id, $"EOP{-id}", 100.0, initial, sectionalArea: 10.0, dragCoefficient: 2.2);
     }
 
-    private static Vector3 RunLeo(bool rk78, bool ssb, TimeSystem_Time epoch, bool drag, int degree)
+    private static Vector3 RunLeo(bool ssb, TimeSystem_Time epoch, bool drag, int degree)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, epoch,
             degree > 1 ? GeopotentialModelParameters.Egm2008(degree) : null, new Nrlmsise00Model(SpaceWeather.Nominal));
@@ -271,7 +271,7 @@ public class EarthOrientationSettingTests
         var window = new Window(epoch, TimeSpan.FromHours(3.0));
         var solution = spacecraft.Propagate(window, new PropagationOptions
         {
-            Integrator = rk78 ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(5.0) },
+            Integrator = RK78IntegratorOptions.Default,
             ThirdBodies = ssb ? [earth, Stars.SunBody] : [earth, PlanetsAndMoons.MoonBody, Stars.SunBody],
             AtmosphericDrag = drag,
             CovariancePropagation = CovariancePropagationOptions.None
@@ -280,30 +280,30 @@ public class EarthOrientationSettingTests
         return ssb ? end.RelativeTo(earth, Aberration.None).ToStateVector().Position : end.Position;
     }
 
-    public static TheoryData<bool, bool> Paths() => new() { { true, false }, { false, false }, { true, true }, { false, true } };
+    public static TheoryData<bool> Paths() => new() { false, true };
 
     [Theory]
     [MemberData(nameof(Paths))]
-    public void APropagation_ReadsTheItrs_ByAFewCentimetres(bool rk78, bool ssb)
+    public void APropagation_ReadsTheItrs_ByAFewCentimetres(bool ssb)
     {
         // A LEO of 3 h with drag (NRLMSISE-00), and EGM2008 10x10 about the Earth: the Earth's orientation enters the drag
         // (co-rotation, geodetic altitude) and the field; with the setting it is the ITRS, 27 cm at most from ITRF93 on
         // the ground (frames.md), so the trajectory moves by centimetres; without it, ITRF93 as before
-        var without = RunLeo(rk78, ssb, LeoEpoch, drag: true, degree: ssb ? 0 : 10);
+        var without = RunLeo(ssb, LeoEpoch, drag: true, degree: ssb ? 0 : 10);
         Vector3 with;
         using (EarthOrientation.Set(EarthOrientation.From2025.Value))
         {
-            with = RunLeo(rk78, ssb, LeoEpoch, drag: true, degree: ssb ? 0 : 10);
+            with = RunLeo(ssb, LeoEpoch, drag: true, degree: ssb ? 0 : 10);
         }
 
-        var again = RunLeo(rk78, ssb, LeoEpoch, drag: true, degree: ssb ? 0 : 10);
+        var again = RunLeo(ssb, LeoEpoch, drag: true, degree: ssb ? 0 : 10);
         double moved = (with - without).Magnitude();
-        _output.WriteLine($"MEASURE #994 {(rk78 ? "RK7(8)" : "Velocity-Verlet")} {(ssb ? "SSB mode, listed Earth with drag" : "about the Earth, EGM2008 10x10 and drag")}, 3 h: ITRS against ITRF93 {moved:E3} m");
+        _output.WriteLine($"MEASURE #994 {(ssb ? "SSB mode, listed Earth with drag" : "about the Earth, EGM2008 10x10 and drag")}, 3 h: ITRS against ITRF93 {moved:E3} m");
         Assert.Equal(without, again);
         Assert.True(moved > 0.0, "the setting changed nothing");
         // The ITRS turns the field and the atmosphere by 8.7 mas at most: millimetres over 3 h, measured on Linux x64
-        // (2026-12-17) 2.4e-3 m (RK7(8)) and 6.0e-3 m (Velocity-Verlet) about the Earth, 5.9e-3 m and 8.2e-4 m in SSB mode;
-        // the worst of Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17) 6.361e-3 m (RK7(8) in SSB mode on macOS): twice it
+        // (2026-12-17) 2.4e-3 m about the Earth and 5.9e-3 m in SSB mode;
+        // the worst of Linux x64, Windows x64 and macOS arm64 (CI run 50106474510, 2026-12-17) 6.361e-3 m (SSB mode on macOS): twice it
         Assert.True(moved < 1.3e-2, $"{moved:E3} m");
     }
 
@@ -372,9 +372,9 @@ public class EarthOrientationSettingTests
         // 2024-03-01: before the first day of the excerpt (2025-01-01); a point mass without drag reads no orientation (#595)
         var epoch = new TimeSystem_Time(2024, 3, 1, 0, 0, 0, TimeScale.TDB);
         using var _ = EarthOrientation.Set(EarthOrientation.From2025.Value);
-        var pointMass = RunLeo(true, false, epoch, drag: false, degree: 0);
+        var pointMass = RunLeo(false, epoch, drag: false, degree: 0);
         Assert.True(pointMass.Magnitude() > 6.0e6);
-        Assert.Throws<InvalidOperationException>(() => RunLeo(true, false, epoch, drag: true, degree: 0));
+        Assert.Throws<InvalidOperationException>(() => RunLeo(false, epoch, drag: true, degree: 0));
     }
 
     private static (CentralBodyPropagator Propagator, Window Window) LeoPropagator(bool rk78)
@@ -384,7 +384,7 @@ public class EarthOrientationSettingTests
         var window = new Window(LeoEpoch, TimeSpan.FromHours(1.0));
         return (new CentralBodyPropagator(window, Leo(earth, LeoEpoch), new PropagationOptions
         {
-            Integrator = rk78 ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(5.0) },
+            Integrator = RK78IntegratorOptions.Default,
             ThirdBodies = [earth, PlanetsAndMoons.MoonBody, Stars.SunBody],
             AtmosphericDrag = true,
             CovariancePropagation = CovariancePropagationOptions.None

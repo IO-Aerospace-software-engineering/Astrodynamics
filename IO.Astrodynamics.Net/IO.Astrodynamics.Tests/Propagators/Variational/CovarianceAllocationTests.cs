@@ -51,19 +51,17 @@ public class CovarianceAllocationTests : IClassFixture<PartialsTestCases>
 
     private CelestialItem[] Bodies => CovariancePropagationApiTests.BodiesOf(_cases);
 
-    private CentralBodyPropagator Propagator(Spacecraft spacecraft, bool rk78, TimeSystem.Window window) =>
-        CovariancePropagationApiTests.Propagator(_cases, spacecraft, rk78, window);
+    private CentralBodyPropagator Propagator(Spacecraft spacecraft, TimeSystem.Window window) =>
+        CovariancePropagationApiTests.Propagator(_cases, spacecraft, window);
 
     private Spacecraft Spacecraft(int naifId = -1961) => CovariancePropagationApiTests.Spacecraft(_cases, naifId);
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void WithoutActivation_AnInitialCovarianceAllocatesNothingPerStep(bool rk78)
+    [Fact]
+    public void WithoutActivation_AnInitialCovarianceAllocatesNothingPerStep()
     {
         // Arrange: a warm-up, then two window lengths, with and without P0
-        Propagator(Spacecraft(-2141), rk78, Window).Propagate();
-        Propagator(PartialsTestCases.Spacecraft(Leo), rk78, Window).Propagate();
+        Propagator(Spacecraft(-2141), Window).Propagate();
+        Propagator(PartialsTestCases.Spacecraft(Leo), Window).Propagate();
 
         // Act: the least of three runs, since a shared cache (frame orientations, ephemerides) may be filled once by
         // whichever propagation first reads an epoch, a test of another class included
@@ -72,7 +70,7 @@ public class CovarianceAllocationTests : IClassFixture<PartialsTestCases>
             long least = long.MaxValue;
             for (int run = 0; run < 3; run++)
             {
-                var propagator = Propagator(spacecraft(), rk78, window);
+                var propagator = Propagator(spacecraft(), window);
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 propagator.Propagate();
                 least = System.Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
@@ -86,7 +84,7 @@ public class CovarianceAllocationTests : IClassFixture<PartialsTestCases>
                                Allocated(() => PartialsTestCases.Spacecraft(Leo), Window);
         long longDifference = Allocated(() => Spacecraft(-2143), longWindow) -
                               Allocated(() => PartialsTestCases.Spacecraft(Leo), longWindow);
-        _output.WriteLine($"{(rk78 ? "RK7(8)" : "VV")}: P0 adds {shortDifference} B over 1 h, {longDifference} B over 3 h");
+        _output.WriteLine($"P0 adds {shortDifference} B over 1 h, {longDifference} B over 3 h");
 
         // Assert: what P0 adds does not grow with the number of steps
         Assert.Equal(shortDifference, longDifference);

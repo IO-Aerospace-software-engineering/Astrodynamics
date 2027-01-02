@@ -42,16 +42,12 @@ public class ImpulseAtWindowEndTests
     [InlineData("RK78", TimeScale.TT, 399)]
     [InlineData("RK78", TimeScale.TDB, 399)]
     [InlineData("RK78", TimeScale.UTC, 301)]
-    [InlineData("VV", TimeScale.UTC, 399)]
-    [InlineData("VV", TimeScale.TT, 399)]
-    [InlineData("VV", TimeScale.TDB, 399)]
-    [InlineData("VV", TimeScale.UTC, 301)]
     public void AReadAtTheEnd_SeesTheImpulse(string integrator, TimeScale scale, int center)
     {
         var body = new CelestialBody(center);
         var options = new PropagationOptions
         {
-            Integrator = integrator == "RK78" ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(20.0) }
+            Integrator = RK78IntegratorOptions.Default
         };
         for (int k = 0; k < 100; k++)
         {
@@ -88,16 +84,12 @@ public class ImpulseAtWindowEndTests
     [InlineData("RK78", TimeScale.TT, 399)]
     [InlineData("RK78", TimeScale.TDB, 399)]
     [InlineData("RK78", TimeScale.UTC, 301)]
-    [InlineData("VV", TimeScale.UTC, 399)]
-    [InlineData("VV", TimeScale.TT, 399)]
-    [InlineData("VV", TimeScale.TDB, 399)]
-    [InlineData("VV", TimeScale.UTC, 301)]
     public void AReadAtTheLabelOfTheLastBurn_SeesThemAll(string integrator, TimeScale scale, int center)
     {
         var body = new CelestialBody(center);
         var options = new PropagationOptions
         {
-            Integrator = integrator == "RK78" ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(20.0) }
+            Integrator = RK78IntegratorOptions.Default
         };
         for (int k = 0; k < 40; k++)
         {

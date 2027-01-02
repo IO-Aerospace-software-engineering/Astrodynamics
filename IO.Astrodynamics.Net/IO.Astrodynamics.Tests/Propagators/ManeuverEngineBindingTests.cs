@@ -42,7 +42,7 @@ public class ManeuverEngineBindingTests
 {
     private static readonly Time Epoch = new(2024, 1, 1, 0, 0, 0, TimeScale.TDB);
     private static readonly Window Window = new(Epoch, Epoch.AddSeconds(7200.0));
-    // The step of the Velocity-Verlet runs, of the reads of the prograde front and of the grid of the CK nodes compared
+    // The step of the reads of the prograde front and of the grid of the CK nodes compared
     private static readonly TimeSpan Output = TimeSpan.FromSeconds(60.0);
     private const double Isp = 320.0;
     private const double DryMass = 1000.0;
@@ -50,7 +50,7 @@ public class ManeuverEngineBindingTests
 
     // The prograde front of the attitude against the unit velocity of the trajectory every 60 s (the former outputs), with
     // BodyFront +X, worst over them (the static axes left it at π/2 on main); CI run 43591645844 (2026-11-14):
-    // RK7(8) 8.141e-13 rad on Linux, Windows and macOS arm64, Velocity-Verlet 8.117e-13 rad on the three. Twice the
+    // RK7(8) 8.141e-13 rad on Linux, Windows and macOS arm64. Twice the
     // worst of the three platforms, 8.141e-13 rad
     private const double ProgradeFrontTolerance = 1.7e-12;
 
@@ -81,18 +81,17 @@ public class ManeuverEngineBindingTests
         return spacecraft;
     }
 
-    private static Func<IntegratorOptions> IntegratorOf(string name) => name switch
+    private static Func<RK78IntegratorOptions> IntegratorOf(string name) => name switch
     {
-        "RK78" => () => RK78IntegratorOptions.Default,
-        "VV" => () => new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
+        "RK78" or "Default" => () => RK78IntegratorOptions.Default,
         _ => throw new ArgumentOutOfRangeException(nameof(name))
     };
 
     // The activation paths: the call that must throw, or, for the batch, the error of its task
-    private static Exception Activate(string path, Spacecraft spacecraft, CelestialBody earth, Func<IntegratorOptions> integrator) =>
+    private static Exception Activate(string path, Spacecraft spacecraft, CelestialBody earth, Func<RK78IntegratorOptions> integrator) =>
         Activate(path, spacecraft, earth, integrator, Window);
 
-    private static Exception Activate(string path, Spacecraft spacecraft, CelestialBody earth, Func<IntegratorOptions> integrator, Window window)
+    private static Exception Activate(string path, Spacecraft spacecraft, CelestialBody earth, Func<RK78IntegratorOptions> integrator, Window window)
     {
         CelestialItem[] bodies = [earth];
         switch (path)
@@ -100,7 +99,7 @@ public class ManeuverEngineBindingTests
             case "Propagate":
                 return Record.Exception(() => spacecraft.Propagate(window, new PropagationOptions { Integrator = integrator(), ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }));
             case "PropagateDefault":
-                return Record.Exception(() => spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output }, ThirdBodies = bodies }));
+                return Record.Exception(() => spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies }));
             case "Constructor":
                 return Record.Exception(() =>
                 {
@@ -115,12 +114,12 @@ public class ManeuverEngineBindingTests
                 scenario.AddSpacecraft(spacecraft);
                 return Record.Exception(() => scenario.Simulate(path == "Scenario"
                     ? new PropagationOptions { Integrator = integrator(), CovariancePropagation = CovariancePropagationOptions.None }
-                    : new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Output } }));
+                    : new PropagationOptions { Integrator = RK78IntegratorOptions.Default }));
             }
             case "Batch":
             case "BatchDefault":
             {
-                var task = new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = path == "Batch" ? integrator() : new VVIntegratorOptions { Step = Output }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+                var task = new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = path == "Batch" ? integrator() : RK78IntegratorOptions.Default, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
                 var result = BatchPropagator.Propagate([task]).Results.Single();
                 Assert.False(result.Succeeded);
                 Assert.Null(result.Solution);
@@ -167,10 +166,9 @@ public class ManeuverEngineBindingTests
     // The activation paths and their integrators
     private static readonly (string Path, string[] Integrators)[] Paths =
     [
-        ("Propagate", ["RK78", "VV"]), ("Constructor", ["RK78", "VV"]),
-        ("Scenario", ["RK78", "VV"]), ("Batch", ["RK78", "VV"]),
-        // Velocity-Verlet at the output step, the integrator of the members without one before 11.0.0
-        ("PropagateDefault", ["VV"]), ("ScenarioDefault", ["VV"]), ("BatchDefault", ["VV"])
+        ("Propagate", ["RK78"]), ("Constructor", ["RK78"]), ("Scenario", ["RK78"]), ("Batch", ["RK78"]),
+        // The default options
+        ("PropagateDefault", ["Default"]), ("ScenarioDefault", ["Default"]), ("BatchDefault", ["Default"])
     ];
 
     public static IEnumerable<object[]> TleOrTemeCases()
@@ -422,7 +420,6 @@ public class ManeuverEngineBindingTests
 
     [Theory]
     [InlineData("RK78")]
-    [InlineData("VV")]
     public void OwnEngine_FiresAsTsiolkovsky(string integratorName)
     {
         // Arrange: the impulse of the rejected chains, on the spacecraft's own engine
@@ -447,7 +444,6 @@ public class ManeuverEngineBindingTests
 
     [Theory]
     [InlineData("RK78")]
-    [InlineData("VV")]
     public void Attitude_OwnEngine_CustomAxes_FrontAlongVelocity(string integratorName)
     {
         // Arrange: BodyFront +X, which the static axes would leave 90° off

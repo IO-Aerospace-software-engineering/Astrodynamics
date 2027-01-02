@@ -126,9 +126,9 @@ during the search, in this order:
 2. **Provided at the encounter** (`ProvidedAtEncounter`): the state of the participant at TCA carries a covariance,
    for a hand-built `ILocalizable` whose ephemeris gives one (age zero).
 3. **Initial state held in RTN** (`InitialStateHeldInRtn`), the fallback for a participant that the library does not
-   propagate in RK7(8) (Velocity-Verlet, not propagated and so two-body, TLE, SPICE), for an initial covariance at another
-   epoch than the start of the propagation (unless `PropagationOptions.CarryInitialState` propagates it from its own date, as for the
-   state of a CDM, [A state inside the window](propagators.md#a-state-inside-the-window)), for one that rounding does not explain (a negative variance, a value that is
+   propagate in RK7(8) (an integrator outside the library, not propagated and so two-body, TLE, SPICE), for an initial covariance at another
+   epoch than the start of a propagation with `PropagationOptions.CarryInitialState` false (true, the default since 14.0.0, propagates it from
+   its own date, as for the state of a CDM, [A state inside the window](propagators.md#a-state-inside-the-window)), for one that rounding does not explain (a negative variance, a value that is
    not finite: the analysis does not throw, it holds that covariance in RTN as before 10.2.0-preview-1), and for every
    participant when `CovariancePropagation` is `CovariancePropagationOptions.None` (null before 11.0.0, which throws since). The
    covariance of the initial `StateVector` is rotated into RTN with the initial state, then back into the inertial frame
@@ -299,7 +299,7 @@ relative state is
     P = (P₁ − γ₁γ₁ᵀ) + (P₂ − γ₂γ₂ᵀ) + (γ₂ − γ₁)(γ₂ − γ₁)ᵀ = P₁ + P₂ − γ₁γ₂ᵀ − γ₂γ₁ᵀ
 
 the correction of S. Casali, D. Hall, D. Snow, M. Hejduk, L. Johnson, B. Skrehart and L. Baars, *Effect of Cross-Correlation of Orbital Error on
-Probability of Collision Determination*, AAS 18-272, 2018 (to be verified by S. Guillet), which NASA applies. The library computes the first form,
+Probability of Collision Determination*, AAS 18-272, 2018, which NASA applies (*CA Handbook*, appendix N, equation N-10). The library computes the first form,
 a sum of squares: no rounding makes it negative.
 
 | Where | What is done |
@@ -663,9 +663,7 @@ no partial result and changes nothing on the spacecraft: call it again.
   equations) and 0.40 MB for its force model (1.104, 0.709 and 0.395 MB, the same test and CI run 48975625243; 1.069,
   0.719 and 0.350 MB in CI run 46639683266, when the solution carried a covariance per output state, 60 s outputs,
   before 12.0.0 removed them, #955), what an explicit request always kept; with `CovariancePropagationOptions.None`, the
-  0.61 MB above. A propagation by Velocity-Verlet keeps its solution since
-  12.0.0, 160 B per step (13.8 MB for a day at its default step of 1 s), and its force model, for the avoidance options;
-  before, it kept nothing beyond its output states.
+  0.61 MB above.
 - The 2D probability of `CollisionProbability.Foster2D` is that of the combined covariance: CARA's `Pc2D`, the integral of the
   Gaussian of the encounter plane over the disc of the combined hard-body radius centred on the in-plane miss, each
   eigenvalue raised to at least (1e-4 R)² (an analysis raises `CovarianceRemediated` when one is). The integral takes the clipped

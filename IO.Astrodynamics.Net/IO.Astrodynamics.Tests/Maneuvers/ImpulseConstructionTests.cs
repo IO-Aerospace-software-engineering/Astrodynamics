@@ -168,19 +168,17 @@ public class ImpulseConstructionTests
         Assert.Throws<ArgumentException>(() => new ApogeeHeightManeuver(1000e3, maneuverCenter: PlanetsAndMoons.EarthBody));
     }
 
-    [Theory]
-    [InlineData("RK")]
-    [InlineData("VV")]
-    public void AnApogeeBelowTheSurfaceOfAnInferredCentre_ThrowsAtTheRun(string integrator)
+    [Fact]
+    public void AnApogeeBelowTheSurfaceOfAnInferredCentre_ThrowsAtTheRun()
     {
         var earth = Earth();
-        var spacecraft = new Spacecraft(-899901 - (integrator == "VV" ? 1 : 0), "ApogeeRule" + integrator, 1000.0, Orbit(earth));
+        var spacecraft = new Spacecraft(-899901, "ApogeeRule", 1000.0, Orbit(earth));
         var tank = spacecraft.AddFuelTank(new FuelTank("tank", 1000.0, 1000.0));
         spacecraft.AddEngine(new Engine("engine", 300.0, 10.0, tank));
         var window = new Window(S, S.AddHours(2.0));
         var options = new PropagationOptions
         {
-            Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
+            Integrator = new RK78IntegratorOptions(),
             ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
         };
         var propagator = new CentralBodyPropagator(window, spacecraft, options);

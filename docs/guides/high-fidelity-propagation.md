@@ -114,11 +114,10 @@ scenario.AddCelestialItem(earth);
 scenario.AddCelestialItem(new Barycenter(5));  // Jupiter barycenter
 scenario.AddCelestialItem(new Barycenter(6));  // Saturn barycenter
 
-// Propagate at a 5-minute step. Velocity-Verlet is of the second order: it ends about 470 m from an exact integration of
-// these forces after 25 days
+// The integrator of the library, RK7(8), chooses its steps
 var summary = scenario.Simulate(new PropagationOptions
 {
-    Integrator = new VVIntegratorOptions { Step = TimeSpan.FromMinutes(5) },
+    Integrator = RK78IntegratorOptions.Default,
 });
 
 // Compare the propagated Moon with the Moon of the ephemeris (DE440)
@@ -133,10 +132,10 @@ Console.WriteLine($"  Position difference: {positionDifference:F1} m");
 Console.WriteLine($"  Velocity difference: {velocityDifference:F4} m/s");
 ```
 
-The propagated Moon ends about 2.0 km from the Moon of DE440 after 25 days: 1.5 km are the forces the example leaves
-out (the figures of the Earth and the Moon, the other planets, relativity), which an independent integration of the
-example's forces (point masses with the kernel GMs, the bodies read from SPICE) ends at, and the rest is the error of
-Velocity-Verlet at 5 minutes, 470 m from that integration (#704).
+The propagated Moon ends about 1.5 km from the Moon of DE440 after 25 days. These are the forces the example leaves out
+(the figures of the Earth and the Moon, the other planets, relativity): an independent integration of the example's
+forces (point masses with the kernel GMs, the bodies read from SPICE) ends at the same distance, 65 m from the
+propagation (#704).
 
 ## See Also
 

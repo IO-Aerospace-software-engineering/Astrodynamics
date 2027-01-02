@@ -51,7 +51,7 @@ public class SpacecraftKernelsTests
     }
 
     /// <summary>The directory of the clock, the frame kernel, the SPK and the CK the library writes for the spacecraft,
-    /// propagated (Velocity-Verlet, 10 s outputs) with a nadir attitude. Called under <see cref="Configuration.Lock"/>.</summary>
+    /// propagated with a nadir attitude. Called under <see cref="Configuration.Lock"/>.</summary>
     private static string Kernels()
     {
         if (_kernels != null)
@@ -73,7 +73,7 @@ public class SpacecraftKernelsTests
         spacecraft.SetManeuvers(new NadirAttitude(new Time(DateTime.MinValue, TimeScale.TDB), TimeSpan.Zero, earth));
         spacecraft.Propagate(new Window(Start, End), new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
+            Integrator = RK78IntegratorOptions.Default,
             ThirdBodies = [earth, sun, moon]
         });
 

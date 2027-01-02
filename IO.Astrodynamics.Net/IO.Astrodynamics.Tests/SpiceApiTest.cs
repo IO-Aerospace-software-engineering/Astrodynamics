@@ -245,7 +245,7 @@ public partial class SpiceApiTest
 
         //Execute scenario
         var root = Constants.OutputPath.CreateSubdirectory(scenario.Mission.Name).CreateSubdirectory(scenario.Name).CreateSubdirectory("Spacecrafts");
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
+        scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default});
         var ckFile = new FileInfo(root + "/OrientationTestFile.ck");
         var clckFile = new FileInfo(root + "/ClckTestFile.tsc");
         // The SPK of the same propagation: the reference of the attitude is the nadir of its positions (spkezr)
@@ -276,8 +276,8 @@ public partial class SpiceApiTest
         // rotation taking the front (+Y) to -r, r the position of spkezr on the SPK of the same propagation (choice 14 of
         // the design of #537), compared as a rotation angle. ckgpav's angular velocity is that of the spacecraft relative to
         // J2000 in J2000: the rotation of the positions, from spkezr 1 s before and after (the step of the kernels), about their
-        // normal. Not the closed form pi/2 + n t of the circular orbit: Velocity-Verlet turns its positions at
-        // n (1 + (n h)^2 / 6), 2.4e-10 rad/s faster than v / r (the review of the design)
+        // normal. Not the closed form pi/2 + n t of the circular orbit, so that the
+        // reference is the trajectory itself (the review of the design)
             Vector3 Position(TimeSystem.Time t) => SpiceApi.Instance.ReadEphemeris(t, 399, spacecraft.NaifId, Frames.Frame.ICRF, Aberration.None).Position;
             for (int i = 1; i < res.Length - 1; i++)
             {

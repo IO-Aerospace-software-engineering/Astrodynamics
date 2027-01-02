@@ -47,8 +47,7 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// propagation, rotated from its frame to ICRF by <c>pxform</c>, never the SPK the library wrote. In SSB mode the solution
 /// is relative to the Sun: less the Earth's state of <c>spkezr</c> on the planetary ephemeris. The positions are measured
 /// across the impulses too, the stored states being split into arcs at each impulse (#540).
-/// The Velocity-Verlet path of <c>Scenario.Simulate</c> keeps no solution: that of a twin propagated by
-/// <c>Spacecraft.Propagate</c> with the scenario's bodies, whose stored states equal the scenario's to the bit. The
+/// The measurements below that name VV are those of Velocity-Verlet, the integrator removed in 14.0.0. The
 /// directions of the Sun and the Moon: <c>spkezr</c> from the Earth, geometric, as the attitudes read them
 /// (<c>Aberration.None</c>, which the instrument pointing is given here: its light-time direction, its default since #549,
 /// is checked against <c>spkcvo_c</c> in <see cref="Maneuvers.InstrumentPointingAttitudeTests"/>). The angular velocity of a law: the
@@ -57,7 +56,7 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// <para>
 /// <b>The case</b> of the prototype probe: an inclined LEO (a = 6 778 137 m, e = 0.001, i = 51.6°) from 2024-03-01 12:00
 /// TDB, one hour, its SPK and CK every 10 s (the output step before #955, C10, their window in the time argument of
-/// the propagation), the Earth, the Moon and the Sun; Velocity-Verlet at that step or RK7(8) at 1e-12;
+/// the propagation), the Earth, the Moon and the Sun; RK7(8) at 1e-12;
 /// the six inertial initial frames F; the paths of <c>Spacecraft.Propagate</c> and <c>Scenario.Simulate</c>; SSB mode;
 /// an epoch after 2025-01-19, where the spacing of the encoded SCLK doubles. Each spacecraft carries three instruments,
 /// their Euler angles (0.3, 0.5, 0.2), (0, π/2, 0) and (-0.7, 1.1, 2.3).
@@ -193,9 +192,7 @@ public class AttitudeRecordTests
 
     /// <summary>The managed positions between the outputs against the solution of an RK7(8) propagation rotated to ICRF by
     /// <c>pxform</c> (its dense output, the integrator's accuracy), m: the library's Lagrange interpolation of the stored
-    /// states. Worst 1.28e-8 m (InstrumentPointing, RK7(8), GALACTIC). The dense output of Velocity-Verlet, a cubic
-    /// Hermite, is 0.15 m off between the outputs and does not resolve it: the Velocity-Verlet cases are compared at the
-    /// outputs only.</summary>
+    /// states. Worst 1.28e-8 m (InstrumentPointing, RK7(8), GALACTIC).</summary>
     internal const double PositionAgainstSolution = 2.6e-8;
 
     /// <summary>The same in SSB mode, m: the stored states relative to the Sun, RK7(8) at <see cref="SsbRk78Tolerance"/>,
@@ -245,7 +242,7 @@ public class AttitudeRecordTests
     internal const double OccultationAgainstTwin = 1.0e-7;
 
     /// <summary>The managed occultation from GALACTIC against <c>gfoclt</c> on the written SPK, s. Worst 4.0e-7 s before
-    /// #955, when both read the outputs; since #955 the managed search reads the Velocity-Verlet solution, the cubic
+    /// #955, when both read the outputs; since #955 the managed search read the Velocity-Verlet solution, the cubic
     /// Hermite of its steps of 10 s, and <c>gfoclt</c> the Lagrange of the SPK at that grid, 0.154 m apart in
     /// position: 1.92e-5 s on Linux x64, Windows x64 and macOS arm64 alike (CI run 48881200296, 2026-12-11); twice the worst, rounded
     /// up.</summary>
@@ -301,35 +298,25 @@ public class AttitudeRecordTests
     {
         var cases = new List<string>();
         foreach (var law in Laws)
-        foreach (var integrator in new[] { "VV", "RK78" })
         foreach (var frame in Frames)
-            cases.Add($"{law}|{integrator}|{frame}|Propagate|2024");
+            cases.Add($"{law}|RK78|{frame}|Propagate|2024");
 
         foreach (var law in new[] { "Nadir", "ImpulseTriad" })
-        foreach (var integrator in new[] { "VV", "RK78" })
         foreach (var frame in new[] { "ICRF", "ECLIPJ2000", "GALACTIC" })
-            cases.Add($"{law}|{integrator}|{frame}|Scenario|2024");
-
-        foreach (var frame in new[] { "ICRF", "ECLIPJ2000", "GALACTIC" })
-            cases.Add($"Nadir|VV|{frame}|SSB|2024");
+            cases.Add($"{law}|RK78|{frame}|Scenario|2024");
 
         // An epoch after 2025-01-19 03:13 TDB, where the spacing of the encoded SCLK doubles
-        foreach (var (law, integrator) in new[] { ("Nadir", "VV"), ("Prograde", "RK78"), ("NadirImpulseTriad", "RK78") })
-            cases.Add($"{law}|{integrator}|ECLIPJ2000|Propagate|2026");
+        foreach (var law in new[] { "Nadir", "Prograde", "NadirImpulseTriad" })
+            cases.Add($"{law}|RK78|ECLIPJ2000|Propagate|2026");
 
         // Added after the review of the implementation (appended, so that the cases above keep their identifiers): the other
         // laws through Scenario.Simulate, the discrete and instrument laws in SSB mode, and RK7(8) in SSB mode
         foreach (var law in Laws.Where(x => x != "Nadir" && x != "ImpulseTriad"))
-        foreach (var integrator in new[] { "VV", "RK78" })
         foreach (var frame in new[] { "ICRF", "ECLIPJ2000", "GALACTIC" })
-            cases.Add($"{law}|{integrator}|{frame}|Scenario|2024");
-
-        foreach (var law in new[] { "ImpulseTriad", "InstrumentTriad" })
-        foreach (var frame in new[] { "ICRF", "ECLIPJ2000", "GALACTIC" })
-            cases.Add($"{law}|VV|{frame}|SSB|2024");
+            cases.Add($"{law}|RK78|{frame}|Scenario|2024");
 
         foreach (var law in new[] { "Nadir", "ImpulseTriad", "InstrumentTriad" })
-        foreach (var frame in new[] { "ICRF", "GALACTIC" })
+        foreach (var frame in new[] { "ICRF", "ECLIPJ2000", "GALACTIC" })
             cases.Add($"{law}|RK78|{frame}|SSB|2024");
         return cases.ToArray();
     }
@@ -342,25 +329,22 @@ public class AttitudeRecordTests
         "InstrumentTriad|RK78|B1950|Propagate|2024", // rate against the CK and the law, law between entries
         "InstrumentPointing|RK78|B1950|Propagate|2024", // positions against the SPK
         "InstrumentPointing|RK78|GALACTIC|Propagate|2024", // positions against the solution
-        "InstrumentTriad|VV|ECLIPJ2000|Propagate|2024", // law at entries
+        "InstrumentTriad|RK78|ECLIPJ2000|Propagate|2024", // law at entries
         "ImpulseTriad|RK78|ICRF|Propagate|2024", // discrete law
-        "Nadir|VV|GALACTIC|Scenario|2024", // the twin of the scenario's Velocity-Verlet path
+        "Nadir|RK78|GALACTIC|Scenario|2024", // through the scenario
         "Nadir|RK78|GALACTIC|SSB|2024", // law at entries in SSB mode
-        "ImpulseTriad|VV|GALACTIC|SSB|2024", // discrete law in SSB mode
-        "InstrumentTriad|VV|ECLIPJ2000|SSB|2024", // positions against the SPK and in the spacecraft frame in SSB mode
+        "InstrumentTriad|RK78|ECLIPJ2000|SSB|2024", // positions against the SPK and in the spacecraft frame in SSB mode
         "InstrumentTriad|RK78|GALACTIC|SSB|2024", // positions against the solution in SSB mode
         "InstrumentTriad|RK78|ICRF|SSB|2024", // velocities in the spacecraft frame in SSB mode
         "Prograde|RK78|ECLIPJ2000|Propagate|2026", // managed - CK, rate, instruments and the spacecraft frame from 2025-01-19
         // The worsts of the exact attitude (#955, C9; Linux x64, 2026-12-12): managed - CK at the nodes, the rate against
         // the CK, the instruments, the spacecraft frame from the Earth and from the Sun, from 2025-01-19 and in SSB mode
         "Nadir|RK78|ECLIPJ2000|Scenario|2024",
-        "InstrumentTriad|VV|FK4|Propagate|2024",
-        "InstrumentTriad|VV|GALACTIC|Scenario|2024",
-        "ImpulseTriad|VV|FK4|Propagate|2024",
-        "Prograde|VV|B1950|Propagate|2024",
+        "InstrumentTriad|RK78|FK4|Propagate|2024",
+        "InstrumentTriad|RK78|GALACTIC|Scenario|2024",
+        "ImpulseTriad|RK78|FK4|Propagate|2024",
         "NadirImpulseTriad|RK78|ECLIPJ2000|Propagate|2026",
-        "Nadir|VV|GALACTIC|SSB|2024",
-        "ImpulseTriad|RK78|GALACTIC|SSB|2024"
+        "ImpulseTriad|RK78|GALACTIC|SSB|2024" // and the discrete law in SSB mode
     ];
 
     /// <summary>The parts of the cases: xUnit runs the tests of a class one after the other, so the cases are split over
@@ -418,7 +402,7 @@ public class AttitudeRecordTests
 
     // The TRIAD factories on a spacecraft whose body axes are not the default ones (#677): LVLH and prograde with Sun
     // tracking, leading or chained after the apogee-raising impulse, and a leading LVLH that the impulse interrupts and the
-    // timeline resumes after it, over both integrators, an ICRF and an ECLIPJ2000 start, Spacecraft.Propagate, SSB mode and
+    // timeline resumes after it, an ICRF and an ECLIPJ2000 start, Spacecraft.Propagate, SSB mode and
     // Scenario.Simulate; their own cases and NAIF identifiers, outside the grid
     private static readonly string[] FactoryAxesCases = BuildFactoryAxesCases();
 
@@ -426,23 +410,21 @@ public class AttitudeRecordTests
     {
         var cases = new List<string>();
         foreach (var law in new[] { "LvlhAxes", "ProgradeSunAxes", "ImpulseLvlhAxes", "ImpulseProgradeSunAxes", "LvlhImpulseAxes" })
-        foreach (var integrator in new[] { "VV", "RK78" })
         foreach (var frame in new[] { "ICRF", "ECLIPJ2000" })
         foreach (var path in new[] { "Propagate", "SSB", "Scenario" })
-            cases.Add($"{law}|{integrator}|{frame}|{path}|2024");
+            cases.Add($"{law}|RK78|{frame}|{path}|2024");
         return cases.ToArray();
     }
 
-    // A representative set, run by default: each factory, leading and chained, over both integrators, in ICRF through
+    // A representative set, run by default: each factory, leading and chained, in ICRF through
     // Spacecraft.Propagate, with one SSB, one Scenario and one ECLIPJ2000 start, and the LVLH resumed after the impulse
     private static readonly string[] FactoryAxesRepresentative =
     [
-        "LvlhAxes|VV|ICRF|Propagate|2024", "LvlhAxes|RK78|ICRF|Propagate|2024", "ProgradeSunAxes|VV|ICRF|Propagate|2024",
-        "ProgradeSunAxes|RK78|ICRF|Propagate|2024", "ImpulseLvlhAxes|VV|ICRF|Propagate|2024", "ImpulseLvlhAxes|RK78|ICRF|Propagate|2024",
-        "ImpulseProgradeSunAxes|VV|ICRF|Propagate|2024", "ImpulseProgradeSunAxes|RK78|ICRF|Propagate|2024", "LvlhAxes|VV|ICRF|SSB|2024",
-        "ImpulseProgradeSunAxes|RK78|ICRF|Scenario|2024", "ProgradeSunAxes|VV|ECLIPJ2000|Propagate|2024", "LvlhImpulseAxes|RK78|ICRF|Propagate|2024",
+        "LvlhAxes|RK78|ICRF|Propagate|2024", "ProgradeSunAxes|RK78|ICRF|Propagate|2024", "ImpulseLvlhAxes|RK78|ICRF|Propagate|2024",
+        "ImpulseProgradeSunAxes|RK78|ICRF|Propagate|2024", "LvlhAxes|RK78|ICRF|SSB|2024",
+        "ImpulseProgradeSunAxes|RK78|ICRF|Scenario|2024", "ProgradeSunAxes|RK78|ECLIPJ2000|Propagate|2024", "LvlhImpulseAxes|RK78|ICRF|Propagate|2024",
         // The worsts of the exact attitude among the factories (#955, C9): the spacecraft frame in SSB mode, the instruments
-        "LvlhImpulseAxes|RK78|ECLIPJ2000|SSB|2024", "LvlhAxes|VV|ECLIPJ2000|SSB|2024", "LvlhAxes|VV|ECLIPJ2000|Propagate|2024"
+        "LvlhImpulseAxes|RK78|ECLIPJ2000|SSB|2024", "LvlhAxes|RK78|ECLIPJ2000|SSB|2024", "LvlhAxes|RK78|ECLIPJ2000|Propagate|2024"
     ];
 
     // The part of a factory-axes case, as the grid's (Parts): its index in FactoryAxesCases modulo Parts, so that its cases
@@ -560,8 +542,7 @@ public class AttitudeRecordTests
         Assert.True(m.FrameVelocities[0] <= (ssb ? impulse ? FrameVelocitySsbAcrossImpulses : FrameVelocitySsb : after2025 ? FrameVelocityAfter2025 : FrameVelocity), $"velocities from the Earth in the spacecraft frame {m.FrameVelocities[0]:E3} m/s");
         Assert.True(m.FramePositions[1] <= (after2025 ? FramePositionSunAfter2025 : FramePositionSun), $"positions from the Sun in the spacecraft frame {m.FramePositions[1]:E3} m");
         Assert.True(m.FrameVelocities[1] <= (after2025 ? FrameVelocitySunAfter2025 : FrameVelocitySun), $"velocities from the Sun in the spacecraft frame {m.FrameVelocities[1]:E3} m/s");
-        // The Velocity-Verlet path of the scenario keeps no solution: its reference is the solution of a twin propagated by
-        // Spacecraft.Propagate with the scenario's bodies, whose stored states are those of the scenario to the bit
+        // The scenario against a twin propagated by Spacecraft.Propagate with the scenario's bodies, to the bit
         Assert.Equal(0.0, m.TwinStates);
         Assert.True(m.RecordUnchanged, "a read changed the attitude record (#523)");
         // The law was compared where it applies: every case but the impulse alone samples or holds one
@@ -813,8 +794,8 @@ public class AttitudeRecordTests
                 instrument.FindFieldOfViewWindows(new Window(start.AddSeconds(10.0), start.AddSeconds(Length - 10.0)), sun, new FieldOfViewSearchOptions { Step = TimeSpan.FromSeconds(60.0), TargetShape = ShapeType.Point, TargetFrame = Frame.ICRF }).ToArray();
             }
         };
-        using var read = PropagatedCase.Run(naifId, "Nadir", "VV", FrameOf(frame), "Propagate", 2024, hooks);
-        using var twin = PropagatedCase.Run(naifId - 1, "Nadir", "VV", FrameOf(frame), "Propagate", 2024);
+        using var read = PropagatedCase.Run(naifId, "Nadir", "RK78", FrameOf(frame), "Propagate", 2024, hooks);
+        using var twin = PropagatedCase.Run(naifId - 1, "Nadir", "RK78", FrameOf(frame), "Propagate", 2024);
         _output.WriteLine($"{frame}: {during} reads during the propagation");
 
         var a = read.Spacecraft.Frame.AttitudeNodes(read.KernelWindow, read.KernelStep).ToArray();
@@ -895,8 +876,7 @@ public class AttitudeRecordTests
 
     /// <summary>
     /// A chain whose last attitude activates within 2 µs of an output sample (#547): nadir, then an impulse, a TRIAD held
-    /// 290, 300 or 600 s, then a prograde attitude whose minimum epoch is S + 3 400 s, a TDB label, Velocity-Verlet at
-    /// 10 s. About the Earth the outputs sit on the TT grid (#501), 6e-7 s from that label: the record keeps the activation
+    /// 290, 300 or 600 s, then a prograde attitude whose minimum epoch is S + 3 400 s, a TDB label. About the Earth the outputs sit on the TT grid (#501), 6e-7 s from that label: the record keeps the activation
     /// at its epoch and drops the sample (choice 3), so the CK is written. The TRIAD activates at the end of the impulse's
     /// maneuver window and holds its hold in TT seconds (#539, #547), the epochs of the rules (<see cref="TimelineRules"/>,
     /// compared on Linux). Before #547 the activation after the TRIAD, at tc + hold counted in TDB seconds, fell 1.2e-7 to
@@ -932,7 +912,7 @@ public class AttitudeRecordTests
             }
         };
         // The impulse of the chain needs the orbit below circular: the grid's impulse orbit
-        using var run = PropagatedCase.Run(naifId, "Custom", "VV", Frame.ICRF, "Propagate", 2024, hooks);
+        using var run = PropagatedCase.Run(naifId, "Custom", "RK78", Frame.ICRF, "Propagate", 2024, hooks);
         var record = run.Spacecraft.Frame.AttitudeNodes(run.KernelWindow, run.KernelStep).ToArray();
         var gaps = record.Zip(record.Skip(1), (x, y) => (y.Epoch - x.Epoch).TotalSeconds).ToArray();
         double smallest = gaps.Min();
@@ -1173,8 +1153,8 @@ public class AttitudeRecordTests
     [Fact]
     public void ManagedOccultation_FromGalactic_IsThatOfItsIcrfTwinAndOfGfoclt()
     {
-        using var galactic = PropagatedCase.Run(-8481, "None", "VV", FrameOf("GALACTIC"), "Propagate", 2024);
-        using var icrf = PropagatedCase.Run(-8482, "None", "VV", Frame.ICRF, "Propagate", 2024, new PropagatedCase.Hooks { WriteKernels = false });
+        using var galactic = PropagatedCase.Run(-8481, "None", "RK78", FrameOf("GALACTIC"), "Propagate", 2024);
+        using var icrf = PropagatedCase.Run(-8482, "None", "RK78", Frame.ICRF, "Propagate", 2024, new PropagatedCase.Hooks { WriteKernels = false });
         var window = new Window(galactic.Start.AddSeconds(60.0), galactic.Start.AddSeconds(3540.0));
         Window[] Search(Spacecraft observer, CelestialBody sun, CelestialBody earth) => observer.FindOccultationWindows(window, sun, earth, new OccultationSearchOptions { Step = TimeSpan.FromSeconds(60.0), TargetShape = ShapeType.Ellipsoid, FrontShape = ShapeType.Ellipsoid }).ToArray();
         var managed = Search(galactic.Spacecraft, galactic.Sun, galactic.Earth);
@@ -1196,7 +1176,7 @@ public class AttitudeRecordTests
     [Fact]
     public void WriteOrientation_KernelBacked_Throws()
     {
-        using var run = PropagatedCase.Run(-8471, "Nadir", "VV", Frame.ICRF, "Propagate", 2024);
+        using var run = PropagatedCase.Run(-8471, "Nadir", "RK78", Frame.ICRF, "Propagate", 2024);
         var file = new FileInfo("Data/User/AttitudeRecord537/kernelbacked.bc");
         Assert.Throws<InvalidOperationException>(() => run.Kernel.WriteOrientation(file));
         Assert.Throws<InvalidOperationException>(() => run.Kernel.WriteOrientation(file, run.KernelWindow, run.KernelStep));
@@ -1335,7 +1315,7 @@ public class AttitudeRecordTests
         /// of the propagation (TT about the Earth, TDB in SSB mode), so that its grid is that of the former output states.</summary>
         public Window KernelWindow { get; private init; }
 
-        /// <summary>The worst difference between the states the scenario's Velocity-Verlet path stored and those of its twin,
+        /// <summary>The worst difference between the states the scenario gives and those of its twin,
         /// whose solution is the reference (0 on the other paths), m and m/s.</summary>
         public double TwinStates { get; private init; }
         // The kernels loaded, in the order of their loads, unloaded by Dispose (#944)
@@ -1497,32 +1477,20 @@ public class AttitudeRecordTests
                 scenario.AddCelestialItem(earth);
                 scenario.AddCelestialItem(sun);
                 scenario.AddSpacecraft(sc);
-                if (integrator == "RK78")
                 {
                     scenario.Simulate(new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, CovariancePropagation = CovariancePropagationOptions.None });
-                    // The solution the RK7(8) propagation keeps
-                    solution = sc.LastPropagation;
-                }
-                else
-                {
-                    scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }});
                     // The reference is the solution of a twin propagated by Spacecraft.Propagate with the scenario's bodies,
-                    // in its order, whose states every step are compared with those of the scenario's solution (kept by the
-                    // Velocity-Verlet path since #955, C3)
+                    // in its order, whose states every step are compared with those of the scenario's solution
                     var twin = Build(naifId - 100000, name + "T");
-                    solution = twin.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = scenario.CelestialBodies.ToArray() });
+                    solution = twin.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = scenario.CelestialBodies.ToArray(), CovariancePropagation = CovariancePropagationOptions.None });
                     var a = sc.LastPropagation.Sample(window, step);
                     var b = solution.Sample(window, step);
                     twinStates = a.Count == b.Count ? a.Zip(b, (x, y) => x.Epoch == y.Epoch ? (x.Position - y.Position).Magnitude() + (x.Velocity - y.Velocity).Magnitude() : double.PositiveInfinity).Max() : double.PositiveInfinity;
                 }
             }
-            else if (integrator == "RK78")
-            {
-                solution = sc.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
-            }
             else
             {
-                solution = sc.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = step }, ThirdBodies = bodies });
+                solution = sc.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
             }
 
             cancel.Cancel();

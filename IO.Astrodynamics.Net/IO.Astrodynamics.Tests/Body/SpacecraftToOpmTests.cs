@@ -40,8 +40,7 @@ public class SpacecraftToOpmTests
     private const double Dry = 1000.0, Fuel = 900.0, Isp = 450.0;
 
     /// <summary>The state of the OPM against the solution of the propagation, in the frame of the initial orbit, m: the read
-    /// of the stored states against the solution (RK7(8): Lagrange of the outputs against its dense output; Velocity-Verlet:
-    /// against its cubic Hermite, at the output epochs and the impulse), 0 at an output. Worst 3.840e-9 m on Linux x64 and
+    /// of the stored states against the solution (RK7(8): Lagrange of the outputs against its dense output), 0 at an output. Worst 3.840e-9 m on Linux x64 and
     /// Windows x64 (RK7(8), ICRF, before the ignition), 3.799e-9 m on macOS arm64 (RK7(8), ECLIPJ2000, after the ignition;
     /// CI run 44225490669). Twice the worst,
     /// rounded up at the second significant digit.</summary>
@@ -55,7 +54,7 @@ public class SpacecraftToOpmTests
         TestKernels.EnsureSolarSystem();
     }
 
-    private static (Spacecraft Spacecraft, ApogeeHeightManeuver Burn, PropagationSolution Solution) Propagated(int naifId, string integrator, string frame)
+    private static (Spacecraft Spacecraft, ApogeeHeightManeuver Burn, PropagationSolution Solution) Propagated(int naifId, string frame)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth, Frame.ICRF, S);
         double ra = 6378137.0 + 1000000.0, rp = 6378137.0 + 400000.0, a = (ra + rp) / 2.0;
@@ -68,7 +67,7 @@ public class SpacecraftToOpmTests
         spacecraft.AddEngine(engine);
         var burn = new ApogeeHeightManeuver(ra + 500000.0, engine, S, TimeSpan.Zero, earth);
         spacecraft.SetManeuvers(burn);
-        IntegratorOptions instance = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
+        RK78IntegratorOptions instance = new() { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 };
         var solution = spacecraft.Propagate(new Window(S, S.AddSeconds(6000.0)), new PropagationOptions { Integrator = instance, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         return (spacecraft, burn, solution);
     }
@@ -79,18 +78,16 @@ public class SpacecraftToOpmTests
     /// state is <c>GetEphemeris</c>'s at the epoch, in the frame of the initial orbit, the mass Tsiolkovsky's after the burn
     /// when the burn is ignited by then and the full mass before, and the maneuvers the burn when it is ignited by then, none
     /// before (#658, decided by S. Guillet, 2026-11-17: "the mass and the maneuvers ignited by then"; the branch counted the
-    /// burn from its impulse at first, so the epochs between the ignition and the impulse were red). Both integrators, from
-    /// ICRF and from ECLIPJ2000. An epoch outside the propagated states throws.
+    /// burn from its impulse at first, so the epochs between the ignition and the impulse were red). From ICRF and from
+    /// ECLIPJ2000. An epoch outside the propagated states throws.
     /// </summary>
     [Theory]
-    [InlineData("RK", "ICRF", -6581)]
-    [InlineData("VV", "ICRF", -6582)]
-    [InlineData("RK", "ECLIPJ2000", -6583)]
-    [InlineData("VV", "ECLIPJ2000", -6584)]
-    public void Propagated_WritesTheStateMassAndManeuversOfTheEpoch(string integrator, string frame, int naifId)
+    [InlineData("ICRF", -6581)]
+    [InlineData("ECLIPJ2000", -6583)]
+    public void Propagated_WritesTheStateMassAndManeuversOfTheEpoch(string frame, int naifId)
     {
         // Arrange
-        var (spacecraft, burn, solution) = Propagated(naifId, integrator, frame);
+        var (spacecraft, burn, solution) = Propagated(naifId, frame);
         // The epoch of the burn: the base of the segment after it
         Assert.Equal(2, solution.Segments.Count);
         var tc = solution.Segments[1].BaseEpoch;
@@ -101,9 +98,6 @@ public class SpacecraftToOpmTests
         var ignition = burn.ThrustWindow!.Value.StartDate;
         Assert.True(ignition.AddSeconds(1.0) < tc);
 
-        // The epochs off the output grid (about the ignition) are checked against the solution in RK7(8) only: there the
-        // cubic Hermite of Velocity-Verlet departs from the Lagrange read of its outputs by up to 3.1e-4 m anywhere in the
-        // window (1.4e-4 m at S + 2 000.25 s, far from the burn; measured on Linux x64), its own interpolation, not ToOpm's
         foreach (var (epoch, label, onGrid) in new (Time?, string, bool)[]
                  {
                      (null, "default", true), (S.AddSeconds(1000.0), "before", true), (ignition.AddSeconds(-1e-7), "a tick before the ignition", false),
@@ -139,12 +133,9 @@ public class SpacecraftToOpmTests
             bool executed = t >= ignition;
             double expectedMass = executed ? massAfter : Dry + Fuel;
             int maneuvers = opm.Data.Maneuvers?.Count() ?? 0;
-            _output.WriteLine($"MEASURE #658 {integrator} {frame} {label} (S + {(t - S).TotalSeconds:R} s, burn at S + {(tc - S).TotalSeconds:R} s): |r - solution| {dr:E3} m, " +
+            _output.WriteLine($"MEASURE #658 {frame} {label} (S + {(t - S).TotalSeconds:R} s, burn at S + {(tc - S).TotalSeconds:R} s): |r - solution| {dr:E3} m, " +
                               $"mass {opm.Data.Mass:R} kg against {expectedMass:R} kg, {maneuvers} maneuvers, ignition at S + {(ignition - S).TotalSeconds:R} s");
-            if (onGrid || integrator == "RK")
-            {
-                Assert.True(dr <= StateAgainstSolution, $"{label}: {dr:E3} m from the solution");
-            }
+            Assert.True(dr <= StateAgainstSolution, $"{label}: {dr:E3} m from the solution");
 
             Assert.True(System.Math.Abs(opm.Data.Mass!.Value - expectedMass) <= 1e-9 * expectedMass, $"{label}: mass {opm.Data.Mass} against {expectedMass}");
             Assert.Equal(executed ? 1 : 0, maneuvers);
@@ -172,7 +163,7 @@ public class SpacecraftToOpmTests
         Assert.True(OpmExportOptions.Default.IncludeSpacecraftParameters);
         Assert.True(OpmExportOptions.Default.IncludeManeuvers);
 
-        var (spacecraft, _, _) = Propagated(-6585, "RK", "ICRF");
+        var (spacecraft, _, _) = Propagated(-6585, "ICRF");
         var epoch = S.AddSeconds(6000.0);
         var all = spacecraft.ToOpm(epoch: epoch);
         Assert.NotNull(all.Data.KeplerianElements);
@@ -229,7 +220,7 @@ public class SpacecraftToOpmTests
     /// half an ulp of a component of v (4.547e-13 m/s between 4096 and 8192 m/s; the subtraction of v is exact, Sterbenz),
     /// and the written Δv/1000 times 1000 by two roundings, one ulp of Δv (7.1e-15 m/s between 32 and 64 m/s): a rounding
     /// bound of 4.62e-13 m/s, rounded up, not a measurement. Measured 4.476e-13 m/s (RK7(8), from the TLE and from its TEME
-    /// state alike) and 2.984e-13 m/s (Velocity-Verlet) on Linux x64 (2026-11-29).</summary>
+    /// state alike) on Linux x64 (2026-11-29).</summary>
     private const double VelocityJumpAgainstDeltaV = 4.7e-13;
 
     /// <summary>
@@ -239,15 +230,12 @@ public class SpacecraftToOpmTests
     /// components in ICRF). The reference: the velocity jump of the solution across the impulse, in the frame of the
     /// solution, ICRF, read from its segments (the velocity at the event against the start of the next segment), not from
     /// <see cref="ImpulseManeuver.DeltaV"/>; the same jump rotated to TEME at the impulse is far from the components. The
-    /// ISS of 2021-01-20 about the TLE's point-mass Earth, an apogee raise to R + 620 km at its first perigee of 2 h, both
-    /// integrators.
+    /// ISS of 2021-01-20 about the TLE's point-mass Earth, an apogee raise to R + 620 km at its first perigee of 2 h.
     /// </summary>
     [Theory]
-    [InlineData("RK", "TLE", -76341)]
-    [InlineData("VV", "TLE", -76342)]
-    [InlineData("RK", "TEME", -76343)]
-    [InlineData("VV", "TEME", -76344)]
-    public void TemeSpacecraft_ToOpm_LabelsItsImpulsesGcrf(string integrator, string start, int naifId)
+    [InlineData("TLE", -76341)]
+    [InlineData("TEME", -76343)]
+    public void TemeSpacecraft_ToOpm_LabelsItsImpulsesGcrf(string start, int naifId)
     {
         var tle = new Tle("ISS", "1 25544U 98067A   21020.53488036  .00016717  00000-0  10270-3 0  9054",
             "2 25544  51.6423 353.0312 0000493 320.8755  39.2360 15.49309423 25703");
@@ -262,7 +250,7 @@ public class SpacecraftToOpmTests
         spacecraft.AddEngine(engine);
         var burn = new ApogeeHeightManeuver(6378137.0 + 620000.0, engine, tle.Epoch, TimeSpan.Zero, earth);
         spacecraft.SetManeuvers(burn);
-        IntegratorOptions options = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
+        RK78IntegratorOptions options = new() { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 };
 
         var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = options, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
 
@@ -277,19 +265,17 @@ public class SpacecraftToOpmTests
         Assert.DoesNotContain(opm.Validate().Issues, i => i.Path.Contains("ReferenceFrame") || i.Path.Contains("ManRefFrame"));
 
         // The components are the velocity jump of the solution, in ICRF: the velocity at the event (RK7(8) keeps its last
-        // step past it, #574; Velocity-Verlet ends its step there, #572) against the start of the next segment
+        // step past it, #574) against the start of the next segment
         var before = solution.Segments[0];
         var after = solution.Segments[1];
-        var velocityBefore = solution.Dynamics != null && before.EventTime is { } eventTime
-            ? solution.Dynamics.StateAt(before, eventTime).Item2
-            : before.Steps[^1].EndVelocity;
+        var velocityBefore = solution.Dynamics.StateAt(before, before.EventTime!.Value).Item2;
         var jump = after.Steps[0].StartVelocity - velocityBefore;
         var written = new Vector3(maneuver.ManDv1, maneuver.ManDv2, maneuver.ManDv3) * 1000.0;
         double worst = System.Math.Max(System.Math.Abs(written.X - jump.X), System.Math.Max(System.Math.Abs(written.Y - jump.Y), System.Math.Abs(written.Z - jump.Z)));
         var jumpInTeme = jump.Rotate(Frame.ICRF.ToFrame(Frame.TEME, after.BaseEpoch).Rotation);
         double angle = System.Math.Acos(System.Math.Clamp(jump.Dot(jumpInTeme) / (jump.Magnitude() * jumpInTeme.Magnitude()), -1.0, 1.0));
         double teme = (written - jumpInTeme).Magnitude();
-        _output.WriteLine($"MEASURE #841 {integrator} {start}: |Δv| {jump.Magnitude():R} m/s at S + {(after.BaseEpoch - tle.Epoch).TotalSeconds:R} s, the written " +
+        _output.WriteLine($"MEASURE #841 {start}: |Δv| {jump.Magnitude():R} m/s at S + {(after.BaseEpoch - tle.Epoch).TotalSeconds:R} s, the written " +
                           $"components against the ICRF jump {worst:E3} m/s per component, against the TEME jump {teme:E3} m/s, angle {angle:E3} rad");
         Assert.True(worst <= VelocityJumpAgainstDeltaV, $"{worst:E3} m/s");
         // The jump in TEME: 0.25 m/s from the components, an angle of 4.862e-3 rad (0.279°) at this epoch (measured)

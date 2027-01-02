@@ -18,7 +18,7 @@ namespace IO.Astrodynamics.Tests.Maneuvers;
 /// <summary>
 /// Each impulse of the library reaches the target its documentation gives, over a grid of orbits: eccentricities from 0 to 0.8,
 /// dense near 0, equatorial, critical, polar and retrograde inclinations, low, medium and geosynchronous orbits of the Earth with
-/// EGM2008 to degree 10, the Moon and Mars, both integrators. A selection of the campaign after #1054, in which a maneuver missed its
+/// EGM2008 to degree 10, the Moon and Mars, RK7(8). A selection of the campaign after #1054, in which a maneuver missed its
 /// apogee by 93 km in silence. <c>CombinedManeuver</c> and <c>ApsidalAlignmentManeuver</c> have their own classes (#1067, #1066).
 /// </summary>
 /// <remarks>The references are two-body closed forms written here from the position and velocity at the burn, never a value of
@@ -92,7 +92,7 @@ public class ImpulseManeuverTargetTests
             spacecraft.SetManeuvers(maneuver(orbit, body));
             var solution = spacecraft.Propagate(new Window(Start, TimeSpan.FromSeconds(2.2 * period)), new PropagationOptions
             {
-                Integrator = integrator == "RK78" ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(System.Math.Ceiling(period / 1200.0)) }
+                Integrator = RK78IntegratorOptions.Default
             });
             if (solution.Maneuvers.Count == 0) continue;
             var executed = solution.Maneuvers[0];
@@ -123,8 +123,6 @@ public class ImpulseManeuverTargetTests
     [InlineData("RK78", true, 1.0001)]
     [InlineData("RK78", false, 1.0001)]
     [InlineData("RK78", false, 0.8)]
-    [InlineData("VV", true, 1.01)]
-    [InlineData("VV", false, 0.99)]
     public void ApsisHeight_IsTheTarget(string integrator, bool apogee, double factor)
     {
         double Target(Orbit o) => o.A * (apogee ? 1.0 + o.E : 1.0 - o.E) * factor;
@@ -140,15 +138,12 @@ public class ImpulseManeuverTargetTests
     }
 
     /// <summary>
-    /// The plane after the burn is the target plane, and the size of the orbit is unchanged. Velocity-Verlet burns after the
-    /// node, at the end of its step: the position keeps off the target plane by the sine of the angle flown since, times that of
-    /// the relative inclination, which bounds the angle of the planes.
+    /// The plane after the burn is the target plane, and the size of the orbit is unchanged.
     /// </summary>
     [Theory]
     [InlineData("RK78", 1e-3, 0.0)]
     [InlineData("RK78", 5.0, 3.0)]
     [InlineData("RK78", 40.0, 30.0)]
-    [InlineData("VV", 5.0, 3.0)]
     public void PlaneAlignment_IsTheTargetPlane(string integrator, double inclinationChange, double nodeChange)
     {
         (double I, double Node) Target(Orbit o) => (o.I > 2.0 ? o.I - inclinationChange * Deg : o.I + inclinationChange * Deg, o.Node + nodeChange * Deg);
@@ -234,13 +229,11 @@ public class ImpulseManeuverTargetTests
     }
 
     /// <summary>
-    /// The burn of a date gives its components on the radial, transverse and normal axes of the state, at its date with RK7(8)
-    /// and within the step after it with Velocity-Verlet.
+    /// The burn of a date gives its components on the radial, transverse and normal axes of the state, at its date.
     /// </summary>
     [Theory]
     [InlineData("RK78", 0.3)]
     [InlineData("RK78", 0.9)]
-    [InlineData("VV", 0.3)]
     public void DatedDeltaV_IsGivenAtItsDate(string integrator, double fraction)
     {
         double Date(Orbit o) => System.Math.Round(fraction * Period(Center(o.Center).GM, o.A));

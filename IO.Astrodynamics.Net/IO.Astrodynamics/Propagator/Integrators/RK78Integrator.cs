@@ -216,7 +216,7 @@ public sealed class RK78Integrator : Integrator
     /// forces or variational equations: the integrator of the propagation of an avoidance option from the state at its
     /// burn (step 10, E4).
     /// </summary>
-    internal override Integrator WithSameSettings()
+    internal RK78Integrator WithSameSettings()
     {
         return AdaptiveMode
             ? new RK78Integrator(AbsoluteTolerance, RelativeTolerance, _initialH, _controller.MinStepSize,
@@ -328,15 +328,6 @@ public sealed class RK78Integrator : Integrator
         return (int)System.Math.Min(System.Math.Floor(quotient) + 2.0, FixedCapacityLimit);
     }
 
-    // The steps of a fixed-step segment that an array cannot hold, refused with the message of #768 (the shared rule of
-    // the Integrator base, #864)
-    private static void RequireStorableFixedSegment(double quotient, double durationSeconds, double stepSeconds,
-        int doublesPerStep, string paramName)
-    {
-        RequireStorableFixedSegment(quotient, durationSeconds, stepSeconds, doublesPerStep, "fixed step",
-            "Take a longer fixed step or the adaptive mode.", paramName);
-    }
-
     /// <summary>
     /// In fixed mode, refuses a propagation whose first segment, the whole of its <paramref name="durationSeconds"/>, the
     /// integrator cannot store (#768), as <see cref="InitialStepCapacity"/> would when its first segment starts: checked
@@ -397,7 +388,7 @@ public sealed class RK78Integrator : Integrator
         Time baseEpoch, double durationSeconds,
         IReadOnlyList<IEventDetector> eventDetectors = null)
     {
-        // Before the capacity check, as Velocity-Verlet since #864: a segment refused has accepted no step, so a run that
+        // Before the capacity check: a segment refused has accepted no step, so a run that
         // throws there has reached the base of the segment, not the end of the previous segment's last step (#924)
         AcceptedSeconds = 0.0;
         int estimatedSteps = InitialStepCapacity(AdaptiveMode, durationSeconds, _currentH,
@@ -557,6 +548,8 @@ public sealed class RK78Integrator : Integrator
                     if (count > 0)
                     {
                         _currentH = hNew;
+                        // The steps accepted only, not the memory reserved for the rest of the duration (#1066)
+                        segment.TrimExcess();
                         return new IntegrationResult(segment,
                             LocateEarliestEvent(segment, eventDetectors, crossed, count, prevG, currG, gates));
                     }
@@ -605,6 +598,7 @@ public sealed class RK78Integrator : Integrator
 
                     if (count > 0)
                     {
+                        segment.TrimExcess();
                         return new IntegrationResult(segment,
                             LocateEarliestEvent(segment, eventDetectors, crossed, count, prevG, currG, gates));
                     }
@@ -924,7 +918,7 @@ public sealed class RK78Integrator : Integrator
     /// <remarks>A shortened RK7(8) step from the start of the step, the state <see cref="EventTime"/> and
     /// <see cref="LocateEarliestEvent"/> evaluate, at the accuracy of the integrator (#363): 12 force evaluations, its
     /// first stage the stored acceleration at the start of the step (#956).</remarks>
-    internal override StateVector StateInsideAcceptedStep(in AcceptedStep step, in Time baseEpoch, double t)
+    internal StateVector StateInsideAcceptedStep(in AcceptedStep step, in Time baseEpoch, double t)
     {
         var (position, velocity) = StateInsideStep(step, baseEpoch, t);
         return StateAt(position, velocity, TimeArgument.EpochAt(baseEpoch, t));

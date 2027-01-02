@@ -46,16 +46,14 @@ public class AvoidanceFuelTests
         _earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start);
     }
 
-    // The paths of the avoidance: the two-body orbit (not propagated), the force model of a Velocity-Verlet or RK7(8)
+    // The paths of the avoidance: the two-body orbit (not propagated), the force model of an RK7(8)
     // propagation with the covariance held in RTN, and the RK7(8) propagation with the covariance propagated
     public const string TwoBody = "two-body";
-    public const string VelocityVerlet = "velocity-verlet";
     public const string Rk78 = "rk78";
     public const string Rk78Covariance = "rk78-covariance";
 
     [Theory]
     [InlineData(TwoBody)]
-    [InlineData(VelocityVerlet)]
     [InlineData(Rk78)]
     [InlineData(Rk78Covariance)]
     public void EvaluateAvoidance_AnOptionBeyondTheFuelOnBoard_IsInfeasible_RankedLast_ItsTrialNeverBelowTheDryMass(string path)
@@ -101,11 +99,9 @@ public class AvoidanceFuelTests
 
     [Theory]
     [InlineData(TwoBody, 500.0, 33.3, 0.0, 0.0)]
-    [InlineData(VelocityVerlet, 500.0, 33.3, 0.0, 0.0)]
     [InlineData(Rk78, 500.0, 33.3, 0.0, 0.0)]
     [InlineData(Rk78Covariance, 500.0, 33.3, 0.0, 0.0)]
     [InlineData(TwoBody, 500.0, 33.3, 30.0, 10.0)]
-    [InlineData(VelocityVerlet, 500.0, 33.3, 30.0, 10.0)]
     [InlineData(Rk78, 500.0, 33.3, 30.0, 10.0)]
     [InlineData(Rk78Covariance, 500.0, 33.3, 30.0, 10.0)]
     public void EvaluateAvoidance_AnInfeasibleOption_ItsTrialIsTheMassWithoutFuel_PayloadsAndChildIncluded(string path,
@@ -171,10 +167,8 @@ public class AvoidanceFuelTests
     }
 
     [Theory]
-    [InlineData(VelocityVerlet, true)]
     [InlineData(Rk78, true)]
     [InlineData(Rk78Covariance, true)]
-    [InlineData(VelocityVerlet, false)]
     [InlineData(Rk78, false)]
     [InlineData(Rk78Covariance, false)]
     public void EvaluateAvoidance_APlanBurnBeforeTheBurn_ReducesTheFuelOnBoard_OneAfterItDoesNot(string path, bool before)
@@ -232,7 +226,7 @@ public class AvoidanceFuelTests
 
     [Theory]
     [InlineData(TwoBody)]
-    [InlineData(VelocityVerlet)]
+    [InlineData(Rk78)]
     public void EvaluateAvoidance_WithoutAnEngine_TheFuelIsNotEstimated_NoOptionIsInfeasible(string path)
     {
         // Arrange: a spacecraft with a tank and no engine (decision 117 of #668)
@@ -300,7 +294,7 @@ public class AvoidanceFuelTests
         {
             craft.Propagate(PropagationWindow, new PropagationOptions
             {
-                Integrator = path == VelocityVerlet ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : RK78IntegratorOptions.Default,
+                Integrator = RK78IntegratorOptions.Default,
                 ThirdBodies = bodies,
                 CovariancePropagation = path == Rk78Covariance ? PropagatedCovariance : CovariancePropagationOptions.None
             });

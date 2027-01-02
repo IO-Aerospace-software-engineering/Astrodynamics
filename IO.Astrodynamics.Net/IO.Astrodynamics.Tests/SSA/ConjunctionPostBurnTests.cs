@@ -65,14 +65,14 @@ public class ConjunctionPostBurnTests
     }
 
     // #574's spacecraft and its apogee raise, propagated over 2 h; the burn epoch and ΔV
-    private (Spacecraft Spacecraft, PropagationSolution Solution, TimeSystem.Time Burn, Vector3 DeltaV) PropagateRaise(bool rk78)
+    private (Spacecraft Spacecraft, PropagationSolution Solution, TimeSystem.Time Burn, Vector3 DeltaV) PropagateRaise()
     {
         var orbit = new StateVector(new Vector3(-7378137.0, 0.0, 0.0), new Vector3(0.0, -5509.9, -4623.4), _earth, _start,
             Frames.Frame.ICRF);
         var spacecraft = NewSpacecraft(NextId(), orbit, out var engine);
         var maneuver = new ApogeeHeightManeuver(8378137.0, engine, _start, TimeSpan.Zero, _earth);
         spacecraft.SetManeuvers(maneuver);
-        var solution = spacecraft.Propagate(new Window(_start, _start.AddHours(2.0)), new PropagationOptions { Integrator = rk78 ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(new Window(_start, _start.AddHours(2.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
         Assert.Equal(2, solution.Segments.Count);
         return (spacecraft, solution, solution.Segments[1].BaseEpoch, maneuver.DeltaV);
     }
@@ -150,31 +150,25 @@ public class ConjunctionPostBurnTests
         // #574's four missed rows: 1, 3, 6 and 9 s after the burn at −ΔV/2 relative to the spacecraft
         foreach (double k in new[] { 1.0, 3.0, 6.0, 9.0 })
         {
-            yield return new object[] { "RK7(8)", k, "alongDeltaV" };
+            yield return new object[] { k, "alongDeltaV" };
         }
 
         // A crossing at 100 m/s across the burn, after it, and before the burn on the trajectory without it, at +ΔV/2
-        yield return new object[] { "RK7(8)", 4.5, "crossing" };
-        yield return new object[] { "RK7(8)", -2.0, "alongDeltaV" };
-        yield return new object[] { "RK7(8)", -5.0, "crossing" };
-
-        // Velocity-Verlet locates the event at a step end: no step past it, the search unchanged
-        yield return new object[] { "Velocity-Verlet", 3.0, "alongDeltaV" };
+        yield return new object[] { 4.5, "crossing" };
+        yield return new object[] { -2.0, "alongDeltaV" };
+        yield return new object[] { -5.0, "crossing" };
     }
 
     [Theory]
     [MemberData(nameof(PostBurnRows))]
-    public void CloseApproachInsideTheStepOfTheBurn_IsListedAndSelected(string integrator, double k, string geometry)
+    public void CloseApproachInsideTheStepOfTheBurn_IsListedAndSelected(double k, string geometry)
     {
         // Arrange
-        var (spacecraft, solution, burn, deltaV) = PropagateRaise(integrator == "RK7(8)");
+        var (spacecraft, solution, burn, deltaV) = PropagateRaise();
         var stepEnd = EndOfTheStepOfTheEvent(solution);
-        _output.WriteLine($"{integrator}: burn of {deltaV.Magnitude():F3} m/s at S + {(burn - _start).TotalSeconds:F3} s, " +
+        _output.WriteLine($"Burn of {deltaV.Magnitude():F3} m/s at S + {(burn - _start).TotalSeconds:F3} s, " +
                           $"the step that holds it ends {(stepEnd - burn).TotalSeconds:F3} s after it");
-        if (integrator == "RK7(8)")
-        {
-            Assert.True((stepEnd - burn).TotalSeconds > System.Math.Max(k, 0.0), "the close approach lies past the step");
-        }
+        Assert.True((stepEnd - burn).TotalSeconds > System.Math.Max(k, 0.0), "the close approach lies past the step");
 
         var tc = burn.AddSeconds(k);
         double sign = k > 0.0 ? -1.0 : 1.0;
@@ -206,8 +200,8 @@ public class ConjunctionPostBurnTests
 
         var listed = all.MinBy(e => System.Math.Abs((e.EncounterState.Epoch - afterBurn.Epoch).TotalSeconds));
         Assert.NotNull(listed);
-        AssertNear(listed.EncounterState, afterBurn, $"{integrator} k = {k} {geometry}, the listed minimum");
-        AssertNear(encounter.EncounterState, closest, $"{integrator} k = {k} {geometry}, Analyze");
+        AssertNear(listed.EncounterState, afterBurn, $"k = {k} {geometry}, the listed minimum");
+        AssertNear(encounter.EncounterState, closest, $"k = {k} {geometry}, Analyze");
     }
 
     [Fact]

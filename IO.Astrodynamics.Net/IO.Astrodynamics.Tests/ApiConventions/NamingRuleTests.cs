@@ -17,8 +17,8 @@ namespace IO.Astrodynamics.Tests.ApiConventions;
 /// <item>N1.case: a type, member or enum member starts with a capital letter, a parameter with a small one.</item>
 /// <item>N1.underscore: no underscore in a name.</item>
 /// <item>N1.acronym: no acronym of three capitals or more (<c>ToUTC</c>, <c>SpiceAPI</c>, <c>TLEPropagator</c>): a run of
-/// capitals followed by a small letter gives its last capital to the next word, so <c>IOStream</c> and <c>VVIntegrator</c>
-/// pass, and digits end a run (<c>RK78Integrator</c> passes, <c>EGM2008</c> does not).</item>
+/// capitals followed by a small letter gives its last capital to the next word, so <c>IOStream</c>
+/// passes, and digits end a run (<c>RK78Integrator</c> passes, <c>EGM2008</c> does not).</item>
 /// <item>N2: an enum member or a static instance declared on its own type whose whole name is a SPICE, IAU/IERS or CCSDS
 /// symbol is written as the standard writes it: the closed list <see cref="StandardSymbols"/> is exempt from N1.</item>
 /// <item>N3.deny: no word of a name is one of the misspellings and second terms of N3 (<see cref="DenyList"/>), the
@@ -143,7 +143,6 @@ public class NamingRuleTests
     [InlineData("ToUtc", true)]
     [InlineData("TLEPropagator", false)]
     [InlineData("IOStream", true)]
-    [InlineData("VVIntegrator", true)]
     [InlineData("RK78Integrator", true)]
     [InlineData("EGM2008", false)]
     [InlineData("J2000Tdb", true)]

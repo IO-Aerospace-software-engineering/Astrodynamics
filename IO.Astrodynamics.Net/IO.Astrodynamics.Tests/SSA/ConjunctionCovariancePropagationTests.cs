@@ -313,22 +313,21 @@ public class ConjunctionCovariancePropagationTests : IClassFixture<ConjunctionCo
     }
 
     [Fact]
-    public void Analyze_ParticipantsNotPropagatedInRk78_KeepTheCovarianceHeldInRtn()
+    public void Analyze_ParticipantsWithoutAPropagatedCovariance_KeepTheCovarianceHeldInRtn()
     {
-        // Arrange: Velocity-Verlet, not propagated (two-body ephemeris), and an RK7(8) propagation whose window starts
-        // after the epoch of the initial covariance
-        var vv = ConjunctionCovarianceCase.NewSpacecraft(-6251, _case.ProtectedStart);
-        vv.Propagate(ConjunctionCovarianceCase.PropagationWindow, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }, ThirdBodies = new CelestialItem[] { _case.Earth } });
+        // Arrange: not propagated (two-body ephemeris), and a propagation whose window starts after the epoch of the initial
+        // covariance, the state moved there by its two-body motion (CarryInitialState false)
+        var withoutCovariance = ConjunctionCovarianceCase.NewSpacecraft(-6251, _case.ProtectedStart);
         var notPropagated = ConjunctionCovarianceCase.NewSpacecraft(-6252, _case.SecondaryStart);
         var later = ConjunctionCovarianceCase.NewSpacecraft(-6253, _case.SecondaryStart);
-        later.Propagate(new Window(ConjunctionCovarianceCase.Start.AddHours(1.0), ConjunctionCovarianceCase.Start.AddHours(26.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new CelestialItem[] { _case.Earth }, CovariancePropagation = CovariancePropagationOptions.None });
+        later.Propagate(new Window(ConjunctionCovarianceCase.Start.AddHours(1.0), ConjunctionCovarianceCase.Start.AddHours(26.0)), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new CelestialItem[] { _case.Earth }, CovariancePropagation = CovariancePropagationOptions.None, CarryInitialState = false });
 
         foreach (var secondary in new[] { notPropagated, later })
         {
             // Act
-            var withDefaults = ConjunctionAssessment.Analyze(vv, secondary,
+            var withDefaults = ConjunctionAssessment.Analyze(withoutCovariance, secondary,
                 ConjunctionCovarianceCase.AnalysisWindow);
-            var withoutPropagation = ConjunctionAssessment.Analyze(vv, secondary,
+            var withoutPropagation = ConjunctionAssessment.Analyze(withoutCovariance, secondary,
                 ConjunctionCovarianceCase.AnalysisWindow, new ConjunctionAnalysisOptions { CovariancePropagation = CovariancePropagationOptions.None });
 
             // Assert: the fallback, the same results bit for bit as without the propagation of the covariance

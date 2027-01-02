@@ -14,7 +14,7 @@ ephemeris cache of the bodies, the third-body positions and the rotation of the 
 does not depend on the inertial frame chosen, apart from rounding and from the step sequence of an adaptive
 integrator, whose error control scales each component separately. GCRF has the axes of ICRF (the identity rotation,
 [ICRF, GCRF And EME2000](frames.md#icrf-gcrf-and-eme2000)): a propagation from a GCRF state is, bit for bit, that of
-its ICRF twin, labelled GCRF, with both integrators, a covariance and in SSB mode (#543; before 11.0.0 the propagator
+its ICRF twin, labelled GCRF, with a covariance and in SSB mode (#543; before 11.0.0 the propagator
 rejected it).
 
 A TLE or an osculating state in TEME is accepted too (#675; before 11.0.0 every path rejected it, "must be defined in
@@ -35,10 +35,18 @@ propagation is built (`ArgumentException`) and, for a maneuver attached after it
 
 ### The date of the initial state
 
-Give the state at the start of the window. A state given at another date is first moved to the start by two-body motion,
-without the forces of the options: after one day, 230 km to 310 km off in LEO and 4 km in GEO. With
-[`PropagationOptions.CarryInitialState`](#a-state-inside-the-window) it is propagated from its own date, with every force. A TLE is
+A state can be given at any date: before the window, inside it or after it. It is propagated from that date with every force of the
+options, and its covariance with it ([A state inside the window](#a-state-inside-the-window)), by default since 14.0.0
+([#1112](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1112), decided by S. Guillet, 2027-01-02). A TLE is
 read by SGP4 at the start, whatever its epoch.
+
+!!! warning "Give a date near the window"
+    The propagation covers the time between the date of the state and the window: an orbit dated 2000 with a window in 2021 is
+    propagated over 21 years, at the cost and with the error of 21 years. The run can be cancelled ([Cancellation](#cancellation)).
+
+Before 14.0.0 the state was moved to the start of the window by two-body motion, without the forces of the options and without a
+word: after one day, 230 km to 310 km off in LEO and 4 km in GEO. `CarryInitialState = false` keeps that move. So does
+the constructor of `CentralBodyPropagator` that takes an integrator with its forces, which cannot know them for another run.
 
 ### Propagation Loop
 
@@ -67,8 +75,7 @@ read by SGP4 at the start, whatever its epoch.
    ([#741](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/741), decided by S. Guillet,
    2026-11-18; before, the outputs stopped up to ΔT/2 before the window end, where a read of the spacecraft throws,
    #527), and so did a grid that rounds the window up (R11 of #668, structuring choice 6, decided by S. Guillet,
-   2026-11-19; before, the propagation ran to its last output, up to ΔT/2 past the window end, #626); in Velocity-Verlet
-   the last integration step ends at the window end when the integration step does not divide the window.
+   2026-11-19; before, the propagation ran to its last output, up to ΔT/2 past the window end, #626).
    A window of zero length throws `ArgumentException` (`window`) at the start of the call, on every path that builds a
    numerical propagation, in `Scenario.Simulate` before its stars, whatever the scenario holds (a scenario of stars alone
    included, its stars not propagated and `IsSimulated` unchanged), in `MonteCarloPropagator.Propagate` before anything
@@ -109,11 +116,10 @@ read by SGP4 at the start, whatever its epoch.
    spacecraft after the third-body check, before anything runs; in `MonteCarloPropagator.Propagate` for the template
    before anything is sampled; a batch reports it as the error of the task
    ([#813](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/813), step 10 of #850; before, an
-   RK7(8) run threw `ArgumentOutOfRangeException` naming `seconds` in its integration after the re-arm, and a
-   Velocity-Verlet run stored NaN states with no exception). A mass of 0 without those forces is propagated. A custom
+   RK7(8) run threw `ArgumentOutOfRangeException` naming `seconds` in its integration after the re-arm). A mass of 0 without those forces is propagated. A custom
    `IIntegrator`, whose forces the run cannot read, is not checked
    ([Force models](force-models.md#the-mass-the-forces-divide-by)).
-   A fixed-step RK7(8) or a Velocity-Verlet whose steps over the window no array can hold (more than about 2.1e9) is
+   A fixed-step RK7(8) whose steps over the window no array can hold (more than about 2.1e9) is
    refused by the constructors of `CentralBodyPropagator` (`options`, or `integrator`) and, whatever the subclass of
    `PropagatorBase`, by `Propagate` before the re-arm, the last of the run's checks, after the mass and before the token,
    with `ArgumentException` naming `integrator`
@@ -162,15 +168,15 @@ Console.WriteLine($"{solution.Options.ThirdBodies.Count} third bodies, {solution
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `Integrator` | `RK78IntegratorOptions.Default` | The integrator: `RK78IntegratorOptions` (RK7(8), the tolerances of 1e-9 of `new RK78Integrator()`, `FixedStep` for the fixed-step mode) or `VVIntegratorOptions` (Velocity-Verlet, `Step` 1 s); see [Integrators](integrators.md#integrator-options). Null throws |
+| `Integrator` | `RK78IntegratorOptions.Default` | The settings of RK7(8), an `RK78IntegratorOptions`: the tolerances of 1e-9 of `new RK78Integrator()` by default, `FixedStep` for a constant step; see [Integrators](integrators.md#integrator-options). Null throws |
 | `ThirdBodies` | null | The bodies other than the central body: none on `Spacecraft.Propagate`, `CentralBodyPropagator`, `PropagationTask` and `MonteCarloConfiguration.Propagation`; the bodies of the scenario on `Scenario.Simulate`, where a list that differs from them throws. Held as a copy, compared by value |
 | `AtmosphericDrag`, `SolarRadiationPressure` | false | The forces of the flags of the constructors |
 | `AlbedoRadiationPressure`, `ThermalRadiationPressure` | false | The albedo and thermal radiation pressure of the central body, which needs the coefficients of its `CelestialBody` constructor: a coefficient of 0, the value of every predefined body, throws `ArgumentException`. Another body's goes through the constructor that takes an integrator with its forces |
 | `RelativisticCorrection` | false | The [relativistic correction](force-models.md#relativisticcorrection) to the attraction of the central body, 2 to 3 m a day in low orbit (14.0.0) |
 | `Geopotential` | null | The geopotential of the central body, with [its tide](force-models.md#the-tides-of-a-body), a fallback: a body without a model takes it, a body with an equal model runs with it, a body with another model throws `ArgumentException` naming both; null, the body's ([Force Models](force-models.md#geopotential-model-parameters)) |
 | `Atmosphere` | null | The atmosphere of the central body's drag, the same fallback (the atmosphere that the Earth and Mars have without a model counts as not given: the option replaces it; for the Earth, give [the space weather of each day](force-models.md#the-space-weather-of-each-day)); about the Sun it throws |
-| `CarryInitialState` | false | Whether a state of another date than the start of the window is propagated from its own date with every force, back and forwards; false moves it to the start by two-body motion ([A state inside the window](#a-state-inside-the-window); 13.8.0) |
-| `CovariancePropagation` | null (Auto) | The covariance options; Auto propagates the covariance of the initial orbital parameters under RK7(8) when it is given at the window start, or at any date with `CarryInitialState`, and says otherwise why in `GetCovariance`; an indefinite one throws, naming `StateVector.WithRemediatedCovariance()` and `CovariancePropagationOptions.None`, which turns it off ([Covariance Propagation](covariance-propagation.md#activation)) |
+| `CarryInitialState` | true | Whether a state of another date than the start of the window is propagated from its own date with every force, back and forwards; false moves it to the start by two-body motion, the default before 14.0.0 ([A state inside the window](#a-state-inside-the-window)) |
+| `CovariancePropagation` | null (Auto) | The covariance options; Auto propagates the covariance of the initial orbital parameters under RK7(8), whatever its date; with `CarryInitialState` false, only when it is given at the window start, and `GetCovariance` says otherwise why; an indefinite one throws, naming `StateVector.WithRemediatedCovariance()` and `CovariancePropagationOptions.None`, which turns it off ([Covariance Propagation](covariance-propagation.md#activation)) |
 
 !!! warning "Covariance Auto: the cost of an explicit request"
     With `CovariancePropagation` null (Auto), a covariance that the initial orbital parameters carry at the window start
@@ -186,19 +192,15 @@ The options entry points are `Spacecraft.Propagate(window, options)`, `CentralBo
 options)`, `Scenario.Simulate(options)` (synchronous, the spacecraft in turn), `PropagationTask(spacecraft, window,
 options)` with `BatchPropagator.Propagate`, and `MonteCarloConfiguration.Propagation`; no async overload takes them
 (resolution C2 of the design). Each default equals its explicit settings (`IntegratorDefaultsTests`): on every entry
-point a run without settings is the run of `new RK78Integrator()` about the central body alone, and
-`VVIntegratorOptions.Default` is `new VVIntegrator(TimeSpan.FromSeconds(1))`.
+point a run without settings is the run of `new RK78Integrator()` about the central body alone.
 
 The members that took the settings as arguments were removed in 11.0.0 (R07 of #668, section 7 of the re-baseline: no
 forwarder): the flag overloads of `Spacecraft.Propagate`, `PropagateAsync`, the flag constructors of
 `CentralBodyPropagator`, the three `Scenario.SimulateAsync`, the `CentralBodyPropagatorBuilder`, the flags constructor of
 `PropagationTask` and the factories of `MonteCarloConfiguration`. Their runs are those of the options naming the same
-integrator, bodies and flags, bit for bit (lot L4, step 1). The members without an integrator stepped Velocity-Verlet
-at the output step: pass `new VVIntegratorOptions { Step = step }` and read the states at that step with
-`PropagationSolution.Sample(window, step)` (a TT window about the Earth) to keep their results bit for bit (1 442 of
-1 442 states over a LEO day at 60 s with the Moon, the Sun, drag, SRP and a burn, on every path), or keep
-the default RK7(8): the tutorial's point-mass LEO day ends 974 km from the Keplerian closed form with Velocity-Verlet at
-60 s, 1.36 m with RK7(8) at 1e-9.
+integrator, bodies and flags, bit for bit (lot L4, step 1). The members without an integrator stepped
+Velocity-Verlet, removed in 14.0.0, at the output step: the tutorial's point-mass LEO day ended 974 km from the Keplerian closed form at
+60 s, where the default RK7(8) ends at 1.36 m.
 
 `PropagationSolution.Options` holds the resolved settings of a run of these entry points, with no null left where a
 value applies: the third bodies of the run (the central body aside), the geopotential of the central body (null for a
@@ -266,8 +268,8 @@ for bit a fresh spacecraft and propagator (positions, velocities, steps, reads o
 Φ and P; `PropagatorReuseTests`), and an `Initialize` that throws changes nothing. Before, an adaptive RK7(8) started the
 first segment of a second run from the last step and controller history of the first: 1.7e-5 m on a 2 h point-mass LEO,
 2.0e-5 m with EGM2008 10×10, the Moon, the Sun, drag, SRP and an impulse over 3 h, 1.5e-4 m in SSB mode at 1e-12 over 2
-days (2 steps against 13), every element of Φ and P off; Velocity-Verlet and a fixed-step RK7(8), which keep no step
-state, were already fresh. Each run holds the lock of the forces of the instance from its start to its end, the forces
+days (2 steps against 13), every element of Φ and P off; a fixed-step RK7(8), which keeps no step
+state, was already fresh. Each run holds the lock of the forces of the instance from its start to its end, the forces
 you added and a bare `IIntegrator` included, and the evaluations of the solutions of all its runs take it, so the runs of
 the instance, two concurrent `Propagate` calls on it and those evaluations serialize (decision 28 of lot L4 of #668,
 decided by S. Guillet, 2026-11-22); the solution of an earlier run gives the same values after a later run. Code a run
@@ -305,9 +307,8 @@ partial derivative is evaluated.
 
 The solution is the one source of a propagated trajectory (#955, decided by S. Guillet, 2026-12-11): a propagation keeps
 its accepted steps and computes no state on a grid, the spacecraft reads its solution at the epoch asked
-([The trajectory](spacecraft.md#the-trajectory)), and a grid of states is an explicit request, `Sample`. A
-Velocity-Verlet run keeps its solution as RK7(8) does since 12.0.0 (160 B per step, 13.8 MB for a spacecraft-day at its
-default step of 1 s; [Integrators](integrators.md#vvintegrator)).
+([The trajectory](spacecraft.md#the-trajectory)), and a grid of states is an explicit request, `Sample`. It
+keeps 160 B per accepted step.
 
 A solution is built by the propagators of the library only and cannot be changed once returned (decision 55 of #668,
 decided by S. Guillet, 2026-11-23,
@@ -320,7 +321,7 @@ solution, `Spacecraft.LastPropagation` included, and so widen its window, or rep
 |--------|-------------|
 | `Segments` | Read-only list of `PropagationSegment` objects |
 | `Sample(Window window, TimeSpan step)` | The states at the epochs of `window.Sample(step, includeEnd: true)`, each `GetStateVector` at its epoch, a read-only list ([Sampling a solution](#sampling-a-solution)); it replaces the output states of 11.x (StateVectors, removed in 12.0.0, #955) |
-| `GetStateVector(Time epoch)` | The state at any epoch of `Window` as a `StateVector` about `Observer` in `Frame`, with its covariance when the propagation propagated it; throws `ArgumentOutOfRangeException` outside `Window`, naming it. RK7(8): the continuous extension of the accepted step, of order 8, computed at the first read inside the step (19 force evaluations, 20 for the last step of a segment; a later read of the step and a read at a boundary none; #961, [Integrators](integrators.md#the-continuous-extension-of-rk78)), at an event that ends a segment the state the propagation restarted from; Velocity-Verlet: cubic Hermite interpolation. At a maneuver, the state after it, whatever the scale of `epoch`: an epoch equal to that of the impulse belongs to the segment the impulse opens (#1053; before 13.1.0 a UTC, TT, TAI or GPS epoch read the state before it about half of the time about the Earth). The one public reader: the former `InterpolateAt`, an unnamed tuple that clamped outside the window, is internal since 11.0.0 (decision 54 of #668), the same state bit for bit |
+| `GetStateVector(Time epoch)` | The state at any epoch of `Window` as a `StateVector` about `Observer` in `Frame`, with its covariance when the propagation propagated it; throws `ArgumentOutOfRangeException` outside `Window`, naming it. RK7(8): the continuous extension of the accepted step, of order 8, computed at the first read inside the step (19 force evaluations, 20 for the last step of a segment; a later read of the step and a read at a boundary none; #961, [Integrators](integrators.md#the-continuous-extension-of-rk78)), at an event that ends a segment the state the propagation restarted from; an integrator outside the library: cubic Hermite interpolation. At a maneuver, the state after it, whatever the scale of `epoch`: an epoch equal to that of the impulse belongs to the segment the impulse opens (#1053; before 13.1.0 a UTC, TT, TAI or GPS epoch read the state before it about half of the time about the Earth). The one public reader: the former `InterpolateAt`, an unnamed tuple that clamped outside the window, is internal since 11.0.0 (decision 54 of #668), the same state bit for bit |
 | `Maneuvers` | The record of each maneuver the run executed, in execution order (`ExecutedManeuver`, below); empty for a `TlePropagator` solution |
 | `ReferenceSystem` | The system of the run, get-only: the centre, its inertial axes, its time scale and its gravitational parameter ([The reference system of a body](celestial-bodies.md#the-reference-system-of-a-body)); null for a solution built by hand (14.0.0, [#1136](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1136)) |
 | `Observer`, `Frame` | The observer and frame of its states, get-only: the central body and the inertial frame of the propagation, the TLE's Earth and `Frame.TEME` for a `TlePropagator` solution; null for a solution built by hand (public since 11.0.0, decision 53 of #668) |
@@ -340,7 +341,7 @@ grid of every window read of the library ([Time and windows](time-and-windows.md
 calendar of the time scale of the start, at or before the end, then the end, appended however close it lies to the last
 point (no state of the list is interpolated, so the rule that replaced a point within ΔT/10 of the end by the end does
 not apply). Each state is `GetStateVector` at its epoch, about `Observer` in `Frame`, with its covariance in covariance
-mode, and costs the polynomial of the continuous extension inside an accepted step whose extension a read computed, 19 force evaluations at the first read inside a step ([Integrators](integrators.md#the-continuous-extension-of-rk78), #961); in covariance mode, P is that of the extension of the variational equations of the same step, 8 stage Jacobians more at the first read inside a step, none after ([Integrators](integrators.md#the-extension-of-the-variational-equations), #970). The grid is read in order: each epoch is located from the segment and the step of the epoch before, each segment base converted once to the time argument, the same seconds and the same step as a read located from scratch, so the states are those of `GetStateVector` bit for bit ([#962](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/962): 0.39 µs a state at every Velocity-Verlet step, 0.88 µs before). A step
+mode, and costs the polynomial of the continuous extension inside an accepted step whose extension a read computed, 19 force evaluations at the first read inside a step ([Integrators](integrators.md#the-continuous-extension-of-rk78), #961); in covariance mode, P is that of the extension of the variational equations of the same step, 8 stage Jacobians more at the first read inside a step, none after ([Integrators](integrators.md#the-extension-of-the-variational-equations), #970). The grid is read in order: each epoch is located from the segment and the step of the epoch before, each segment base converted once to the time argument, the same seconds and the same step as a read located from scratch, so the states are those of `GetStateVector` bit for bit ([#962](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/962)). A step
 of zero or less throws `ArgumentOutOfRangeException` (`step`), and a window that leaves `Window` (one tick allowed at
 each end) `ArgumentOutOfRangeException` (`window`), the rule of the reads of a solution (decision 81 of #668)
 ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955), decided by S. Guillet, 2026-12-11).
@@ -519,7 +520,7 @@ read, and what identifies the spacecraft, as the trial spacecraft of the avoidan
 
 The tanks, engines, payloads, instruments, child and plan are not carried: a run executes no maneuver, so they take no
 part in its dynamics but through the mass. A run from the nominal state is the template propagated from that state with
-the same settings, bit for bit under both integrators (`MonteCarloTemplateTests`). Before the fix of #795 a run took the
+the same settings, bit for bit (`MonteCarloTemplateTests`). Before the fix of #795 a run took the
 dry mass alone and the default axes, hard-body radius and COSPAR id: with drag, a template of 1000 kg dry and 1000 kg of
 fuel ended 49.42 m from its own propagation after 3 h.
 
@@ -580,7 +581,7 @@ Console.WriteLine($"Position 95th percentile RSS: {last.RssPositionPercentiles.P
 ## A state inside the window
 
 A state is often known at a date inside the period studied: a conjunction data message (CDM) gives it at the closest approach,
-and both the days before and the days after matter. `PropagationOptions.CarryInitialState`, false by default, propagates it from
+and both the days before and the days after matter. `PropagationOptions.CarryInitialState`, true by default since 14.0.0, propagates it from
 its own date, with every force, in one run ([#1119](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1119), 13.8.0,
 design of [#1118](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1118)).
 
@@ -596,7 +597,6 @@ spacecraft.SetManeuvers(new DeltaVManeuver(state.Epoch.AddHours(-12.0), new Vect
 var window = new Window(state.Epoch.AddDays(-1.0), state.Epoch.AddDays(1.0));
 var solution = spacecraft.Propagate(window, new PropagationOptions
 {
-    CarryInitialState = true,
     Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-10, RelativeTolerance = 1e-10 },
     ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody],
     Geopotential = GeopotentialModelParameters.Egm2008(20),
@@ -618,7 +618,7 @@ Console.WriteLine($"{moved:F0} m away from the state given, by the burn");
 When the two parts do not start from T, the state is first carried there without the plan. They start from one state, so they join
 to the last bit, and the solution reads as any other over the whole window. Without a maneuver before T, it gives the state and the
 covariance as given at T, bit for bit. A T before the window is carried forwards to its start, a T after its end back into it.
-Without the option, the state is moved to the start of the window by [two-body motion](#the-date-of-the-initial-state), as before.
+With the option false, the state is moved to the start of the window by [two-body motion](#the-date-of-the-initial-state).
 
 !!! warning "The state is that of the object without the maneuvers of the plan"
     As the state of a CDM, predicted before anyone decides a burn. A maneuver of the plan before T moves the object away from the
@@ -752,7 +752,7 @@ Where the token is read:
 
 | Path | Read |
 |------|------|
-| `Spacecraft.Propagate`, `CentralBodyPropagator.Propagate` | Once the checks pass, before the spacecraft is re-armed; before each segment; by `VVIntegrator` and `RK78Integrator` at each accepted step, never between the rejections of a step (at most 101). Not after the last segment, so the solution published to the spacecraft, with its attitude timeline, is written as one block |
+| `Spacecraft.Propagate`, `CentralBodyPropagator.Propagate` | Once the checks pass, before the spacecraft is re-armed; before each segment; by `RK78Integrator` at each accepted step, never between the rejections of a step (at most 101). Not after the last segment, so the solution published to the spacecraft, with its attitude timeline, is written as one block |
 | `Spacecraft.PropagateBackward` | Once the checks pass, then at each accepted step; a stopped run changes nothing on the spacecraft |
 | An `IIntegrator` implemented outside the library | Between its segments only (the interface does not change) |
 | `TlePropagator.Propagate` | Before the first sample and at each sample; a stopped run changes nothing on the spacecraft |
@@ -768,7 +768,7 @@ refused because a run of another instance or path holds its spacecraft throws `I
 a token already cancelled (the argument checks of the propagator's constructor, which `Spacecraft.Propagate` builds
 first, come before it) ([One Run at a Time per Spacecraft](../guides/thread-safety.md#one-run-at-a-time-per-spacecraft)). Every path throws `OperationCanceledException` carrying the caller's token: a batch and a Monte Carlo campaign throw one, never an `AggregateException`. The bound is one step: a
 propagation stopped inside a step makes only the force evaluations left in it (measured: 2 to 4 for RK7(8) about the
-Earth, 8 in SSB mode, none for Velocity-Verlet, whose one evaluation per step is the one in progress, the same on
+Earth, 8 in SSB mode, the same on
 Linux x64, Windows x64 and macOS arm64 in the CI of #789, run 45145382114; `CancellationTests`).
 
 What a stopped run leaves (C2 of lot L4), and, since step 3 of #850, a run that throws after its re-arm (O2, decided
@@ -791,7 +791,7 @@ loop (while it publishes its solution), where every attitude it scheduled counts
   `ExecutedManeuvers`, back in standby, without the `ThrustWindow` and `ManeuverWindow` of the run, and the gate it
   raised on the next maneuver lowered again (before, a `NadirAttitude` at 3600 s was listed after a stop near 300 s,
   with its windows set and the chain advanced past it). The point reached, in seconds of the time argument, is the end
-  of the last step `VVIntegrator` or `RK78Integrator` accepted, since they read the token right after a step is
+  of the last step `RK78Integrator` accepted, since they read the token right after a step is
   accepted (an attitude inside that step counts as reached), the base of the segment for an `IIntegrator` outside the
   library, which the propagator stops between its segments, and the event of an impulse being handled; an activation
   within one tick (`EpochTick`, 1e-7 s) past it counts, the slack of the end of the chain. A reader of

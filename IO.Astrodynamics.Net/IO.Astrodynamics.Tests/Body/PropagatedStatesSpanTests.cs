@@ -41,14 +41,14 @@ public class PropagatedStatesSpanTests
 
     /// <summary>The light-time reads at the ends of the states against the same correction written in the test on the
     /// two-body motion of the end state, m (#527): the Lagrange read 1.3 s outside the states. Worst 3.27e-5 m in RK7(8) and
-    /// 2.203e-3 m in Velocity-Verlet at 1 s (whose stored states depart from the two-body motion of the end state, XLT) on
+    /// 2.203e-3 m in Velocity-Verlet at 1 s, the integrator removed in 14.0.0 (XLT), on
     /// Linux x64, Windows x64 and macOS arm64 alike (CI run 44225490669). Twice the worst, rounded up at the second
     /// significant digit.</summary>
     internal const double LightTimeAtTheEnds = 4.5e-3;
 
     /// <summary>The light-time reads of <c>ApparentPositionReader</c> at the ends of the states of a spacecraft target
     /// against the same correction written in the test on the two-body motion of the end state, m (#527): the read 0.67 ms
-    /// outside the states. Worst 2.772e-5 m (Velocity-Verlet at 1 s) on Linux x64 and macOS arm64, 2.773e-5 m on Windows
+    /// outside the states. Worst 2.772e-5 m (Velocity-Verlet at 1 s, removed in 14.0.0) on Linux x64 and macOS arm64, 2.773e-5 m on Windows
     /// x64 (CI run 44225490669), at the resolution of the barycentric positions in double (1.5e11 m × 1.1e-16). Twice the
     /// worst, rounded up at the second significant digit.</summary>
     internal const double ReaderLightTimeAtTheEnds = 5.6e-5;
@@ -67,7 +67,7 @@ public class PropagatedStatesSpanTests
         var icrf = new StateVector(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 5400.0, 5400.0), earth, S, Frame.ICRF);
         var initial = frame == "ICRF" ? icrf : icrf.ToFrame(Frame.ECLIPJ2000).ToStateVector();
         var spacecraft = new Spacecraft(naifId, $"SPAN{-naifId}", 1000.0, initial, 3000.0, new Clock($"SPAN{-naifId}_CLK", 65536));
-        IntegratorOptions integratorInstance = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
+        RK78IntegratorOptions integratorInstance = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : RK78IntegratorOptions.Default;
         spacecraft.Propagate(new Window(S, S.AddHours(2.0)), new PropagationOptions { Integrator = integratorInstance, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         return spacecraft;
     }
@@ -80,9 +80,7 @@ public class PropagatedStatesSpanTests
     /// </summary>
     [Theory]
     [InlineData("RK", "ICRF", -5271)]
-    [InlineData("VV", "ICRF", -5272)]
     [InlineData("RK", "ECLIPJ2000", -5273)]
-    [InlineData("VV", "ECLIPJ2000", -5274)]
     public void ReadsOutsideThePropagatedStates_Throw(string integrator, string frame, int naifId)
     {
         // Arrange
@@ -128,7 +126,6 @@ public class PropagatedStatesSpanTests
     /// </summary>
     [Theory]
     [InlineData("RK", -5275)]
-    [InlineData("VV", -5276)]
     public void LightTimeReadsAtTheEnds_AreAllowedWithinTheLightTime(string integrator, int naifId)
     {
         var spacecraft = Propagated(naifId, integrator, "ICRF", out var earth);
@@ -175,7 +172,6 @@ public class PropagatedStatesSpanTests
     /// </summary>
     [Theory]
     [InlineData("RK", -5281)]
-    [InlineData("VV", -5283)]
     public void ApparentPositionReader_AtTheEnds_IsAllowedWithinTheLightTime(string integrator, int naifId)
     {
         // Arrange
@@ -277,7 +273,7 @@ public class PropagatedStatesSpanTests
         var window = new Window(S, S.AddHours(1.0));
         foreach (var spacecraft in new[] { observer, target })
         {
-            IntegratorOptions integratorInstance = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
+            RK78IntegratorOptions integratorInstance = integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : RK78IntegratorOptions.Default;
             spacecraft.Propagate(window, new PropagationOptions { Integrator = integratorInstance, ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None });
         }
 

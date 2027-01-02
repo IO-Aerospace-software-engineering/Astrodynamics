@@ -22,7 +22,7 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// An event whose handler returns <see cref="Astrodynamics.Propagator.Events.EventAction.Continue"/>, here a maneuver
 /// whose precondition fails, is skipped and the propagation goes on to the next occurrence (#355). It used to integrate
 /// the same segment again without end: in 20 s, 431 MB with RK7(8), and an <see cref="OutOfMemoryException"/> in about
-/// 1 s with Velocity-Verlet.
+/// 1 s with the former Velocity-Verlet.
 /// </summary>
 /// <remarks>
 /// The orbit is Keplerian (point-mass Earth), a = 11,480 km and e = 0.5, starting 0.15 rad of mean anomaly before
@@ -46,10 +46,8 @@ public class EventContinueTests
         _earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, Start);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void PreconditionThatNeverHolds_SkipsEveryApogee_AndTheManeuverIsNotExecuted(bool rk78)
+    [Fact]
+    public void PreconditionThatNeverHolds_SkipsEveryApogee_AndTheManeuverIsNotExecuted()
     {
         // Arrange
         var (spacecraft, engine) = CreateSpacecraft(-1355);
@@ -58,7 +56,7 @@ public class EventContinueTests
         var window = new TimeSystem.Window(Start, Start.AddHours(12.0));
 
         // Act: bounded, so that a regression fails instead of hanging
-        var propagation = Task.Run(() => spacecraft.Propagate(window, new PropagationOptions { Integrator = rk78 ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None }));
+        var propagation = Task.Run(() => spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None }));
         Assert.True(propagation.Wait(TimeSpan.FromMinutes(2)), "The propagation did not end.");
         var solution = propagation.Result;
 
@@ -66,12 +64,11 @@ public class EventContinueTests
         var apogees = ApogeesWithin(window);
         Assert.Equal(4, apogees.Length);
         Assert.Equal(apogees.Length + 1, solution.Segments.Count);
-        double tolerance = rk78 ? Rk78EventTolerance : VelocityVerletStep;
         for (int k = 0; k < apogees.Length; k++)
         {
             double error = Elapsed(solution.Segments[k + 1].BaseEpoch) - apogees[k];
-            _output.WriteLine($"rk78 = {rk78}, apogee {k}: {error:E3} s from the Keplerian apogee");
-            Assert.InRange(error, rk78 ? -tolerance : 0.0, tolerance);
+            _output.WriteLine($"Apogee {k}: {error:E3} s from the Keplerian apogee");
+            Assert.InRange(error, -Rk78EventTolerance, Rk78EventTolerance);
         }
 
         Assert.Null(maneuver.ThrustWindow);
@@ -160,10 +157,8 @@ public class EventContinueTests
     }
 
     // RK7(8) event epochs, on the 100 ns grid of the epochs: measured 0 and one tick (1e-7 s) from the Keplerian apogees
-    // and from the reference; two ticks. With Velocity-Verlet the event is the end of the step that holds the root, up to
-    // one step (10 s) after it.
+    // and from the reference; two ticks.
     private const double Rk78EventTolerance = 2e-7;
-    private const double VelocityVerletStep = 10.0;
 
     // The skipped apogees split the propagation into segments, whose steps differ from those of the reference: measured
     // ΔV 2.0e-9 m/s, final state 1.3e-4 m and 4.7e-8 m/s apart (RK7(8) at 1e-11, 12 h), Φ 4.5e-11 relative. The

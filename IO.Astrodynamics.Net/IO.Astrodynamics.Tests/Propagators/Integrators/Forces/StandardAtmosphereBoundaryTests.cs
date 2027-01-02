@@ -134,7 +134,7 @@ public class StandardAtmosphereBoundaryTests
         {
             foreach (string path in new[]
                      {
-                         "Velocity-Verlet", "RK7(8)", "RK7(8), state transition matrix", "RK7(8), IncludeInStepControl",
+                         "default", "RK7(8)", "RK7(8), state transition matrix", "RK7(8), IncludeInStepControl",
                          "constructor", "batch", "scenario"
                      })
             {
@@ -157,15 +157,15 @@ public class StandardAtmosphereBoundaryTests
             ? NewSpacecraft(body, 20e3, 1e-4, -4340)
             : NewSpacecraft(body, 10e3, 0.01, -4341);
         var options = new CovariancePropagationOptions();
-        IntegratorOptions Integrator() => new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 };
+        RK78IntegratorOptions Integrator() => new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 };
 
         // Act
         Func<TimeSystem.Time, StateVector> state;
         switch (path)
         {
-            case "Velocity-Verlet":
+            case "default":
             {
-                var states = spacecraft.Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, AtmosphericDrag = true });
+                var states = spacecraft.Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, AtmosphericDrag = true });
                 state = states.GetStateVector;
                 break;
             }
@@ -175,7 +175,7 @@ public class StandardAtmosphereBoundaryTests
                     Window);
                 scenario.AddCelestialItem(body);
                 scenario.AddSpacecraft(spacecraft);
-                scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, AtmosphericDrag = true });
+                scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default, AtmosphericDrag = true });
                 state = epoch => spacecraft.GetEphemeris(epoch, body, Frames.Frame.ICRF, Aberration.None);
                 break;
             }
@@ -281,7 +281,7 @@ public class StandardAtmosphereBoundaryTests
     {
         return new TheoryData<string>
         {
-            "Velocity-Verlet", "RK7(8)", "RK7(8), state transition matrix", "RK7(8), IncludeInStepControl",
+            "default", "RK7(8)", "RK7(8), state transition matrix", "RK7(8), IncludeInStepControl",
             "covariance, IncludeInStepControl", "IncludeInStepControl, ECLIPJ2000", "constructor", "batch",
             "scenario"
         };
@@ -301,7 +301,7 @@ public class StandardAtmosphereBoundaryTests
             1000.0, new Clock("boundary4350", 65536), 1.0, 2.2, null, 1.0);
         var spacecraft = NewFromTheState(start);
         var options = new CovariancePropagationOptions { IncludeInStepControl = true };
-        IntegratorOptions Integrator() => new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 };
+        RK78IntegratorOptions Integrator() => new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 };
         static PropagationSolution SolutionOf(PropagationResult result)
         {
             if (result.Error != null)
@@ -317,9 +317,9 @@ public class StandardAtmosphereBoundaryTests
         PropagationSolution solution = null;
         switch (path)
         {
-            case "Velocity-Verlet":
+            case "default":
             {
-                var states = spacecraft.Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies, AtmosphericDrag = true });
+                var states = spacecraft.Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, AtmosphericDrag = true });
                 state = states.GetStateVector;
                 break;
             }

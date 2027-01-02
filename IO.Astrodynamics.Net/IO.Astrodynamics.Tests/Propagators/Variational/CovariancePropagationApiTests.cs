@@ -262,7 +262,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         Assert.Throws<InvalidOperationException>(() => solution.GetExtendedCovariance(Start));
         Assert.Throws<InvalidOperationException>(() => solution.StateAndCovarianceAt(Start));
         Assert.Throws<InvalidOperationException>(() =>
-            Spacecraft().Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = Bodies }).StateAndCovarianceAt(Start));
+            Spacecraft().Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Bodies, CovariancePropagation = CovariancePropagationOptions.None }).StateAndCovarianceAt(Start));
     }
 
     [Fact]
@@ -302,14 +302,14 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
     [Fact]
     public void WithoutActivation_EveryGetterThrows_ButTheStateIsGiven()
     {
-        // Arrange: RK7(8) and Velocity-Verlet without activation, and a solution built by hand
+        // Arrange: RK7(8) without activation, an integrator outside the library, and a solution built by hand
         var rk78 = Spacecraft().Propagate(Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Bodies, CovariancePropagation = CovariancePropagationOptions.None });
-        var vv = Spacecraft().Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = Bodies });
+        var outside = new CentralBodyPropagator(Window, Spacecraft(), OutsideIntegrator.PointMass(_cases.Earth, 10.0)).Propagate();
         var byHand = new PropagationSolution();
         var epoch = Start.AddSeconds(500.0);
 
         // Assert
-        foreach (var solution in new[] { rk78, vv })
+        foreach (var solution in new[] { rk78, outside })
         {
             Assert.Equal(CovariancePropagationOptions.None, solution.CovariancePropagation); // None, not null (decision 56 of #668)
             Assert.Empty(solution.SensitivityParameters);
@@ -337,17 +337,9 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
     [Fact]
     public void Activation_InvalidRequests_Throw()
     {
-        // Velocity-Verlet: every entry point
-        var vvOptions = new CovariancePropagationOptions();
-        Assert.Throws<NotSupportedException>(() => new CentralBodyPropagator(Window, Spacecraft(), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = Bodies, CovariancePropagation = vvOptions ?? CovariancePropagationOptions.None }));
-        var spacecraft = Spacecraft();
-        var forces = new ForceBase[] { new GravitationalAcceleration(_cases.Earth) };
-        Assert.Throws<NotSupportedException>(() => new CentralBodyPropagator(Window, spacecraft,
-            new VVIntegrator(forces, Step, spacecraft.InitialOrbitalParameters.ToStateVector()), vvOptions));
-        Assert.Throws<NotSupportedException>(() =>
-            new CentralBodyPropagator(Window, Spacecraft(), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, CovariancePropagation = vvOptions ?? CovariancePropagationOptions.None }));
-        Assert.Throws<NotSupportedException>(() =>
-            Spacecraft().Propagate(Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = Bodies, CovariancePropagation = vvOptions ?? CovariancePropagationOptions.None }));
+        // An integrator outside the library
+        Assert.Throws<NotSupportedException>(() => new CentralBodyPropagator(Window, Spacecraft(),
+            OutsideIntegrator.PointMass(_cases.Earth, 10.0), new CovariancePropagationOptions()));
 
         // Noise or consider parameters without the covariance
         Assert.Contains("act on the covariance only", Assert.Throws<ArgumentException>(() =>
@@ -432,7 +424,7 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         {
             new PropagationTask(Spacecraft(-2101), Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Bodies, AtmosphericDrag = true, CovariancePropagation = Full with { ConsiderParameters = new ConsiderParameters(0.1) } }),
             new PropagationTask(Spacecraft(-2102), Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Bodies, AtmosphericDrag = true, CovariancePropagation = CovariancePropagationOptions.None }),
-            new PropagationTask(Spacecraft(-2103), Window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = Bodies, AtmosphericDrag = true, CovariancePropagation = new CovariancePropagationOptions() })
+            new PropagationTask(Spacecraft(-2103), Window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = Bodies, AtmosphericDrag = true, CovariancePropagation = new CovariancePropagationOptions() })
         };
 
         // Act
@@ -443,7 +435,9 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         Assert.All(Grid(result.Results[0].Solution), s => Assert.NotNull(s.Covariance));
         Assert.Null(result.Results[1].Error);
         Assert.Equal(CovariancePropagationOptions.None, result.Results[1].Solution.CovariancePropagation); // None, not null (decision 56 of #668)
-        Assert.IsType<NotSupportedException>(result.Results[2].Error);
+        Assert.Null(result.Results[2].Error);
+        Assert.Equal(CovariancePropagationMode.StateTransitionOnly, result.Results[2].Solution.CovariancePropagation.Mode);
+        Assert.All(Grid(result.Results[2].Solution), s => Assert.Null(s.Covariance));
     }
 
     [Fact]
@@ -558,14 +552,12 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         solution.EvaluateVariational(Start, new double[42], new double[21]);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void WithoutActivation_AnInitialCovarianceIsNotPropagated_AndNoPartialIsEvaluated(bool rk78)
+    [Fact]
+    public void WithoutActivation_AnInitialCovarianceIsNotPropagated_AndNoPartialIsEvaluated()
     {
         // Arrange: the same spacecraft with and without P0
-        var withP0 = Propagator(Spacecraft(-2131), rk78, Window);
-        var withoutP0 = Propagator(PartialsTestCases.Spacecraft(Leo), rk78, Window);
+        var withP0 = Propagator(Spacecraft(-2131), Window);
+        var withoutP0 = Propagator(PartialsTestCases.Spacecraft(Leo), Window);
 
         // Act
         var solution = withP0.Propagate();
@@ -582,15 +574,13 @@ public class CovariancePropagationApiTests : IClassFixture<PartialsTestCases>
         Assert.NotNull(withP0.Spacecraft.InitialOrbitalParameters.ToStateVector().Covariance);
     }
 
-    private CentralBodyPropagator Propagator(Spacecraft spacecraft, bool rk78, TimeSystem.Window window) =>
-        Propagator(_cases, spacecraft, rk78, window);
+    private CentralBodyPropagator Propagator(Spacecraft spacecraft, TimeSystem.Window window) =>
+        Propagator(_cases, spacecraft, window);
 
-    internal static CentralBodyPropagator Propagator(PartialsTestCases cases, Spacecraft spacecraft, bool rk78, TimeSystem.Window window)
+    internal static CentralBodyPropagator Propagator(PartialsTestCases cases, Spacecraft spacecraft, TimeSystem.Window window)
     {
         var bodies = BodiesOf(cases);
-        return rk78
-            ? new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None })
-            : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies, AtmosphericDrag = true, SolarRadiationPressure = true });
+        return new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies, AtmosphericDrag = true, SolarRadiationPressure = true, CovariancePropagation = CovariancePropagationOptions.None });
     }
 
     private (PropagationSolution Solution, TimeSystem.Time BurnEpoch) PropagateWithManeuver(int naifId,

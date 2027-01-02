@@ -3,7 +3,6 @@
 using System;
 using System.Threading;
 using IO.Astrodynamics.Body.Spacecraft;
-using IO.Astrodynamics.Propagator.Integrators;
 using IO.Astrodynamics.Propagator.Variational;
 using IO.Astrodynamics.TimeSystem;
 
@@ -56,7 +55,6 @@ public partial class CentralBodyPropagator
                 "spacecraft built from the state found, and propagate it forwards.");
         }
 
-        RequireBackwardIntegrator(options);
         RequireNoProcessNoise(options);
 
         // As instants, then as the TDB labels the run integrates between, which can be one tick for two instants
@@ -66,17 +64,6 @@ public partial class CentralBodyPropagator
             throw new ArgumentException(
                 $"The start, {start}, is not before the epoch of the state of {spacecraft.Name}, {epoch}: a state goes back " +
                 $"to an earlier date. {nameof(Spacecraft.Propagate)} takes it to a later one.", nameof(start));
-        }
-    }
-
-    // Of the integrators of the library, RK7(8) alone goes back in time
-    private static void RequireBackwardIntegrator(PropagationOptions options)
-    {
-        if (options.Integrator is not RK78IntegratorOptions)
-        {
-            throw new NotSupportedException(
-                "A state is carried back in time by the RK7(8) integrator (RK78IntegratorOptions) only; the options give " +
-                $"{options.Integrator.GetType().Name}.");
         }
     }
 

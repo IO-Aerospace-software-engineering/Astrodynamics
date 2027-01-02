@@ -240,7 +240,7 @@ triggers execution, and the orbital location where it fires.
 !!! tip "Event timing precision"
     The RK78 integrator uses the `BisectionEventFinder` to refine g-function
     zero crossings to approximately 1e-10 seconds, giving sub-step precision
-    for maneuver timing. `VVIntegrator` detects events only at step boundaries.
+    for maneuver timing.
 
 ## Summary
 

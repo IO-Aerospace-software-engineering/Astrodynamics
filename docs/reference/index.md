@@ -35,7 +35,7 @@ Orbit representations and conversions.
 Numerical integration and force models.
 
 - [Propagators](propagators.md) — `CentralBodyPropagator`, `TlePropagator`, propagation solution
-- [Integrators](integrators.md) — `VVIntegrator`, `RK78Integrator`
+- [Integrators](integrators.md) — `RK78Integrator`, RK7(8)
 - [Force Models](force-models.md) — gravity, drag, SRP, albedo, thermal
 - [Event Detection](event-detection.md) — g-function zero-crossing, `BisectionEventFinder`
 - [Covariance Propagation](covariance-propagation.md) — state transition matrix, sensitivity and covariance: options, results, units

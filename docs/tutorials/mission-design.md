@@ -117,15 +117,14 @@ exception, neither simulated nor listed).
 
 `Simulate` propagates all spacecraft in the scenario, in turn, applies maneuvers,
 and returns a summary with ephemeris data. Without settings it runs the defaults
-of `PropagationOptions`: RK7(8) at 1e-9, an output every 60 s, the bodies of the
+of `PropagationOptions`: RK7(8) at 1e-9, the bodies of the
 scenario as the third bodies of each spacecraft.
 `Simulate(options, cancellationToken)` stops at the token: no summary, `IsSimulated` false, the spacecraft
 propagated before the stop complete ([Propagators](../reference/propagators.md#cancellation)).
 
-### Choosing the integrator
+### Setting the integrator
 
-`PropagationOptions.Integrator` chooses the integrator of every spacecraft, for example the adaptive RK7(8) at tighter
-tolerances, or Velocity-Verlet at its own step:
+`PropagationOptions.Integrator` sets the RK7(8) integrator of every spacecraft, for example at tighter tolerances:
 
 ```csharp
 // Inputs: scenario (Scenario)
@@ -141,8 +140,6 @@ law on that solution; its SPK and CK take a window and a step of their own, and 
 removed ([#955](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/955),
 [The trajectory](../reference/spacecraft.md#the-trajectory),
 [The step of the kernels](../reference/spacecraft.md#the-step-of-the-kernels)). See [Integrators](../reference/integrators.md#choosing-the-integrator).
-(The asynchronous `SimulateAsync` of 10.x, which stepped Velocity-Verlet at the output step, was removed in 11.0.0:
-`new VVIntegratorOptions { Step = step }` keeps its results bit for bit, read every step by `PropagationSolution.Sample`.)
 
 ### Multiple scenarios
 

@@ -49,7 +49,7 @@ public class PropagationOptionsForceTests
     }
 
     // RK7(8) at 1e-10 or 1e-12, a first step of 60 s, the settings of these tests
-    private static IntegratorOptions Rk78(double tolerance) => new RK78IntegratorOptions
+    private static RK78IntegratorOptions Rk78(double tolerance) => new RK78IntegratorOptions
         { AbsoluteTolerance = tolerance, RelativeTolerance = tolerance, InitialStep = TimeSpan.FromSeconds(60.0) };
 
     private static PropagationOptions Options(double tolerance, params CelestialItem[] thirdBodies) => new()

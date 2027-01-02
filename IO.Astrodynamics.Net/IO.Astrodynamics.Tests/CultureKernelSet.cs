@@ -59,7 +59,7 @@ internal static class CultureKernelSet
 
     /// <summary>
     /// Simulates the spacecraft and the site of <see cref="Build"/>, with a second site of the same id named
-    /// <c>&lt;site&gt;_J</c> on Jupiter, for an hour from 2021-01-01 TDB (Velocity-Verlet at 10 s) and
+    /// <c>&lt;site&gt;_J</c> on Jupiter, for an hour from 2021-01-01 TDB (RK7(8)) and
     /// exports the scenario to Cosmographia, its kernels every 10 s, into <paramref name="directory"/>. The Jupiter site gives the catalog a body
     /// whose name holds an I (<c>jupiter-features.json</c>, #798).
     /// </summary>
@@ -74,7 +74,7 @@ internal static class CultureKernelSet
         scenario.AddSite(new Site(site.Id, site.Name + "_J", jupiter, new Planetodetic(1.0, 0.2, 0.0)));
         scenario.Simulate(new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = System.TimeSpan.FromSeconds(10.0) }
+            Integrator = RK78IntegratorOptions.Default
         });
         await new CosmographiaExporter().ExportAsync(scenario, directory, System.TimeSpan.FromSeconds(10.0));
     }
@@ -98,7 +98,7 @@ internal static class CultureKernelSet
         var window = new TimeSystem.Window(start, start.AddMinutes(10.0));
         var options = new PropagationOptions
         {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }
+            Integrator = RK78IntegratorOptions.Default
         };
         Spacecraft NewSpacecraft(int id, string name, params string[] instruments)
         {

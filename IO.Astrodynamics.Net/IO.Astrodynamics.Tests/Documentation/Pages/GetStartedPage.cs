@@ -145,21 +145,4 @@ internal static class GetStartedPage
         var final = solution.GetStateVector(window.EndDate);
         #endregion
     }
-
-    // docs/get-started.md, "Propagate An Orbit"
-    internal static void Block07(Time epoch, Spacecraft spacecraft)
-    {
-        #region docs/get-started.md:7
-        // Inputs: epoch (Time), spacecraft (Spacecraft)
-        var window = new Window(epoch, epoch.AddHours(2));
-
-        var solution = spacecraft.Propagate(window, new PropagationOptions
-        {
-            Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
-            ThirdBodies = new CelestialItem[] { Stars.SunBody, PlanetsAndMoons.MoonBody }
-        });
-
-        var final = solution.GetStateVector(window.EndDate);
-        #endregion
-    }
 }

@@ -212,27 +212,21 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         }
 
         /// <summary>
-        /// In a propagation about a point-mass Earth, on both integrators: the spacecraft of the eccentric orbit, from
+        /// In a propagation about a point-mass Earth: the spacecraft of the eccentric orbit, from
         /// 949.999 s before its perigee, burns at the perigee of the closed form with the closed-form delta-V,
         /// and after N revolutions of the phasing orbit is where the virtual target is, the target on the initial orbit
         /// Δθ ahead at the burn carried by Kepler's equation, back at the perigee.
         /// </summary>
         [Theory]
-        [InlineData("RK", 30.0, 1u)]
-        [InlineData("RK", 30.0, 3u)]
-        [InlineData("RK", 330.0, 1u)]
-        [InlineData("RK", 330.0, 3u)]
-        [InlineData("VV", 30.0, 1u)]
-        [InlineData("VV", 30.0, 3u)]
-        [InlineData("VV", 330.0, 1u)]
-        [InlineData("VV", 330.0, 3u)]
-        public void Propagation_MeetsTheVirtualTarget(string integrator, double phaseDeg, uint revolutions)
+        [InlineData(30.0, 1u)]
+        [InlineData(30.0, 3u)]
+        [InlineData(330.0, 1u)]
+        [InlineData(330.0, 3u)]
+        public void Propagation_MeetsTheVirtualTarget(double phaseDeg, uint revolutions)
         {
             var center = TestHelpers.EarthWithKernelGm;
             var start = TimeSystem.Time.J2000Tdb;
             double deltaTheta = phaseDeg * Deg;
-            // The perigee 1 ms before the end of the Velocity-Verlet step of 950 s, which fires at the end of the step that
-            // holds the crossing
             double n = System.Math.Sqrt(center.GM / System.Math.Pow(10000000.0, 3.0));
             var initial = Orbit("eccentric", 2.0 * System.Math.PI - n * (950.0 - 1.0e-3), center, start);
             var k = ClosedForm(initial.ToStateVector(), 0.0);
@@ -244,12 +238,11 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             var (rt, vt) = k.StateAtTrue(deltaTheta);
             var (targetAtArrival, _) = new KeplerClosedForm(k.Mu, rt, vt, tBurn).StateAt(tArrival);
 
-            var spc = NewSpacecraft(integrator == "RK" ? -5883 : -5884, initial);
+            var spc = NewSpacecraft(-5883, initial);
             var maneuver = new PhasingManeuver(PerigeeLongitude("eccentric") + deltaTheta, revolutions, spc.Engines.First(), start, center);
             spc.SetManeuvers(maneuver);
             var window = new Window(start, PropagationTimeArgument.Tt.EpochAt(start, tArrival + 600.0));
-            IntegratorOptions NewIntegrator() => integrator == "RK" ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) };
-            var solution = spc.Propagate(window, new PropagationOptions { Integrator = NewIntegrator(), ThirdBodies = [center], CovariancePropagation = CovariancePropagationOptions.None });
+            var solution = spc.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = [center], CovariancePropagation = CovariancePropagationOptions.None });
 
             Assert.Equal(2, solution.Segments.Count);
             double burnError = PropagationTimeArgument.Tt.SecondsBetween(start, solution.Segments[1].BaseEpoch) - tBurn;
@@ -258,22 +251,12 @@ namespace IO.Astrodynamics.Tests.Maneuvers
             double separation = (position - targetAtArrival).Magnitude();
             double angle = position.Angle(targetAtArrival);
 
-            _output.WriteLine($"MEASURE #588 propagation {integrator} {phaseDeg} deg {revolutions} rev: burn - closed form {burnError:E2} s, " +
+            _output.WriteLine($"MEASURE #588 propagation {phaseDeg} deg {revolutions} rev: burn - closed form {burnError:E2} s, " +
                               $"|dV - closed form| {dvError:E2} m/s (dV {dv:F6} m/s), at N T2 {separation:E2} m and {angle:E2} rad from the virtual target");
-            if (integrator == "RK")
-            {
-                // RK7(8) fires within 1.5e-7 s of the Keplerian epoch, the 100 ns tick of the label included (#569)
-                Assert.True(System.Math.Abs(burnError) < 1.5e-7, $"{burnError:E2}");
-                Assert.True(dvError < RkDeltaVTolerance, $"{dvError:E2}");
-                Assert.True(separation < RkSeparationTolerance, $"{separation:E2}");
-            }
-            else
-            {
-                // Velocity-Verlet fires at the end of the step that holds the perigee, 950 s, to the tick of the label
-                Assert.True(System.Math.Abs(burnError - 1.0e-3) < 1.0e-7, $"{burnError:E2}");
-                Assert.True(dvError < VvDeltaVTolerance, $"{dvError:E2}");
-                Assert.True(separation < VvSeparationTolerance, $"{separation:E2}");
-            }
+            // RK7(8) fires within 1.5e-7 s of the Keplerian epoch, the 100 ns tick of the label included (#569)
+            Assert.True(System.Math.Abs(burnError) < 1.5e-7, $"{burnError:E2}");
+            Assert.True(dvError < RkDeltaVTolerance, $"{dvError:E2}");
+            Assert.True(separation < RkSeparationTolerance, $"{separation:E2}");
         }
 
         // Twice the worst value over Linux x64, Windows x64 and macOS arm64, .NET 10, Release (CI of #589, 2026-11-05): the
@@ -286,12 +269,9 @@ namespace IO.Astrodynamics.Tests.Maneuvers
         private const double RoundingTolerance = 1.0e-12;
 
         // The propagations, Linux x64, Windows x64 and macOS arm64, .NET 10, Release (CI of #589, 2026-11-05): RK7(8) at
-        // 1e-12, the delta-V 1.29e-8 m/s and the separation from the virtual target 1.36e-3 m; Velocity-Verlet at 1 s,
-        // 2.01e-4 m/s and 49.1 m (the burn 1 ms after the perigee, 7.7 m along the orbit), the same on the three platforms.
-        // Twice the worst value, rounded up
+        // 1e-12, the delta-V 1.29e-8 m/s and the separation from the virtual target 1.36e-3 m,
+        // the same on the three platforms. Twice the worst value, rounded up
         private const double RkDeltaVTolerance = 3.0e-8;
         private const double RkSeparationTolerance = 3.0e-3;
-        private const double VvDeltaVTolerance = 5.0e-4;
-        private const double VvSeparationTolerance = 100.0;
     }
 }

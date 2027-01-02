@@ -106,8 +106,8 @@ public abstract class PropagatorBase : IPropagator
     /// <summary>
     /// The lock of the forces of this propagator (#782, decision 25 of lot L4 of #668, decided by S. Guillet,
     /// 2026-11-22): one per instance, kept across its runs, held by each run for the whole run (decision 28) and taken by
-    /// the evaluations of the solutions of all its runs (the dynamics of an RK7(8) solution, the force model of an RK7(8)
-    /// or Velocity-Verlet one), so they serialize; the lock of another propagation whose forces this one shares (an avoidance option, a perturbed
+    /// the evaluations of the solutions of all its runs (the dynamics and the force model of an RK7(8) solution), so they
+    /// serialize; the lock of another propagation whose forces this one shares (an avoidance option, a perturbed
     /// propagation of the non-linearity index), set by its constructor. Before 11.0.0 each run took a new lock.
     /// </summary>
     private protected object DynamicsSyncRoot { get; set; } = new();
@@ -304,7 +304,7 @@ public abstract class PropagatorBase : IPropagator
     /// <remarks>
     /// With <see cref="VariationalOptions.PropagateCovariance"/>, P0 is the covariance of
     /// <see cref="ILocalizable.InitialOrbitalParameters"/> of the spacecraft, as a state vector, which must be given at the start of the
-    /// window: the propagator does not carry a covariance from another epoch. It is in the frame of the propagation,
+    /// window, or at the epoch of the state that the run carries to it (<see cref="PropagationOptions.CarryInitialState"/>). It is in the frame of the propagation,
     /// which is that of the initial orbital parameters, and relative to their observer; moving the origin to the central
     /// body is a translation by a known ephemeris, of Jacobian I, which leaves P0 unchanged.
     /// </remarks>
@@ -454,8 +454,9 @@ public abstract class PropagatorBase : IPropagator
         {
             throw InitialCovarianceError(participant,
                 $"The initial covariance is given at {initial.Epoch.ToTdb()}, and the propagation starts at " +
-                $"{start}: the propagator does not carry a covariance from another epoch. Start the window " +
-                "at the epoch of the initial orbital parameters.");
+                $"{start}: without PropagationOptions.CarryInitialState, or with an integrator of your " +
+                "own, a covariance is not carried from another epoch. Start the window at the epoch of the initial orbital " +
+                "parameters, or leave CarryInitialState true.");
         }
 
         var reason = InitialCovarianceRejection(initialCovariance ?? covariance.Value, out var symmetrized);
@@ -694,8 +695,8 @@ public abstract class PropagatorBase : IPropagator
     /// </para>
     /// <para>
     /// Cancellation (R28 of #668): <paramref name="cancellationToken"/> is read once the checks pass, before the re-arm,
-    /// so that a token already cancelled changes nothing; then before each segment, and by <see cref="VVIntegrator"/>
-    /// and <see cref="RK78Integrator"/> at each accepted step (never between the rejections of a step, at most 101); an
+    /// so that a token already cancelled changes nothing; then before each segment, and by
+    /// <see cref="RK78Integrator"/> at each accepted step (never between the rejections of a step, at most 101); an
     /// integrator implemented outside the library is stopped between its segments only. It is not read after the last
     /// segment, so the solution and its attitude timeline are published as one block. A run stopped leaves
     /// the spacecraft re-armed and partial: no trajectory and no attitude, not
@@ -706,7 +707,7 @@ public abstract class PropagatorBase : IPropagator
     /// 44 of #668): the attitudes the run scheduled past the point it reached are withdrawn, out of
     /// <see cref="Spacecraft.ExecutedManeuvers"/>, back in standby, without their windows, the gate they raised on the
     /// next maneuver lowered again. The point reached, in seconds of the time argument: the end of the last step
-    /// <see cref="VVIntegrator"/> or <see cref="RK78Integrator"/> accepted, the base of the segment for an integrator
+    /// <see cref="RK78Integrator"/> accepted, the base of the segment for an integrator
     /// outside the library, the event of an impulse being handled, the end of the propagation once the segment loop has
     /// ended; an activation within <see cref="PropagationSolution.EpochTick"/> past it counts. A run that throws after the
     /// re-arm leaves the spacecraft the same way (step 3 of #850, O2, decided by S. Guillet, 2026-11-30, which extends C2
@@ -755,8 +756,8 @@ public abstract class PropagatorBase : IPropagator
     /// #850: before, the run failed in its integration with an unrelated exception after the re-arm; checked after the
     /// engines and before the token; a custom <see cref="IIntegrator"/>, whose forces the run cannot read, is not
     /// checked). Nothing runs.</exception>
-    /// <exception cref="ArgumentException">The integrator, a fixed-step <see cref="RK78Integrator"/> (#768) or a
-    /// <see cref="VVIntegrator"/> (#864), divides the propagation into more steps than an array can store, naming
+    /// <exception cref="ArgumentException">The integrator, a fixed-step <see cref="RK78Integrator"/> (#768),
+    /// divides the propagation into more steps than an array can store, naming
     /// <c>integrator</c>, the parameter of the constructor of <see cref="PropagatorBase"/> that took it (#924): the last
     /// of the run's checks, after the mass of #813 and before the token, so nothing runs (before, a subclass other than
     /// <see cref="CentralBodyPropagator"/>, whose constructors refuse it, met the refusal of the first segment after the
@@ -1001,7 +1002,7 @@ public abstract class PropagatorBase : IPropagator
 
     /// <summary>
     /// Throws <see cref="ArgumentException"/> naming <paramref name="paramName"/> when <paramref name="integrator"/>, a
-    /// fixed-step <see cref="RK78Integrator"/> (#768) or a <see cref="VVIntegrator"/> (#864), divides a segment of
+    /// fixed-step <see cref="RK78Integrator"/> (#768), divides a segment of
     /// <paramref name="durationSeconds"/>, in seconds of the time argument, into more steps than an array can store, with
     /// the variational equations it holds: the rule its <see cref="IIntegrator.IntegrateSegment"/> applies when the
     /// segment starts (internal <c>Integrator.RequireStorableFixedSegment</c>). The first segment of a propagation is the
@@ -1028,9 +1029,6 @@ public abstract class PropagatorBase : IPropagator
                 break;
             case RK78Integrator rk78:
                 rk78.RequireStorableFixedSteps(durationSeconds, paramName);
-                break;
-            case VVIntegrator verlet:
-                verlet.RequireStorableSteps(durationSeconds, paramName);
                 break;
         }
     }
@@ -1182,8 +1180,7 @@ public abstract class PropagatorBase : IPropagator
         // event times: the time argument of each event, from which the windows of the chain count their seconds (#547)
         double segmentBaseTau = 0.0;
 
-        // 4. Segment loop. An impulse executed with no time left after it (located at the end of the propagation, which
-        // Velocity-Verlet does when the crossing falls in its last step) opens a last segment of zero length, which holds
+        // 4. Segment loop. An impulse executed with no time left after it (located at the end of the propagation) opens a last segment of zero length, which holds
         // the state after it, so that the solution and its SPK end with it (#575)
         bool afterImpulse = false;
         while (true)
@@ -1368,8 +1365,7 @@ public abstract class PropagatorBase : IPropagator
         solution.Attitude = _timeline;
         _timeline = null;
 
-        // 7. The spacecraft reads the solution (#955), whatever the integrator (C3: a Velocity-Verlet solution was not kept
-        // before), and keeps the force model of the propagation, without its steps, for the avoidance options of the
+        // 7. The spacecraft reads the solution (#955), whatever the integrator (C3), and keeps the force model of the propagation, without its steps, for the avoidance options of the
         // conjunction assessment (#402)
         Spacecraft.PublishPropagation(solution);
 

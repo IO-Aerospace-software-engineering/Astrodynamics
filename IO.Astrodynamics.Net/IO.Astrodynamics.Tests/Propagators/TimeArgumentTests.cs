@@ -27,7 +27,7 @@ namespace IO.Astrodynamics.Tests.Propagators;
 /// <summary>
 /// The time argument of a numerical propagation (#501): TT seconds between the instants of the window about the Earth,
 /// TDB seconds about any other central body, SSB mode included, through every public path that builds a propagation,
-/// with both integrators, whatever the tags of the window.
+/// with RK7(8), whatever the tags of the window.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -67,25 +67,24 @@ public class TimeArgumentTests
 
     // The windows of an hour from 2021-03-20 12:00 TDB, by their tags, and the UTC hour across the leap second of
     // 2016-12-31, 3 601 s of TT
-    public static TheoryData<string, bool> TaggedWindows()
+    public static TheoryData<string> TaggedWindows()
     {
-        var data = new TheoryData<string, bool>();
+        var data = new TheoryData<string>();
         foreach (string tags in new[] { "TDB", "UTC", "TT", "TAI", "GPS", "TDB to UTC", "UTC leap second" })
-        foreach (bool rk78 in new[] { true, false })
-            data.Add(tags, rk78);
+            data.Add(tags);
         return data;
     }
 
     [Theory]
     [MemberData(nameof(TaggedWindows))]
-    public void AboutTheEarth_TheWindow_IsItsTtSecondsBetweenItsInstants(string tags, bool rk78)
+    public void AboutTheEarth_TheWindow_IsItsTtSecondsBetweenItsInstants(string tags)
     {
         // Arrange
         var window = WindowOf(tags);
         var initial = Leo(window.StartDate.ToTdb());
 
         // Act
-        var solution = Spacecraft(-5011, initial).Propagate(window, new PropagationOptions { Integrator = rk78 ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = Spacecraft(-5011, initial).Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert: the TT seconds between the instants, exact in ticks without a TDB tag, within the change of the
         // departure of the two series between two TDB tags (1.5e-9 s over the hour), within the departure itself at the
@@ -95,7 +94,7 @@ public class TimeArgumentTests
         double integrated = WindowEndAssert.IntegratedSeconds(solution);
         double bound = tags == "TDB" ? DynamicalTimeReference.SeriesChangeBound(reference)
             : tags.Contains("TDB") ? DynamicalTimeReference.SeriesDeparture : 1e-9;
-        _output.WriteLine($"{tags}, {(rk78 ? "RK7(8)" : "Velocity-Verlet")}: {integrated:R} s integrated, " +
+        _output.WriteLine($"{tags}: {integrated:R} s integrated, " +
                           $"{integrated - reference:E3} s from the reference");
         Assert.Same(PropagationTimeArgument.Tt, solution.TimeArgument);
         Assert.InRange(integrated - reference, -bound, bound);
@@ -112,25 +111,22 @@ public class TimeArgumentTests
 
         // Kepler over the reference seconds, so that the dynamics are checked at the reference time too: the bound of the
         // length moves the end by up to |v| times it
-        if (rk78)
-        {
-            double error = KeplerError(initial, solution, reference);
-            double keplerBound = KeplerBound + initial.Velocity.Magnitude() * bound;
-            _output.WriteLine($"MEASURE {tags}: RK7(8) at 1e-13 against Kepler over the reference TT length {error:E3} m");
-            Assert.True(error < keplerBound, $"{error:E3} m from Kepler (bound {keplerBound:E3} m)");
-        }
+        double error = KeplerError(initial, solution, reference);
+        double keplerBound = KeplerBound + initial.Velocity.Magnitude() * bound;
+        _output.WriteLine($"MEASURE {tags}: RK7(8) at 1e-13 against Kepler over the reference TT length {error:E3} m");
+        Assert.True(error < keplerBound, $"{error:E3} m from Kepler (bound {keplerBound:E3} m)");
     }
 
     [Theory]
     [MemberData(nameof(TaggedWindows))]
-    public void AboutTheMoon_TheWindow_IsItsTdbSeconds_AsBefore(string tags, bool rk78)
+    public void AboutTheMoon_TheWindow_IsItsTdbSeconds_AsBefore(string tags)
     {
         // Arrange
         var window = WindowOf(tags);
         var initial = Llo(window.StartDate.ToTdb());
 
         // Act
-        var solution = Spacecraft(-5012, initial).Propagate(window, new PropagationOptions { Integrator = rk78 ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { _moon }, CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = Spacecraft(-5012, initial).Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = new CelestialItem[] { _moon }, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert: the TDB seconds between the TDB labels of the ends, the expression of main, the longer of them and of
         // the output grid; within two ticks and the departure of the series of the TDB seconds between the instants
@@ -146,12 +142,9 @@ public class TimeArgumentTests
         Assert.Equal(expected, integrated, 9);
         Assert.InRange(labels.Length.TotalSeconds - reference, -DynamicalTimeReference.SeriesBound - 2e-7,
             DynamicalTimeReference.SeriesBound + 2e-7);
-        if (rk78)
-        {
-            double error = KeplerError(initial, solution, integrated);
-            _output.WriteLine($"MEASURE {tags}: RK7(8) at 1e-13 about the Moon against Kepler {error:E3} m");
-            Assert.True(error < KeplerBound, $"{error:E3} m from Kepler");
-        }
+        double error = KeplerError(initial, solution, integrated);
+        _output.WriteLine($"MEASURE {tags}: RK7(8) at 1e-13 about the Moon against Kepler {error:E3} m");
+        Assert.True(error < KeplerBound, $"{error:E3} m from Kepler");
     }
 
     // Every public path that builds a CentralBodyPropagator, by its name
@@ -161,7 +154,7 @@ public class TimeArgumentTests
         foreach (string path in new[]
                  {
                      "constructor", "constructor with options", "constructor with an integrator and its forces",
-                     "constructor with an integrator, its forces and options", "Velocity-Verlet constructor", "Spacecraft.Propagate",
+                     "constructor with an integrator, its forces and options", "constructor, default integrator", "Spacecraft.Propagate",
                      "Spacecraft.Propagate with options", "PropagationTask", "PropagationTask with options"
                  })
         foreach (bool aboutTheEarth in new[] { true, false })
@@ -179,7 +172,7 @@ public class TimeArgumentTests
         var initial = aboutTheEarth ? Leo(window.StartDate.ToTdb()) : Llo(window.StartDate.ToTdb());
         var bodies = new CelestialItem[] { body };
         var options = new CovariancePropagationOptions();
-        bool velocityVerlet = path is "Velocity-Verlet constructor" or "Spacecraft.Propagate" or "PropagationTask";
+        bool byDefault = path is "constructor, default integrator" or "Spacecraft.Propagate" or "PropagationTask";
         var spacecraft = Spacecraft(-5013, initial);
 
         // Act
@@ -189,12 +182,12 @@ public class TimeArgumentTests
             "constructor with options" => new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = options ?? CovariancePropagationOptions.None }).Propagate(),
             "constructor with an integrator and its forces" => WithItsForces(window, spacecraft, body, null),
             "constructor with an integrator, its forces and options" => WithItsForces(window, spacecraft, body, options),
-            "Velocity-Verlet constructor" => new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = bodies })
+            "constructor, default integrator" => new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies })
                 .Propagate(),
-            "Spacecraft.Propagate" => spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = bodies }),
+            "Spacecraft.Propagate" => spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies }),
             "Spacecraft.Propagate with options" => spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = options ?? CovariancePropagationOptions.None }),
             "PropagationTask" => BatchPropagator.Propagate(new[]
-                { new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = bodies }) }).Results.Single().Solution,
+                { new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies }) }).Results.Single().Solution,
             "PropagationTask with options" => BatchPropagator.Propagate(new[]
             {
                 new PropagationTask(spacecraft, window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = options ?? CovariancePropagationOptions.None })
@@ -204,8 +197,8 @@ public class TimeArgumentTests
 
         // Assert: the time argument of the central body, the window integrated in it, and the propagation of the same
         // integrator through the constructor, bit for bit
-        var reference = velocityVerlet
-            ? new CentralBodyPropagator(window, Spacecraft(-5014, initial), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = bodies }).Propagate()
+        var reference = byDefault
+            ? new CentralBodyPropagator(window, Spacecraft(-5014, initial), new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies }).Propagate()
             : new CentralBodyPropagator(window, Spacecraft(-5014, initial), new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None }).Propagate();
         Assert.Same(aboutTheEarth ? PropagationTimeArgument.Tt : PropagationTimeArgument.Tdb, solution.TimeArgument);
         if (aboutTheEarth)
@@ -226,11 +219,11 @@ public class TimeArgumentTests
         var body = aboutTheEarth ? _earth : _moon;
         var initial = aboutTheEarth ? Leo(window.StartDate.ToTdb()) : Llo(window.StartDate.ToTdb());
         var bodies = new CelestialItem[] { body };
-        var velocityVerlet = Spacecraft(-5015, initial).Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = bodies });
+        var byDefault = Spacecraft(-5015, initial).Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies });
         var rk78 = Spacecraft(-5016, initial).Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
 
-        // Act and assert: the settings of the three former overloads (Velocity-Verlet, RK7(8), RK7(8) with the
-        // covariance options), each the propagation of its integrator: the states its SPK writes every 300 s, labelled in
+        // Act and assert: the default integrator, RK7(8) at 1e-13, and with the covariance options, each the
+        // propagation of its settings: the states its SPK writes every 300 s, labelled in
         // the scale of the window (#955, C10; the last one the end of the window), 13 of them: an arc of fewer than 8 is
         // filled (#1090)
         var grid = TimeSpan.FromSeconds(300.0);
@@ -243,12 +236,12 @@ public class TimeArgumentTests
             scenario.AddSpacecraft(spacecraft);
             _ = overload switch
             {
-                0 => scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }}),
+                0 => scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default}),
                 1 => scenario.Simulate(new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, CovariancePropagation = CovariancePropagationOptions.None }),
                 _ => scenario.Simulate(new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, CovariancePropagation = new CovariancePropagationOptions() })
             };
 
-            var expected = (overload == 0 ? velocityVerlet : rk78).Sample(window, grid);
+            var expected = (overload == 0 ? byDefault : rk78).Sample(window, grid);
             var actual = spacecraft.KernelArcs(window, grid).SelectMany(arc => arc).ToArray();
             Assert.Equal(expected.Count, actual.Length);
             for (int i = 0; i < actual.Length; i++)
@@ -289,10 +282,8 @@ public class TimeArgumentTests
         LabelAssert.Equal(window.EndDate, result.EpochStatistics[^1].Epoch);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Ssb_ATdbTimeArgument(bool rk78)
+    [Fact]
+    public void Ssb_ATdbTimeArgument()
     {
         // Arrange: a heliocentric orbit of 1 AU given relative to the solar system barycentre (SSB mode, the Sun as the
         // central body), over a UTC hour
@@ -303,7 +294,7 @@ public class TimeArgumentTests
         var bodies = new CelestialItem[] { new CelestialBody(Stars.Sun), _earth };
 
         // Act
-        var solution = Spacecraft(-5031, initial).Propagate(window, new PropagationOptions { Integrator = rk78 ? new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(10.0) } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = Spacecraft(-5031, initial).Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert
         Assert.Same(PropagationTimeArgument.Tdb, solution.TimeArgument);
@@ -336,10 +327,8 @@ public class TimeArgumentTests
         Assert.True(error < KeplerBound, $"{error:E3} m from Kepler");
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AManeuver_TheNextSegmentStartsAtTheEventTime(bool rk78)
+    [Fact]
+    public void AManeuver_TheNextSegmentStartsAtTheEventTime()
     {
         // Arrange: 400 × 1000 km LEO from apogee, the apogee raised to 2000 km at the first perigee, over a UTC window of
         // 2 h
@@ -358,21 +347,20 @@ public class TimeArgumentTests
             _earth));
 
         // Act
-        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = rk78 ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 } : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = CovariancePropagationOptions.None });
 
-        // Assert: in RK7(8) the event time of the first segment, in TT seconds, carried to its label (OnEpochGrid), is
+        // Assert: the event time of the first segment, in TT seconds, carried to its label (OnEpochGrid), is
         // the TT seconds between the two bases to the rounding of the seconds (one ulp, 4.5e-13 s; bound 1e-12 s);
-        // Velocity-Verlet ends its segment at the end of the step that holds the root, which the next base labels up to
-        // a tick before it, as every label (within [−1e-7, 0] s); the segments together span the TT length of the window
+        // the segments together span the TT length of the window
         Assert.Equal(2, solution.Segments.Count);
         var before = solution.Segments[0];
         var after = solution.Segments[1];
-        double eventTime = rk78 ? before.EventTime!.Value : before.DurationSeconds;
+        double eventTime = before.EventTime!.Value;
         double between = PropagationTimeArgument.Tt.SecondsBetween(before.BaseEpoch, after.BaseEpoch);
-        _output.WriteLine($"{(rk78 ? "RK7(8)" : "Velocity-Verlet")}: event at {eventTime:R} s, bases {between:R} s " +
+        _output.WriteLine($"event at {eventTime:R} s, bases {between:R} s " +
                           $"apart, {between - eventTime:E3} s");
         LabelAssert.Equal(after.BaseEpoch, PropagationTimeArgument.Tt.EpochAt(before.BaseEpoch, eventTime));
-        Assert.InRange(between - eventTime, rk78 ? -1e-12 : -1e-7, rk78 ? 1e-12 : 0.0);
+        Assert.InRange(between - eventTime, -1e-12, 1e-12);
         WindowEndAssert.ReachesTheEndOf(window, solution);
 
         // An exact elapsed time reads the segment that holds it: at the base of the second, its first state (after the
@@ -496,15 +484,15 @@ public class TimeArgumentTests
     {
         // Arrange
         var window = WindowOf("UTC");
-        var velocityVerlet = Spacecraft(-5111, Leo(window.StartDate.ToTdb())).Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = Step }, ThirdBodies = new CelestialItem[] { _earth } });
+        var withoutEquations = Spacecraft(-5111, Leo(window.StartDate.ToTdb())).Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { _earth } });
         var rk78 = Spacecraft(-5112, Leo(window.StartDate.ToTdb())).Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }, ThirdBodies = new CelestialItem[] { _earth }, CovariancePropagation = new CovariancePropagationOptions() });
 
         // Act and assert: without segments, without the variational equations; the dynamics of RK7(8) take the time
         // argument of the propagation
         Assert.Throws<InvalidOperationException>(() => new PropagationSolution().InterpolateAtElapsed(0.0));
         Assert.Throws<InvalidOperationException>(() =>
-            velocityVerlet.EvaluateVariationalAtElapsed(60.0, new double[36], Array.Empty<double>()));
-        Assert.Throws<InvalidOperationException>(() => velocityVerlet.EvaluateCovarianceAtElapsed(60.0, new double[36]));
+            withoutEquations.EvaluateVariationalAtElapsed(60.0, new double[36], Array.Empty<double>()));
+        Assert.Throws<InvalidOperationException>(() => withoutEquations.EvaluateCovarianceAtElapsed(60.0, new double[36]));
         Assert.Same(PropagationTimeArgument.Tt, rk78.Dynamics.TimeArgument);
         var y = new double[36];
         rk78.EvaluateVariationalAtElapsed(0.0, y, Array.Empty<double>());

@@ -22,8 +22,7 @@ namespace IO.Astrodynamics.Tests.Propagators.Options;
 /// <summary>
 /// The figures of R07 of #668 (structuring choice 5, D4.1) measured again in lot L4 and printed as MEASURE lines, so that
 /// Linux, Windows and macOS arm64 are read from the CI logs (decision 12 of lot L4, decided by S. Guillet, 2026-11-22):
-/// the distance to the Keplerian closed form after a point-mass LEO day (Velocity-Verlet at 60 s, 10 s and 1 s, RK7(8) at
-/// 1e-9 and 1e-12), the Hohmann transfer to GEO against its closed form, the cost of the SSB mode at 1e-9 and 1e-12, the
+/// the distance to the Keplerian closed form after a point-mass LEO day (RK7(8) at 1e-9, 1e-11 and 1e-12), the Hohmann transfer to GEO against its closed form, the cost of the SSB mode at 1e-9 and 1e-12, the
 /// cost of the covariance under Auto, and the memory a spacecraft keeps with its last propagation. The docs publish them;
 /// each test asserts only what the mathematics fixes (the order of the errors, the closed-form Δv to the accuracy of the
 /// integrator, an unchanged trajectory), no threshold on any figure. The class runs alone, after the test classes that
@@ -34,7 +33,7 @@ namespace IO.Astrodynamics.Tests.Propagators.Options;
 /// with EGM2008 10×10 and drag, 1.4 to 1.5 times in SSB mode; the published ranges since #956 and #955, measured alone in
 /// CI run 48975625243: 1.5 to 1.8 times, 5.2 times and 1.2 times; the memory kept per LEO day is
 /// measured by the protocol of #790 (<see cref="LastPropagation_Memory"/>); the SSB mode about 1 ms per propagated hour at 1e-9,
-/// 64 to 76 ms at 1e-12, 0.6 to 0.9 ms for Velocity-Verlet.
+/// 64 to 76 ms at 1e-12. Until 14.0.0 they held Velocity-Verlet too, the second-order integrator removed then (#1072).
 /// </summary>
 [Collection(nameof(DefaultIntegratorFiguresCollection))]
 public class DefaultIntegratorFiguresTests
@@ -61,16 +60,15 @@ public class DefaultIntegratorFiguresTests
     private static StateVector TutorialLeo(CelestialBody earth, Matrix? covariance = null) =>
         new(new Vector3(6800000.0, 0.0, 0.0), new Vector3(0.0, 7700.0, 0.0), earth, Start, Frames.Frame.ICRF, covariance);
 
-    private static PropagationOptions Options(IntegratorOptions integrator) => new()
+    private static PropagationOptions Options(RK78IntegratorOptions integrator) => new()
     {
         Integrator = integrator
     };
 
     /// <summary>
     /// A point-mass LEO day: the distance of the last state to the Keplerian closed form (<see cref="StateVector.AtEpoch"/>,
-    /// TT seconds about the Earth, #508) for Velocity-Verlet at 60 s (the step of the members removed in 11.0.0), 10 s and
-    /// 1 s (<see cref="VVIntegratorOptions.Default"/>), RK7(8) at <see cref="RK78IntegratorOptions.Default"/> (1e-9) and at
-    /// 1e-12. Velocity-Verlet is second order: its error grows as h², 3 600 times from 1 s to 60 s.
+    /// TT seconds about the Earth, #508) at
+    /// <see cref="RK78IntegratorOptions.Default"/> (1e-9), 1e-11 and 1e-12: the error decreases with the tolerance.
     /// </summary>
     [Fact]
     public void PointMassLeoDay_AgainstKepler()
@@ -79,12 +77,10 @@ public class DefaultIntegratorFiguresTests
         var earth = PlanetsAndMoons.EarthBody;
         var window = new Window(Start, Start.AddDays(1.0));
         var kepler = TutorialLeo(earth).AtEpoch(window.EndDate).ToStateVector();
-        var cases = new (string Name, IntegratorOptions Integrator)[]
+        var cases = new (string Name, RK78IntegratorOptions Integrator)[]
         {
-            ("VV 60 s", new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }),
-            ("VV 10 s", new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }),
-            ("VV 1 s (VVIntegratorOptions.Default)", VVIntegratorOptions.Default),
             ("RK7(8) 1e-9 (RK78IntegratorOptions.Default)", RK78IntegratorOptions.Default),
+            ("RK7(8) 1e-11", new RK78IntegratorOptions { AbsoluteTolerance = 1e-11, RelativeTolerance = 1e-11 }),
             ("RK7(8) 1e-12", new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 })
         };
 
@@ -100,16 +96,14 @@ public class DefaultIntegratorFiguresTests
                               $"{stopwatch.Elapsed.TotalMilliseconds:F1} ms");
         }
 
-        // Assert: Velocity-Verlet's error decreases with its step, RK7(8) at its defaults is below Velocity-Verlet at 1 s,
-        // and tighter tolerances are closer
+        // Assert: tighter tolerances are closer
         Assert.True(errors[0] > errors[1] && errors[1] > errors[2], string.Join(", ", errors));
-        Assert.True(errors[3] < errors[2] && errors[4] < errors[3], string.Join(", ", errors));
     }
 
     /// <summary>
     /// A Hohmann transfer from a 6 678.137 km circular orbit to 42 164 km (Isp 450 s, 50 kg/s, 1 000 kg dry, 5 000 kg of
-    /// fuel): the Δv of each burn, its thrust start and the final eccentricity and semi-major axis, for Velocity-Verlet at
-    /// 60 s and RK7(8) at its defaults, against the closed form √(μ/r) of the circular and transfer orbits (vis-viva, the
+    /// fuel): the Δv of each burn, its thrust start and the final eccentricity and semi-major axis, in RK7(8) at its
+    /// defaults, against the closed form √(μ/r) of the circular and transfer orbits (vis-viva, the
     /// kernel GM).
     /// </summary>
     [Fact]
@@ -124,9 +118,8 @@ public class DefaultIntegratorFiguresTests
         _output.WriteLine($"MEASURE #668 L4 Hohmann closed form: dv1 {dv1:F6} m/s, dv2 {dv2:F6} m/s");
         var window = new Window(Start, Start.AddDays(1.0));
 
-        foreach (var (name, integrator) in new (string, IntegratorOptions)[]
+        foreach (var (name, integrator) in new (string, RK78IntegratorOptions)[]
                  {
-                     ("VV 60 s", new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) }),
                      ("RK7(8) 1e-9", RK78IntegratorOptions.Default)
                  })
         {
@@ -151,18 +144,15 @@ public class DefaultIntegratorFiguresTests
                               $"dv {burns[0].DeltaV.Magnitude():F6} m/s; burn 2 thrust start " +
                               $"{burns[1].ThrustWindow!.Value.StartDate}, dv {burns[1].DeltaV.Magnitude():F6} m/s; final e " +
                               $"{final.Eccentricity():E3}, a {final.SemiMajorAxis():F3} m");
-            if (integrator is RK78IntegratorOptions)
-            {
-                // RK7(8) at its defaults gives the closed form to the millimetre per second
-                Assert.Equal(dv1, burns[0].DeltaV.Magnitude(), 3);
-                Assert.Equal(dv2, burns[1].DeltaV.Magnitude(), 3);
-            }
+            // RK7(8) at its defaults gives the closed form to the millimetre per second
+            Assert.Equal(dv1, burns[0].DeltaV.Magnitude(), 3);
+            Assert.Equal(dv2, burns[1].DeltaV.Magnitude(), 3);
         }
     }
 
     /// <summary>
     /// The SSB mode about the Earth: a geocentric LEO propagated about the Solar System barycentre with the Earth, the Moon
-    /// and the Sun over 6 hours, RK7(8) at 1e-9 and 1e-12 (which completes since #576) and Velocity-Verlet at 10 s and 60 s:
+    /// and the Sun over 6 hours, RK7(8) at 1e-9 and 1e-12 (which completes since #576):
     /// the cost per propagated hour and the accepted steps.
     /// </summary>
     [Fact]
@@ -175,12 +165,10 @@ public class DefaultIntegratorFiguresTests
         var window = new Window(Start, Start.AddHours(6.0));
         var bodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody };
 
-        foreach (var (name, integrator) in new (string, IntegratorOptions)[]
+        foreach (var (name, integrator) in new (string, RK78IntegratorOptions)[]
                  {
                      ("RK7(8) 1e-9", RK78IntegratorOptions.Default),
-                     ("RK7(8) 1e-12", new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }),
-                     ("VV 10 s", new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }),
-                     ("VV 60 s", new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) })
+                     ("RK7(8) 1e-12", new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 })
                  })
         {
             // Act: the best of two runs

@@ -77,25 +77,20 @@ public class PropagationToTheWindowEndTests
     private static Spacecraft NewSpacecraft(int naifId, StateVector initial) =>
         new(naifId, "WE" + -naifId, 1000.0, initial, 3000.0, new Clock("we" + -naifId, 65536));
 
-    private static PropagationSolution Propagate(Spacecraft spacecraft, Window window, string integrator, double step)
+    private static PropagationSolution Propagate(Spacecraft spacecraft, Window window)
     {
         var central = (CelestialItem)spacecraft.InitialOrbitalParameters.Observer;
-        var outputStep = TimeSpan.FromSeconds(step);
-        return integrator == "RK"
-            ? spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new[] { central }, CovariancePropagation = CovariancePropagationOptions.None })
-            : spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = outputStep }, ThirdBodies = new[] { central } });
+        return spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = new[] { central }, CovariancePropagation = CovariancePropagationOptions.None });
     }
 
     /// <summary>
     /// A window of 3 610 s and a grid of 60 s: 61 points on the grid, to 3 600 s, then the window end, 62 states of
     /// <see cref="PropagationSolution.Sample"/>; the reads at the window end and at 3 605 s, about the Earth (TT seconds)
-    /// and the Moon (TDB seconds), in RK7(8) and Velocity-Verlet. On f70ee32 both reads threw.
+    /// and the Moon (TDB seconds). On f70ee32 both reads threw.
     /// </summary>
     [Theory]
     [InlineData("RK", "Earth", -7411)]
     [InlineData("RK", "Moon", -7412)]
-    [InlineData("VV", "Earth", -7413)]
-    [InlineData("VV", "Moon", -7414)]
     public void StepThatDoesNotDivideTheWindow_StatesRunToTheWindowEnd(string integrator, string central, int naifId)
     {
         // Arrange
@@ -104,7 +99,7 @@ public class PropagationToTheWindowEndTests
         var window = new Window(Start, Start.AddSeconds(3610.0));
 
         // Act
-        var solution = Propagate(spacecraft, window, integrator, 60.0);
+        var solution = Propagate(spacecraft, window);
 
         // Assert: the grid, then the window end
         var states = solution.Sample(window, TimeSpan.FromSeconds(60.0));
@@ -156,7 +151,7 @@ public class PropagationToTheWindowEndTests
         var window = new Window(start, start.AddSeconds(3610.0));
 
         // Act
-        var solution = Propagate(spacecraft, window, "RK", 60.0);
+        var solution = Propagate(spacecraft, window);
 
         // Assert
         var states = spacecraft.KernelArcs(window, TimeSpan.FromSeconds(60.0)).SelectMany(arc => arc).ToArray();
@@ -178,7 +173,7 @@ public class PropagationToTheWindowEndTests
         var initial = Orbit("Earth", Start);
         var spacecraft = NewSpacecraft(-7441, initial);
         var window = new Window(Start, Start.AddSeconds(3610.0));
-        Propagate(spacecraft, window, "RK", 60.0);
+        Propagate(spacecraft, window);
         Directory.CreateDirectory("Data/User/WindowEnd741");
         var spk = new FileInfo(Path.Combine("Data/User/WindowEnd741", spacecraft.Name.ToLowerInvariant() + ".bsp"));
 

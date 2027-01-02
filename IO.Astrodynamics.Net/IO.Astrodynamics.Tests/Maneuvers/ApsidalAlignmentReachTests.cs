@@ -48,20 +48,14 @@ public class ApsidalAlignmentReachTests
 
     private static double Radius(string center) => center == "Earth" ? EarthRadius : MoonRadius;
 
-    private static PropagationSolution Run(IO.Astrodynamics.OrbitalParameters.OrbitalParameters orbit, ImpulseManeuver maneuver, string integrator, double hours, out Spacecraft spacecraft,
-        double step = 5.0)
+    private static PropagationSolution Run(IO.Astrodynamics.OrbitalParameters.OrbitalParameters orbit, ImpulseManeuver maneuver, double hours, out Spacecraft spacecraft)
     {
         spacecraft = new Spacecraft(-1066, "Reach1066", 500.0, orbit);
         var tank = spacecraft.AddFuelTank(new FuelTank("ft", 1e6, 1e6));
         spacecraft.AddEngine(new Engine("eng", 3200.0, 500.0, tank));
         spacecraft.SetManeuvers(maneuver);
-        return spacecraft.Propagate(new Window(Start, TimeSpan.FromHours(hours)), Options(integrator, step));
+        return spacecraft.Propagate(new Window(Start, TimeSpan.FromHours(hours)), new PropagationOptions());
     }
-
-    private static PropagationOptions Options(string integrator, double step) => new()
-    {
-        Integrator = integrator == "RK78" ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(step) }
-    };
 
     // The perifocal axes of an orbit in its frame
     private static (Vector3 P, Vector3 Q, Vector3 W) Perifocal(double i, double node, double argument)
@@ -86,14 +80,11 @@ public class ApsidalAlignmentReachTests
 
     /// <summary>
     /// On nearly circular orbits perturbed by J2 no run stops, the orbit after the burn has the eccentricity vector of the
-    /// target in its plane, and its size with RK7(8); Velocity-Verlet burns at the end of its step, off the target
-    /// orbit by the distance flown since, which is the error of the size.
+    /// target in its plane, and its size.
     /// </summary>
     [Theory]
     [InlineData("Earth", "RK78")]
-    [InlineData("Earth", "VV")]
     [InlineData("FlatMoon", "RK78")]
-    [InlineData("FlatMoon", "VV")]
     public void NearlyCircularOrbits_TakeTheTargetApsides(string center, string integrator)
     {
         var body = Center(center);
@@ -110,7 +101,7 @@ public class ApsidalAlignmentReachTests
             var orbit = new KeplerianElements(a, e, i, 1.0, 0.5, anomaly * Deg, body, Start, Frames.Frame.ICRF);
             var target = new KeplerianElements(a, targetE, i, 1.0, 1.5, 0.0, body, Start, Frames.Frame.ICRF);
 
-            var solution = Run(orbit, new ApsidalAlignmentManeuver(target), integrator, 4.0, out _);
+            var solution = Run(orbit, new ApsidalAlignmentManeuver(target), 4.0, out _);
 
             if (solution.Maneuvers.Count == 0) continue;
             executed++;
@@ -176,8 +167,6 @@ public class ApsidalAlignmentReachTests
     [InlineData("RK78", 0.3, 0.0, 1.0, 0.0, 1.5707963267948966, 20.0, false)] // a circular target
     [InlineData("RK78", 0.0, 0.3, 1.0, 40.0, 2.6, 20.0, false)] // a circular orbit, retrograde
     [InlineData("RK78", 0.7, 0.6, 0.9, 170.0, 1.1, 100.0, true)]
-    [InlineData("VV", 0.1, 0.12, 1.02, 60.0, 0.9, 10.0, false)]
-    [InlineData("VV", 0.1, 0.12, 1.02, 60.0, 0.9, 200.0, true)]
     public void TwoBodyMotion_BurnsAtTheFirstIntersection(string integrator, double e, double targetE, double size, double turn, double inclination,
         double anomaly, bool ecliptic)
     {
@@ -192,7 +181,7 @@ public class ApsidalAlignmentReachTests
         double flight = Crossings(a * (1.0 - e * e), e, targetA * (1.0 - targetE * targetE), targetE, turn * Deg)
             .Min(nu => Flight(mu, a, e, anomaly * Deg, nu));
 
-        var solution = Run(orbit, new ApsidalAlignmentManeuver(target), integrator, 1.1 * TwoPi * System.Math.Sqrt(a * a * a / mu) / 3600.0, out _, 1.0);
+        var solution = Run(orbit, new ApsidalAlignmentManeuver(target), 1.1 * TwoPi * System.Math.Sqrt(a * a * a / mu) / 3600.0, out _);
 
         var burn = Assert.Single(solution.Maneuvers);
         double seconds = (burn.Epoch - Start).TotalSeconds;
@@ -221,11 +210,8 @@ public class ApsidalAlignmentReachTests
     /// </summary>
     [Theory]
     [InlineData("RK78", 0.0, true)]
-    [InlineData("VV", 0.0, true)]
     [InlineData("RK78", 1.0, false)]
-    [InlineData("VV", 1.0, false)]
     [InlineData("RK78", 1000.0, false)]
-    [InlineData("VV", 1000.0, false)]
     public void TangentOrbits_BurnWhereTheyTouch(string integrator, double gap, bool burns)
     {
         var body = Center("Moon");
@@ -238,8 +224,7 @@ public class ApsidalAlignmentReachTests
         var target = new KeplerianElements(targetA, targetE, 0.9, 1.0, 0.5, 0.0, body, Start, Frames.Frame.ICRF);
         double period = TwoPi * System.Math.Sqrt(a * a * a / mu);
 
-        // The error of Velocity-Verlet on the radius grows as the square of its step: 1 cm of the tolerance of 2 cm at 0.2 s
-        var solution = Run(orbit, new ApsidalAlignmentManeuver(target), integrator, 1.2 * period / 3600.0, out var spacecraft, 0.2);
+        var solution = Run(orbit, new ApsidalAlignmentManeuver(target), 1.2 * period / 3600.0, out var spacecraft);
 
         Assert.Equal(burns ? 1 : 0, solution.Maneuvers.Count);
         if (!burns)
@@ -277,7 +262,7 @@ public class ApsidalAlignmentReachTests
         double[] flights = Crossings(a * (1.0 - e * e), e, targetA * (1.0 - targetE * targetE), targetE, 0.0)
             .Select(nu => Flight(mu, a, e, 0.0, nu)).Select(t => t > period / 2.0 ? t - period : t).Order().ToArray();
 
-        var solution = Run(orbit, new ApsidalAlignmentManeuver(target), "RK78", 1.2 * period / 3600.0, out _);
+        var solution = Run(orbit, new ApsidalAlignmentManeuver(target), 1.2 * period / 3600.0, out _);
 
         double seconds = (Assert.Single(solution.Maneuvers).Epoch - Start).TotalSeconds - period * 160.0 / 360.0;
         _output.WriteLine($"MEASURE #1066 depth {depth} m: burn at {seconds:F4} s, crossings at {flights[0]:F4} and {flights[1]:F4} s");
@@ -285,14 +270,11 @@ public class ApsidalAlignmentReachTests
     }
 
     /// <summary>
-    /// A spacecraft that starts on the target orbit burns there, at the start with RK7(8) and at the end of the first step with
-    /// Velocity-Verlet, whatever side the rounding puts it on and wherever the first step ends: 60 starts on an intersection of
-    /// two orbits, e up to 0.7, drawn from a fixed seed.
+    /// A spacecraft that starts on the target orbit burns there, at the start, whatever side the rounding
+    /// puts it on: 60 starts on an intersection of two orbits, e up to 0.7, drawn from a fixed seed.
     /// </summary>
-    [Theory]
-    [InlineData("RK78")]
-    [InlineData("VV")]
-    public void AStartOnTheTargetOrbit_BurnsThere(string integrator)
+    [Fact]
+    public void AStartOnTheTargetOrbit_BurnsThere()
     {
         var body = Center("Moon");
         double mu = body.GM;
@@ -308,18 +290,18 @@ public class ApsidalAlignmentReachTests
             var state = new KeplerianElements(a, e, 0.9, 1.0, 0.5, 0.0, body, Start, Frames.Frame.ICRF).ToStateVector(anomaly);
             var orbit = new StateVector(state.Position, state.Velocity, body, Start, Frames.Frame.ICRF);
             var target = new KeplerianElements(targetP / (1.0 - targetE * targetE), targetE, 0.9, 1.0, 0.5 + turn, 0.0, body, Start, Frames.Frame.ICRF);
-            double step = TwoPi * System.Math.Sqrt(a * a * a / mu) / 1000.0;
+            double length = TwoPi * System.Math.Sqrt(a * a * a / mu) / 5.0;
 
-            var solution = Run(orbit, new ApsidalAlignmentManeuver(target), integrator, 200.0 * step / 3600.0, out _, step);
+            var solution = Run(orbit, new ApsidalAlignmentManeuver(target), length / 3600.0, out _);
 
             double seconds = (Assert.Single(solution.Maneuvers).Epoch - Start).TotalSeconds;
-            Assert.True(seconds <= (integrator == "RK78" ? 1e-3 : 1.001 * step), $"start {k}: burn at {seconds:F4} s, step {step:F3} s");
+            Assert.True(seconds <= 1e-3, $"start {k}: burn at {seconds:F4} s");
         }
     }
 
     /// <summary>
-    /// A target orbit never reached does not hold memory for the rest of the window at each closest approach: the segments
-    /// of Velocity-Verlet keep the steps they accepted (#1066).
+    /// A target orbit never reached does not hold memory for the rest of the window at each closest approach: a
+    /// segment that an event ends keeps the steps it accepted (#1066).
     /// </summary>
     [Fact]
     public void ATargetNeverReached_KeepsNoMoreThanItsSteps()
@@ -328,7 +310,7 @@ public class ApsidalAlignmentReachTests
         var orbit = new KeplerianElements(MoonRadius, 1e-3, 0.9, 1.0, 0.5, 0.0, body, Start, Frames.Frame.ICRF);
         var target = new KeplerianElements(MoonRadius + 5e5, 0.0, 0.9, 1.0, 0.5, 0.0, body, Start, Frames.Frame.ICRF);
 
-        var solution = Run(orbit, new ApsidalAlignmentManeuver(target), "VV", 24.0, out _);
+        var solution = Run(orbit, new ApsidalAlignmentManeuver(target), 24.0, out _);
 
         Assert.Empty(solution.Maneuvers);
         Assert.True(solution.Segments.Count > 5, $"{solution.Segments.Count} segments");
@@ -364,17 +346,15 @@ public class ApsidalAlignmentReachTests
     }
 
     /// <summary>A second run of the same maneuver finds the same burn: the search of the first is cleared by the re-arm.</summary>
-    [Theory]
-    [InlineData("RK78")]
-    [InlineData("VV")]
-    public void ASecondRun_IsTheFirst(string integrator)
+    [Fact]
+    public void ASecondRun_IsTheFirst()
     {
         var body = Center("Earth");
         var orbit = new KeplerianElements(EarthRadius, 1e-3, 0.9, 1.0, 0.5, 0.0, body, Start, Frames.Frame.ICRF);
         var target = new KeplerianElements(EarthRadius, 2e-3, 0.9, 1.0, 1.5, 0.0, body, Start, Frames.Frame.ICRF);
-        var first = Run(orbit, new ApsidalAlignmentManeuver(target), integrator, 4.0, out var spacecraft);
+        var first = Run(orbit, new ApsidalAlignmentManeuver(target), 4.0, out var spacecraft);
 
-        var second = spacecraft.Propagate(new Window(Start, TimeSpan.FromHours(4.0)), Options(integrator, 5.0));
+        var second = spacecraft.Propagate(new Window(Start, TimeSpan.FromHours(4.0)), new PropagationOptions());
 
         LabelAssert.Equal(Assert.Single(first.Maneuvers).Epoch, Assert.Single(second.Maneuvers).Epoch);
         Assert.Equal(first.Maneuvers[0].DeltaV, second.Maneuvers[0].DeltaV);

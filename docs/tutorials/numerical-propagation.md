@@ -66,15 +66,10 @@ var integrator = new RK78IntegratorOptions
 
 Tighter tolerances produce more accurate results at the cost of smaller (more numerous) steps. For typical LEO propagation, tolerances of `1e-10` with a max step of 300 seconds work well. A point-mass LEO day ends 1.36 m from the Keplerian closed form at the defaults.
 
-!!! warning "Velocity-Verlet"
-    The fixed-step Velocity-Verlet integrator is `new VVIntegratorOptions { Step = ... }`, 1 s by default. Its error
-    grows as the square of its step: the same LEO day ends 271 m from Kepler at 1 s, 27.1 km at 10 s and 974 km at 60 s.
-    Before 11.0.0, the members that took no integrator stepped Velocity-Verlet at the output step.
-
 ## Direct Propagator Construction
 
 !!! tip
-    Use `CentralBodyPropagator` directly for full control over integrator selection and output cadence.
+    Use `CentralBodyPropagator` directly for full control over the run.
 
 ```csharp
 // Inputs: epoch (Time), spacecraft (Spacecraft), integrator (RK78IntegratorOptions)
@@ -181,15 +176,15 @@ Console.WriteLine($"Position: {state.Position}");
 Console.WriteLine($"Velocity: {state.Velocity}");
 ```
 
-In RK7(8) the state is the continuous extension of order 8 of the accepted step that holds the epoch, at the accuracy of
-the integrator ([The continuous extension](../reference/integrators.md#the-continuous-extension-of-rk78)); in Velocity-Verlet it is the cubic Hermite interpolation of the accepted step, from the
-position, velocity and acceleration stored at its ends. Neither re-integrates the propagation. `GetStateVector` is the
+The state is the continuous extension of order 8 of the accepted step that holds the epoch, at the accuracy of
+the integrator ([The continuous extension](../reference/integrators.md#the-continuous-extension-of-rk78)). It does not
+integrate the propagation again. `GetStateVector` is the
 one public reader of a solution (decision 54 of #668: the former `InterpolateAt`, which returned an unnamed tuple and
 clamped outside the window, is internal since 11.0.0).
 
 ## Summary
 
-- `Spacecraft.Propagate` is the quickest way to run a propagation; `PropagationOptions` holds every setting, RK7(8) at 1e-9 every 60 s by default.
-- The RK7(8) integrator provides adaptive step control and 8th-order accuracy; Velocity-Verlet takes its own step.
+- `Spacecraft.Propagate` is the quickest way to run a propagation; `PropagationOptions` holds every setting, RK7(8) at 1e-9 by default.
+- The RK7(8) integrator provides adaptive step control and 8th-order accuracy.
 - Force models include two-body gravity, geopotential harmonics, third-body perturbations, drag, SRP, albedo, and thermal radiation.
 - Dense output via `GetStateVector` provides states at arbitrary times of the window without re-propagation.

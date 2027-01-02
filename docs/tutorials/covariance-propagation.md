@@ -16,12 +16,12 @@ references and their tests. The code of this tutorial runs as a smoke test again
 
 ## What you choose first
 
-- **The integrator: RK7(8).** The variational equations are integrated with the state by `RK78Integrator` only; any
-  other integrator, Velocity-Verlet included, throws `NotSupportedException` at activation. RK7(8) at 1e-9 is the
+- **The integrator: RK7(8).** The variational equations are integrated with the state by `RK78Integrator` only; an
+  integrator outside the library throws `NotSupportedException` at activation. RK7(8) at 1e-9 is the
   default integrator of `PropagationOptions` since 11.0.0; the tolerance is given explicitly here.
 - **The mode.** `StateTransitionOnly` gives Φ and Ψ; `Covariance` gives Φ, Ψ and the covariance P. On the options
   entry points the covariance propagation is Auto by default (`CovariancePropagation` null): a covariance the initial
-  state carries at the window start is propagated under RK7(8) with `new CovariancePropagationOptions { Mode =
+  state carries is propagated under RK7(8) with `new CovariancePropagationOptions { Mode =
   CovariancePropagationMode.Covariance }` exactly, at the cost of that explicit request, from about 1.5 times (point
   mass) to about 8 times (EGM2008 10x10 and drag) the run without it
   ([The cost of Auto](../reference/covariance-propagation.md)). `CovariancePropagationOptions.None` turns it
@@ -277,7 +277,7 @@ var source = encounter.EncounterState.ProtectedCovariance.Source;   // Covarianc
 
 - `EncounterState.ProtectedCovariance` and `SecondaryCovariance` give the source of each covariance
   (`CovarianceSource`): `Propagated`, `ProvidedAtEncounter`, `InitialStateHeldInRtn` (the participant is not propagated
-  in RK7(8): Velocity-Verlet, TLE, SPICE) or `None`; with the age and whether a process noise was applied.
+  in RK7(8): TLE, SPICE, an integrator outside the library) or `None`; with the age and whether a process noise was applied.
 - `CovariancePropagation = CovariancePropagationOptions.None` (a null value before 11.0.0, which throws since) gives the former behaviour: the initial covariance held fixed in RTN up to the TCA,
   its size not growing, flagged `StaleCovarianceUsed`. On this case (miss distance 151 m) the propagated covariance gives
   a Pc of 2.0e-6 where the covariance held in RTN gave 1.9e-4: the along-track uncertainty grown over 24 h spreads the

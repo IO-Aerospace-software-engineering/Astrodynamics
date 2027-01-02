@@ -20,7 +20,7 @@ namespace IO.Astrodynamics.Tests.ApiConventions;
 /// (L4 to L7) and lot L9 emptied the allow-list of lot L0 (26 entries), removed with it: any violation fails. The tolerances
 /// that are no time are exempt by their key (<see cref="NonTimeTolerances"/>).
 /// <list type="bullet">
-/// <item>D1.sealed-record: the type is a sealed record (rule 1; the closed abstract IntegratorOptions of rule 5 excepted,
+/// <item>D1.sealed-record: the type is a sealed record (rule 1; the closed abstract RK78IntegratorOptions of rule 5 excepted,
 /// a record whose constructors are not visible outside the library).</item>
 /// <item>D1.init-only: no public property has a public setter other than init (rules 1 and 3).</item>
 /// <item>D1.default: a public static get-only property Default of the type itself, equal to a new instance (rule 1,
@@ -63,7 +63,7 @@ public class OptionsConventionTests
     // The closed hierarchy of rule 5: an abstract record no caller can derive from, its constructors not visible outside
     // the library; the copy constructor the compiler requires protected on a record that is not sealed (CS8878) aside, a
     // derived record outside the library failing on the internal abstract members of the hierarchy (lot L4,
-    // IntegratorOptions)
+    // RK78IntegratorOptions)
     private static bool IsClosedAbstractRecord(Type type) =>
         type.IsAbstract && IsRecord(type) &&
         type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
@@ -122,15 +122,11 @@ public class OptionsConventionTests
 
     // The siblings whose defaults differ by decision: CovariancePropagation, null (Auto) in PropagationOptions and
     // Covariance mode in ConjunctionAnalysisOptions, whose null throws (R06 of #668, structuring choice 3, decided by
-    // S. Guillet, 2026-11-19); and Step, an integration step of 1 s in VVIntegratorOptions (D1.11, lot L4) and a search step, null where it is
-    // inferred or required, in the three window search records (R15 of #668, lot L6)
+    // S. Guillet, 2026-11-19)
     private static readonly (string A, string B)[] DecidedSiblings =
     [
         ("IO.Astrodynamics.Propagator.PropagationOptions.CovariancePropagation",
-            "IO.Astrodynamics.Ssa.ConjunctionAnalysisOptions.CovariancePropagation"),
-        ("IO.Astrodynamics.FieldOfViewSearchOptions.Step", "IO.Astrodynamics.Propagator.Integrators.VVIntegratorOptions.Step"),
-        ("IO.Astrodynamics.OccultationSearchOptions.Step", "IO.Astrodynamics.Propagator.Integrators.VVIntegratorOptions.Step"),
-        ("IO.Astrodynamics.Propagator.Integrators.VVIntegratorOptions.Step", "IO.Astrodynamics.WindowSearchOptions.Step")
+            "IO.Astrodynamics.Ssa.ConjunctionAnalysisOptions.CovariancePropagation")
     ];
 
     /// <summary>Every violation of D1 by the given types, as "rule&lt;TAB&gt;symbol".</summary>

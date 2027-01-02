@@ -99,9 +99,8 @@ public sealed class PropagationSolution
     internal Body.Spacecraft.Spacecraft Owner { get; init; }
 
     /// <summary>
-    /// The force model of the propagation, kept without the steps by RK7(8) and Velocity-Verlet, for the avoidance
-    /// options of the conjunction assessment (#402) and the steps of Velocity-Verlet beyond the ends of the solution
-    /// (<see cref="StateWithin"/>, #955); null for another integrator.
+    /// The force model of the propagation, kept without the steps by RK7(8), for the avoidance options of the
+    /// conjunction assessment (#402); null for another integrator.
     /// </summary>
     internal PropagationForceModel ForceModel { get; set; }
 
@@ -290,8 +289,7 @@ public sealed class PropagationSolution
                 (CovarianceAbsence != null
                     ? "because " + CovarianceAbsence
                     : "which needs the RK7(8) integrator, CovariancePropagationOptions in Covariance mode (or, through " +
-                      "PropagationOptions, Auto) and a covariance on the initial orbital parameters at the start of the " +
-                      "window."));
+                      "PropagationOptions, Auto) and a covariance on the initial orbital parameters."));
         }
     }
 
@@ -380,7 +378,7 @@ public sealed class PropagationSolution
     /// forces, #961): the state by <see cref="TaylorFromEnd"/>, the variational values by their first-order kinematic step
     /// (<see cref="KinematicRows"/>, <see cref="KinematicCovariance"/>), within an ulp of the extension at the same instant.
     /// The tick after the end keeps its clamp to the end (D2 (i)); a segment ended by an event (an impulse at the end of
-    /// the window, #575) and the restart reads (#961 D5, #970 D3) keep their rules; Velocity-Verlet keeps its Hermite.
+    /// the window, #575) and the restart reads (#961 D5, #970 D3) keep their rules.
     /// </summary>
     private bool InEndBand(PropagationSegment segment, double t, out double d)
     {
@@ -881,7 +879,7 @@ public sealed class PropagationSolution
     /// before, the 8-point Lagrange polynomial of the stored states was extrapolated, 1.02e3 m off 1.28 s past a dense
     /// window): in RK7(8), shortened steps from the end of the last accepted step, its end acceleration their first stage,
     /// and back from the start of the first, its start acceleration their first stage, each sub-step no longer than the
-    /// largest of the 8 accepted steps nearest that end (<see cref="AdjacentStepSize"/>); in Velocity-Verlet, steps of the integrator; for an integrator outside the library, the
+    /// largest of the 8 accepted steps nearest that end (<see cref="AdjacentStepSize"/>); for an integrator outside the library, the
     /// cubic Hermite of the last or the first step, extrapolated. The forces read past the caches of the propagation read
     /// the data provider.
     /// </summary>
@@ -898,11 +896,6 @@ public sealed class PropagationSolution
         if (DynamicsOf(segment) is { } dynamics)
         {
             return dynamics.Extrapolate(segment, forward, seconds, maximumStep);
-        }
-
-        if (ForceModel != null && segment.Context is { } context)
-        {
-            return ForceModel.Extrapolate(segment, forward, seconds, context, TimeArgument);
         }
 
         if (!(step.StepSizeSeconds > 0.0))

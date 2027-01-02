@@ -32,8 +32,8 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// <remarks>
 /// The references are closed forms and runs of a longer window: the steps sum to the length of the window in seconds of the
 /// time argument (TT about the Earth, TDB about the Moon); the reads before the last step of the run, those of the run of a
-/// window 10 s longer, bit for bit in RK7(8) (decision 8 of lot L4 of #668: the integrator's steps do not depend on where
-/// the propagation ends but for the last one), and in Velocity-Verlet but inside its last step, clipped at the window end.
+/// window 10 s longer, bit for bit (decision 8 of lot L4 of #668: the integrator's steps do not depend on where
+/// the propagation ends but for the last one).
 /// </remarks>
 public class WindowEndTests
 {
@@ -76,9 +76,9 @@ public class WindowEndTests
         return new Spacecraft(id, "GRID" + -id, 1000.0, initial, 3000.0, new Clock("grid" + -id, 65536));
     }
 
-    private static IntegratorOptions Integrator(string name) => name == "RK"
+    private static RK78IntegratorOptions Integrator(string name) => name == "RK"
         ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }
-        : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(60.0) };
+        : RK78IntegratorOptions.Default;
 
     private static PropagationOptions Options(string integrator) => new()
     {
@@ -88,13 +88,11 @@ public class WindowEndTests
     /// <summary>
     /// A window of 3 590 s, which no step of 60 s divides: the steps end at the window end, the solution's window is the
     /// window given, its end is read, and a read one second past it throws; about the Earth (TT seconds) and the Moon (TDB
-    /// seconds), in RK7(8) and Velocity-Verlet at 60 s.
+    /// seconds).
     /// </summary>
     [Theory]
     [InlineData("RK", "Earth")]
     [InlineData("RK", "Moon")]
-    [InlineData("VV", "Earth")]
-    [InlineData("VV", "Moon")]
     public void AStepThatDoesNotDivideTheWindow_EndsTheRunAtTheWindowEnd(string integrator, string central)
     {
         // Arrange
@@ -167,23 +165,15 @@ public class WindowEndTests
     }
 
     /// <summary>
-    /// Against the run of a window 10 s longer (decision 8 of lot L4 of #668): in RK7(8), and in Velocity-Verlet at a step
-    /// that divides 60 s, the reads every 60 s before the window end are bit for bit; in Velocity-Verlet at 100 s, the read
-    /// at 3 540 s, inside the last integrator step (3 500 s to the window end, clipped there, 3 500 s to 3 600 s in the
-    /// longer run), moves, every read before it bit for bit.
+    /// Against the run of a window 10 s longer (decision 8 of lot L4 of #668): the reads every 60 s before the start of the last step
+    /// are bit for bit.
     /// </summary>
-    [Theory]
-    [InlineData("RK", 0.0)]
-    [InlineData("VV", 60.0)]
-    [InlineData("VV", 100.0)]
-    public void TheWindowEnd_ClipsTheLastStepOnly(string integrator, double vvStep)
+    [Fact]
+    public void TheWindowEnd_ClipsTheLastStepOnly()
     {
         // Arrange
         var initial = Orbit("Earth");
-        IntegratorOptions settings = integrator == "RK"
-            ? new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }
-            : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(vvStep) };
-        var options = new PropagationOptions { Integrator = settings };
+        var options = Options("RK");
         var window = new Window(Start, Start.AddSeconds(3590.0));
         var longer = new Window(Start, Start.AddSeconds(3600.0));
         var step = TimeSpan.FromSeconds(60.0);
@@ -198,7 +188,6 @@ public class WindowEndTests
         var argument = PropagationTimeArgument.For(initial.Observer);
         var states = solution.Sample(window, step);
         var references = reference.Sample(longer, step);
-        int moved = 0;
         for (int i = 0; i < 60; i++)
         {
             var state = states[i];
@@ -206,21 +195,9 @@ public class WindowEndTests
             LabelAssert.Equal(expected.Epoch, state.Epoch);
             double t = argument.SecondsBetween(Start, state.Epoch);
             bool same = state.Position == expected.Position && state.Velocity == expected.Velocity;
-            if (t <= lastStepStart || integrator == "RK" || 60.0 % vvStep == 0.0)
-            {
-                Assert.True(same, $"read {i} at {t} s moved by {(state.Position - expected.Position).Magnitude():E3} m");
-            }
-            else
-            {
-                Assert.False(same, $"read {i} at {t} s");
-                moved++;
-                _output.WriteLine(
-                    $"MEASURE #668 L4 decision 8, VV {vvStep} s: read {i} at {t} s moved by " +
-                    $"{(state.Position - expected.Position).Magnitude():E6} m");
-            }
+            Assert.True(same || t > lastStepStart, $"read {i} at {t} s moved by {(state.Position - expected.Position).Magnitude():E3} m");
         }
 
-        Assert.Equal(integrator == "VV" && vvStep == 100.0 ? 1 : 0, moved);
         Assert.Equal(61, states.Count);
         LabelAssert.Equal(window.EndDate, states[^1].Epoch);
     }

@@ -26,7 +26,7 @@ using Time = IO.Astrodynamics.TimeSystem.Time;
 /// spacecraft walk the segments and the steps of the solution in order instead of locating each epoch from the end of
 /// the solution and by a binary search. Every state, and its covariance in covariance mode, is that of
 /// <see cref="PropagationSolution.GetStateVector"/> at its epoch, bit for bit: the reference is the read located from
-/// scratch, on both integrators, across impulses and segment boundaries, at the window ends, inside the steps of RK7(8)
+/// scratch, in RK7(8), across impulses and segment boundaries, at the window ends, inside the steps of RK7(8)
 /// (its continuous extension, #961, and that of the variational equations, #970), about the Earth (TT seconds) and the
 /// Moon (TDB seconds), for windows in TDB and in UTC.
 /// </summary>
@@ -78,9 +78,7 @@ public class OrderedSolutionReadTests
 
         var solution = spacecraft.Propagate(new Window(S, S.AddHours(aboutTheMoon ? 4.0 : 3.0)), new PropagationOptions
         {
-            Integrator = integrator == "VV"
-                ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }
-                : new RK78IntegratorOptions(),
+            Integrator = new RK78IntegratorOptions(),
             ThirdBodies = [center],
             CovariancePropagation = covariance ? Propagated : CovariancePropagationOptions.None
         });
@@ -153,8 +151,6 @@ public class OrderedSolutionReadTests
         [TimeSpan.FromSeconds(3.7), TimeSpan.FromSeconds(10.0), TimeSpan.FromSeconds(61.3), TimeSpan.FromMinutes(17.0)];
 
     [Theory]
-    [InlineData("VV", false, false)]
-    [InlineData("VV", true, false)]
     [InlineData("RK", false, false)]
     [InlineData("RK", true, false)]
     [InlineData("RK", false, true)]
@@ -170,7 +166,6 @@ public class OrderedSolutionReadTests
     }
 
     [Theory]
-    [InlineData("VV", true, false)]
     [InlineData("RK", true, false)]
     [InlineData("RK", true, true)]
     public void Sample_IsGetStateVectorBitForBit_AboutTheMoon(string integrator, bool impulses, bool covariance)
@@ -188,7 +183,6 @@ public class OrderedSolutionReadTests
     /// read by the walk as by the search (the later segment at an impulse, the stored state at a step end).
     /// </summary>
     [Theory]
-    [InlineData("VV")]
     [InlineData("RK")]
     public void TheLabelsOfTheSteps_ReadAsGetStateVector(string integrator)
     {
@@ -217,7 +211,6 @@ public class OrderedSolutionReadTests
     /// <see cref="PropagationSolution.InterpolateAt"/> clamps it.
     /// </summary>
     [Theory]
-    [InlineData("VV", false)]
     [InlineData("RK", false)]
     [InlineData("RK", true)]
     public void TheReader_InAnyOrder_ReadsAsTheSearch(string integrator, bool covariance)
@@ -246,7 +239,6 @@ public class OrderedSolutionReadTests
     /// impulses, the states of the integrator there (#540), are the impulses' own.
     /// </summary>
     [Theory]
-    [InlineData("VV")]
     [InlineData("RK")]
     public void TheKernelGrid_ReadsTheSolution(string integrator)
     {

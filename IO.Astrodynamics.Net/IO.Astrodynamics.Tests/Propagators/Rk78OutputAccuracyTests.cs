@@ -310,14 +310,15 @@ public class Rk78OutputAccuracyTests
     }
 
     /// <summary>
-    /// Velocity-Verlet keeps the cubic Hermite interpolation: its solution keeps no dynamics.
+    /// A solution of an integrator outside the library keeps the cubic Hermite interpolation: it keeps no dynamics.
     /// </summary>
     [Fact]
-    public void VelocityVerlet_KeepsTheHermiteInterpolation()
+    public void AnIntegratorOutsideTheLibrary_KeepsTheHermiteInterpolation()
     {
         // Arrange
         var initial = PartialsTestCases.State(PartialsTestCases.Leo400, _pointMassEarth);
-        var solution = PartialsTestCases.Spacecraft(initial).Propagate(new TimeSystem.Window(Start, Start.AddHours(1.0)), new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(7.0) }, ThirdBodies = new CelestialItem[] { _pointMassEarth } });
+        var solution = new CentralBodyPropagator(new TimeSystem.Window(Start, Start.AddHours(1.0)), PartialsTestCases.Spacecraft(initial),
+            OutsideIntegrator.PointMass(_pointMassEarth, 10.0)).Propagate();
         var epoch = Start.AddSeconds(1234.5);
 
         // Act

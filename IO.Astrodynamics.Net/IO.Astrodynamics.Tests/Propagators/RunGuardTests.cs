@@ -97,7 +97,6 @@ public class RunGuardTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ASecondSpacecraftPropagate_IsRefused_AndTheHeldRunIsARunAlone(string kind)
     {
         var earth = NewEarth();
@@ -118,7 +117,6 @@ public class RunGuardTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ARunOfAnotherPropagatorInstance_IsRefused_BothWays(string kind)
     {
         var earth = NewEarth();
@@ -149,7 +147,6 @@ public class RunGuardTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void TwoCallsOnOneInstance_Serialize(string kind)
     {
         var earth = NewEarth();
@@ -172,7 +169,6 @@ public class RunGuardTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ATlePropagatorAndANumericalRun_RefuseEachOther(string kind)
     {
         // A numerical run of a TLE spacecraft held, the TlePropagator refused
@@ -288,11 +284,11 @@ public class RunGuardTests
     {
         var earth = NewEarth();
         var spacecraft = WithApogeeRaise(earth);
-        var (run, hold) = StartHeld("VV", options => spacecraft.Propagate(Hours(3.0), options));
+        var (run, hold) = StartHeld("RK", options => spacecraft.Propagate(Hours(3.0), options));
         using var source = new CancellationTokenSource();
         source.Cancel();
 
-        var exception = Record.Exception(() => spacecraft.Propagate(Hours(3.0), RunOptions("VV"), source.Token));
+        var exception = Record.Exception(() => spacecraft.Propagate(Hours(3.0), RunOptions("RK"), source.Token));
 
         Finish(run, hold);
         AssertRefused(exception, spacecraft);
@@ -300,7 +296,6 @@ public class RunGuardTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void TheGuard_IsReleasedAfterACompletedAStoppedAndAThrownRun(string kind)
     {
         var earth = NewEarth();
@@ -328,7 +323,6 @@ public class RunGuardTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void TwoConcurrentRuns_NeverChargeABurnTwice(string kind)
     {
         // The probe of #793 on main f7e789e: 12 of 12 trials left the tank at 822.53 kg against 907.36 kg, released
@@ -365,7 +359,6 @@ public class RunGuardTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void SetManeuvers_DuringARun_FromAnotherThread_IsRefused_ThePlanUnchanged(string kind)
     {
         var earth = NewEarth();
@@ -396,7 +389,6 @@ public class RunGuardTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void SetManeuvers_FromAForceOfTheRun_IsRefused_AndTheRunExecutesItsPlan(string kind)
     {
         var earth = NewEarth();
@@ -423,7 +415,6 @@ public class RunGuardTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void AScenarioWithABusySpacecraft_IsRefusedBeforeAnythingRuns(string kind)
     {
         var earth = NewEarth();
@@ -467,11 +458,11 @@ public class RunGuardTests
             OnHold = () =>
             {
                 setPlan = Record.Exception(() => second.SetManeuvers());
-                propagate = Record.Exception(() => second.Propagate(Hours(3.0), RunOptions("VV")));
+                propagate = Record.Exception(() => second.Propagate(Hours(3.0), RunOptions("RK")));
             }
         };
 
-        scenario.Simulate(RunOptions("VV", hook));
+        scenario.Simulate(RunOptions("RK", hook));
 
         Assert.Contains(PlanDuringARun, Assert.IsType<InvalidOperationException>(setPlan).Message);
         AssertRefused(propagate, second);
@@ -483,7 +474,6 @@ public class RunGuardTests
 
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ABatchWithABusySpacecraft_IsRefusedBeforeAnyTaskRuns(string kind)
     {
         var earth = NewEarth();
@@ -518,7 +508,7 @@ public class RunGuardTests
         var spacecraft = WithApogeeRaise(earth);
 
         var result = BatchPropagator.Propagate(
-            [new PropagationTask(null, Hours(1.0), RunOptions("VV")), new PropagationTask(spacecraft, Hours(1.0), RunOptions("VV"))]);
+            [new PropagationTask(null, Hours(1.0), RunOptions("RK")), new PropagationTask(spacecraft, Hours(1.0), RunOptions("RK"))]);
 
         Assert.NotNull(result.Results[0].Error);
         Assert.Null(result.Results[1].Error);
@@ -538,13 +528,13 @@ public class RunGuardTests
             OnHold = () =>
             {
                 setPlan = Record.Exception(() => second.SetManeuvers());
-                propagate = Record.Exception(() => second.Propagate(Hours(3.0), RunOptions("VV")));
+                propagate = Record.Exception(() => second.Propagate(Hours(3.0), RunOptions("RK")));
             }
         };
 
         // One task at a time: the second spacecraft's task has not started when the first one's run holds
         var result = BatchPropagator.Propagate(
-            [new PropagationTask(first, Hours(3.0), RunOptions("VV", hook)), new PropagationTask(second, Hours(3.0), RunOptions("VV"))],
+            [new PropagationTask(first, Hours(3.0), RunOptions("RK", hook)), new PropagationTask(second, Hours(3.0), RunOptions("RK"))],
             new BatchOptions { MaxDegreeOfParallelism = 1 });
 
         Assert.Contains(PlanDuringARun, Assert.IsType<InvalidOperationException>(setPlan).Message);

@@ -40,17 +40,14 @@ public class PropagationSolutionTimeFrameTests
         TestKernels.EnsureSolarSystem();
     }
 
-    public static TheoryData<string, bool> Cases => new()
-    {
-        { "Earth", true }, { "Earth", false }, { "Moon", true }, { "Moon", false }
-    };
+    public static TheoryData<string> Cases => new() { "Earth", "Moon" };
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public void AnInstantReadInEveryFrame_IsTheSameState(string body, bool rk78)
+    public void AnInstantReadInEveryFrame_IsTheSameState(string body)
     {
         // Arrange
-        var solution = Propagate(body, rk78, out _);
+        var solution = Propagate(body, out _);
         var utc = ReadEpoch;
 
         // Act
@@ -71,7 +68,7 @@ public class PropagationSolutionTimeFrameTests
         }
 
         double tdbDeparture = (states["TDB"].Position - states["UTC"].Position).Magnitude();
-        _output.WriteLine($"MEASURE {body} {(rk78 ? "RK7(8)" : "Velocity-Verlet")}: TDB label vs UTC tag {tdbDeparture:E3} m");
+        _output.WriteLine($"MEASURE {body}: TDB label vs UTC tag {tdbDeparture:E3} m");
         if (body == "Moon")
         {
             // About the Moon the epoch is converted to TDB, the frame of the labels: its label itself
@@ -93,7 +90,7 @@ public class PropagationSolutionTimeFrameTests
     {
         // Arrange: RK7(8) at 1e-13 over the point mass, against SPICE prop2b over the seconds of the dynamical time
         // of the central body from the start, TT about the Earth, TDB about the Moon (reference of DynamicalTimeReference)
-        var solution = Propagate(body, true, out var initial);
+        var solution = Propagate(body, out var initial);
         double elapsed = body == "Earth"
             ? DynamicalTimeReference.TtSecondsBetween(Start, ReadEpoch)
             : DynamicalTimeReference.TdbSecondsBetween(Start, ReadEpoch);
@@ -117,7 +114,7 @@ public class PropagationSolutionTimeFrameTests
     public void TheCovarianceAndTheTransitionMatrix_ReadInUtcAboutTheMoon_AreThoseOfTheirTdbLabel()
     {
         // Arrange
-        var solution = Propagate("Moon", true, out _, withCovariance: true);
+        var solution = Propagate("Moon", out _, withCovariance: true);
         var tdb = ReadEpoch.ToTdb();
 
         // Act
@@ -143,7 +140,7 @@ public class PropagationSolutionTimeFrameTests
     public void TheUtcEndOfAUtcWindow_IsReadAtItsInstant(string body)
     {
         // Arrange
-        var solution = Propagate(body, true, out _, withCovariance: true);
+        var solution = Propagate(body, out _, withCovariance: true);
         var end = Start.AddDays(1.0);
 
         // Act
@@ -260,7 +257,7 @@ public class PropagationSolutionTimeFrameTests
         Assert.Equal(orbitState.Position, orbit.AtEpoch(start.ToTdb()).ToStateVector().Position);
     }
 
-    private static PropagationSolution Propagate(string body, bool rk78, out StateVector initial,
+    private static PropagationSolution Propagate(string body, out StateVector initial,
         bool withCovariance = false)
     {
         var centralBody = new CelestialBody(body == "Earth" ? PlanetsAndMoons.Earth : PlanetsAndMoons.Moon,
@@ -277,11 +274,9 @@ public class PropagationSolutionTimeFrameTests
         var spacecraft = ReferenceCase.NewSpacecraft(body == "Earth" ? -1507 : -1508, initial);
         var window = new Window(Start, Start.AddDays(1.0));
         var bodies = new CelestialItem[] { centralBody };
-        var propagator = rk78
-            ? withCovariance
-                ? new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance } })
-                : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None })
-            : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies });
+        var propagator = withCovariance
+            ? new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = new CovariancePropagationOptions { Mode = CovariancePropagationMode.Covariance } })
+            : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
         return propagator.Propagate();
     }
 

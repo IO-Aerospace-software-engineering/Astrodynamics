@@ -11,7 +11,7 @@ namespace IO.Astrodynamics.Physics;
 /// <summary>
 /// The change of the Earth's gravity field by the solid Earth tide and the solid Earth pole tide, as corrections to the
 /// normalized coefficients C̄_nm and S̄_nm of degree 2 to 4 (IERS Conventions 2010, IERS Technical Note 36, sections 6.2 and
-/// 6.4; to be verified by S. Guillet).
+/// 6.4).
 /// </summary>
 /// <remarks>
 /// <para>

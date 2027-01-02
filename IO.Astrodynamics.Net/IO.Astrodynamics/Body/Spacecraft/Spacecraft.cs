@@ -1816,11 +1816,9 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// spacecraft once the settings are checked, so that a rejected input leaves the previous propagation as it was
         /// (#583). The resolved settings are on <see cref="PropagationSolution.Options"/>.
         /// <para>
-        /// An initial orbit given at another date than the start of the window is first moved to it by two-body motion, without
-        /// the forces of the options: 230 km to 310 km off after one day in LEO, 4 km in GEO. Give the state at the start of
-        /// the window, or set <see cref="PropagationOptions.CarryInitialState"/> (13.8.0): the state is then carried from its own
-        /// date with every force, and a date inside the window gives its past and its future in one solution;
-        /// <see cref="PropagateBackward"/> gives the past alone.
+        /// An initial orbit given at another date than the start of the window is carried from its own date with every force
+        /// (<see cref="PropagationOptions.CarryInitialState"/>, the default since 14.0.0), its covariance too, and a date inside
+        /// the window gives its past and its future in one solution; <see cref="PropagateBackward"/> gives the past alone.
         /// </para>
         /// </remarks>
         /// <param name="window">The propagation window.</param>
@@ -1844,9 +1842,6 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// impulse of the maneuver chain is not in the frame the spacecraft is propagated in (#685); or, with
         /// <see cref="PropagationOptions.CarryInitialState"/>, a part of the run goes back in time and the options hold a
         /// process noise.</exception>
-        /// <exception cref="NotSupportedException">The covariance propagation is asked for under Velocity-Verlet, or, with
-        /// <see cref="PropagationOptions.CarryInitialState"/>, a part of the run goes back in time under an integrator other
-        /// than RK7(8).</exception>
         public PropagationSolution Propagate(Window window, PropagationOptions options = null,
             CancellationToken cancellationToken = default)
         {
@@ -2406,7 +2401,7 @@ namespace IO.Astrodynamics.Body.Spacecraft
 
         /// <summary>
         /// The solution of the last numerical propagation, which the spacecraft reads (<see cref="Trajectory"/>), whatever
-        /// its integrator (#955, C3: before 12.0.0 the solution of a Velocity-Verlet run was not kept); null before any
+        /// its integrator (#955, C3); null before any
         /// propagation, after a reset and after a run that ended without one. The conjunction analysis reads the covariance at
         /// the TCA from an RK7(8) one, or replays its variational equations (step 10, E2). It keeps the accepted steps, the
         /// forces of the propagation and their ephemeris cache alive until the next propagation (with
@@ -2415,13 +2410,12 @@ namespace IO.Astrodynamics.Body.Spacecraft
         /// 1.10 MB with an initial covariance propagated in the run; measured by the protocol of #790,
         /// <c>DefaultIntegratorFiguresTests.LastPropagation_Memory</c>, no threshold, 0.614 MB and 1.104 MB on Linux x64,
         /// Windows x64 and macOS arm64 alike in CI run 48975625243, 0.579 MB and 1.069 MB in CI run 46639683266, before
-        /// #955 removed the output states; a Velocity-Verlet solution holds 160 B per step, 13.8 MB for a day at its default
-        /// step of 1 s).
+        /// #955 removed the output states).
         /// </summary>
         internal PropagationSolution LastPropagation => _solutionTrajectory?.Solution;
 
         /// <summary>
-        /// The force model of the last propagation by RK7(8) or Velocity-Verlet (forces with their ephemeris cache,
+        /// The force model of the last propagation by RK7(8) (forces with their ephemeris cache,
         /// integrator settings, orientation cache, mass and coefficients of each segment), without its steps, for the
         /// avoidance options of the conjunction assessment (#402); null after another integrator or none. About 0.38 MB for
         /// one day in LEO with EGM2008 10×10, NRLMSISE-00, the Moon and the Sun, kept until the next propagation (0.40 MB

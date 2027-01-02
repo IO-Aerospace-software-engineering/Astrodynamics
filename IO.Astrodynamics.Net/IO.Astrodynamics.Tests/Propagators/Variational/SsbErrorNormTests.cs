@@ -73,7 +73,7 @@ public class SsbErrorNormTests
 
     private static int _naif = -39100;
 
-    private static PropagationSolution Run(string name, IntegratorOptions integrator, bool phi, bool inStepControl)
+    private static PropagationSolution Run(string name, RK78IntegratorOptions integrator, bool phi, bool inStepControl)
     {
         var epoch = Epoch(name);
         var orbit = Geocentric(name, epoch).RelativeTo(Barycenters.SolarSystemBarycenter, Aberration.None).ToStateVector();

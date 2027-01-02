@@ -11,7 +11,6 @@ using IO.Astrodynamics.Frames;
 using IO.Astrodynamics.Math;
 using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Propagator;
-using IO.Astrodynamics.Propagator.Integrators;
 using IO.Astrodynamics.Propagator.Variational;
 using IO.Astrodynamics.SolarSystemObjects;
 using IO.Astrodynamics.TimeSystem;
@@ -33,10 +32,6 @@ public class PointMassBenchmarks
     private static readonly Time LeoEpoch = new(2025, 8, 25, 11, 55, 44, TimeScale.UTC);
     private CelestialBody _earth = null!;
 
-    /// <summary>RK7(8) at <see cref="RK78IntegratorOptions.Default"/>, or Velocity-Verlet at 10 s.</summary>
-    [Params("RK78", "VV10s")]
-    public string Integrator { get; set; } = "RK78";
-
     /// <summary>The length of the window.</summary>
     [Params(1.0, 24.0)]
     public double Hours { get; set; }
@@ -57,9 +52,6 @@ public class PointMassBenchmarks
         var spc = new Spacecraft(-1001, "LEO_PM", 100.0, orbit);
         var options = new PropagationOptions
         {
-            Integrator = Integrator == "RK78"
-                ? RK78IntegratorOptions.Default
-                : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10) },
             CovariancePropagation = CovariancePropagationOptions.None
         };
         var window = new Window(LeoEpoch, TimeSpan.FromHours(Hours));

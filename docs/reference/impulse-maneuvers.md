@@ -90,22 +90,19 @@ The propagated state is unchanged, but where the gate binds a chained maneuver f
 its g-function in its direction at or after the minimum epoch, searched from the integrated state there, as GMAT's
 `Propagate` to the epoch followed by a `Propagate` to the apsis does:
 
-- `VVIntegrator` and `RK78Integrator` evaluate the g-function at the minimum epoch, in the integration step that holds
-  it: RK7(8) on the state of a shortened step from the start of that step (12 force evaluations, its first stage the
-  acceleration the step stored, #956), Velocity-Verlet on the
-  cubic Hermite of the step (none). RK7(8) then locates the crossing between the minimum epoch and the end of the step,
-  and never labels it before the minimum epoch; Velocity-Verlet fires at the end of the step that holds it, as for any
-  event.
+- `RK78Integrator` evaluates the g-function at the minimum epoch, in the integration step that holds
+  it, on the state of a shortened step from the start of that step (12 force evaluations, its first stage the
+  acceleration the step stored, #956). It then locates the crossing between the minimum epoch and the end of the step,
+  and never labels it before the minimum epoch.
 - A crossing before the minimum epoch never counts. A user `ImpulseManeuver` whose g-function has no later crossing (a
   time-like g, `t − t*`) therefore never fires when its root precedes its minimum epoch.
 - A g-function exactly zero at the minimum epoch is a crossing there when the sign that follows it is the target sign,
   a minimum epoch on a step end or equal to the start of the propagation included (an apsis given by Keplerian elements
-  at the start, where r·v is 0.0): RK7(8) fires at the minimum epoch; Velocity-Verlet at the first step end whose sign is
-  known after it, the next one when the minimum epoch is a step end. A g-function exactly zero at the start with the
+  at the start, where r·v is 0.0): RK7(8) fires at the minimum epoch. A g-function exactly zero at the start with the
   minimum epoch before it fires at the start the same way (GMAT's convention, #580; decided by S. Guillet, 2026-11-17):
   a minimum epoch at the start and one before it give the same burn.
 - A g-function exactly zero at a step end after the minimum epoch is a crossing there (#580): a time-like user impulse
-  whose root is a step end of Velocity-Verlet or of fixed-step RK7(8) fires at its root.
+  whose root is a step end of a fixed-step RK7(8) fires at its root.
 - `PlaneAlignmentManeuver` takes the node it moves toward from the state at its minimum epoch, or at the start of the
   segment when the minimum epoch is at or before it, never a node just passed: within 1e-6 |r| of a node it moves away
   from, it waits for the next node (#581; before 11.0.0 a start less than 1e-6 |r| past a node took that node, a period
@@ -120,10 +117,6 @@ its g-function in its direction at or after the minimum epoch, searched from the
   could raise it: a later minimum epoch is now a new maneuver in a new plan, decision 47 of #668) and that gate, which holds after the propagation with the windows of the maneuver; the next propagation, on every
   path (`Spacecraft.Propagate`, `Scenario.Simulate`, `BatchPropagator`, a `CentralBodyPropagator` built directly, #583), clears it before it runs. A spacecraft propagated again,
   from another state or over another window, so fires its maneuvers as a spacecraft never propagated would.
-- With Velocity-Verlet, the decision follows its own trajectory, whose crossings lag the Keplerian epoch: with 10 s
-  steps, up to 0.096 s at a node, 0.18 s at an apsis of the orbit after a Velocity-Verlet burn and 1.5 s at the
-  intersection of an apsidal alignment (worsts 0.0953 s, 0.176 s and 1.44 s on Linux x64, Windows and macOS arm64). A
-  minimum epoch within that lag of a crossing is decided on that trajectory.
 - The maneuver detector's `Evaluate` (internal since decision 88 of #668; a custom `IIntegrator` given to the propagator reads it as an `IEventDetector`, within the run only: once the run ends it throws `InvalidOperationException` for the calls that start after the end, decision 95 of #668, a call in progress then completing, decision 98 of #668, and so it does once the detector has executed its impulse, decision 97 of #668; see [Event Detection](event-detection.md#the-maneuver-detector)) still returns +1 before the minimum epoch. A custom integrator that compares
   that value with the first g-value after the minimum epoch keeps the behaviour before 11.0.0: a false crossing at the
   minimum epoch for a positive-to-negative maneuver whose g is already negative there, and a missed negative-to-positive
@@ -232,8 +225,8 @@ With a plane change, the perigee of `CombinedManeuver` was still missed away fro
 for 5° over other orbits of this family; since 13.2.0 it is the target ([CombinedManeuver](#combinedmaneuver)).
 
 Where the burn was at the expected apsis, the change is that of rounding with RK7(8): 1e-11 m/s on the ΔV, 2e-7 m/s for
-`CombinedManeuver`, which read the mean anomaly. Velocity-Verlet fires at the end of the step that holds the crossing, not
-exactly at the apsis, so its burns move there too: by 1.8 mm/s for an apogee raised from an orbit of e = 0.48 at a step of
+`CombinedManeuver`, which read the mean anomaly. Velocity-Verlet, the integrator removed in 14.0.0, fired at the end of the step that holds the crossing, not
+exactly at the apsis, so its burns moved there too: by 1.8 mm/s for an apogee raised from an orbit of e = 0.48 at a step of
 1 s, whose apogee is then 0.5 m from its target instead of 5.2 m, and for `CombinedManeuver` on an orbit of e = 0.1 by
 0.03 m/s at 1 s and 0.5 m/s at 10 s, its ΔV then that of `PerigeeHeightManeuver` and nearer the burn of RK7(8). The
 flight-path angle at the burn is kept: the velocity stays along the motion, in the new plane for `CombinedManeuver`.
@@ -370,9 +363,7 @@ Before 13.2.0 the node was kept, and the inclination and the perigee missed inst
 
 An equatorial orbit burned only when its apogee happened to lie within 25.8° of the x axis of the frame, which stood for its
 undefined node, or of the node the perturbations gave it, sometimes hours later and with the perigee missed by kilometres; it now
-burns at its first apogee. The firing epochs of the others are unchanged. With `VVIntegrator`,
-which burns at the end of a step, the osculating perigee is off by 4 to 9 m in low Earth orbit at a step of 5 s and by 1.7 km on
-the transfer orbits, the flight-path angle at the step end being kept.
+burns at its first apogee. The firing epochs of the others are unchanged.
 
 ### PlaneAlignmentManeuver
 
@@ -393,17 +384,11 @@ positive at each crossing and at each closest approach without a crossing; the r
 
 **A target orbit that is not reached** leaves the maneuver in the plan, not executed, as an apsis never reached does: look
 for it in `PropagationSolution.Maneuvers`. Two orbits that touch without crossing count as reached when the closest approach
-is within 1e-8 of the radius, 7 cm in low Earth orbit. The closest approach is that of the integrated trajectory: with
-`VVIntegrator` at a thousandth of the period the periapsis is too high by 4e-7 to 1e-4 of the radius, so a target that touches
-the orbit there from the inside is not reached, and one that touches it from the outside is, its semi-major axis off by up to
-0.4 km about the Moon; use `RK78Integrator` for tangent orbits.
+is within 1e-8 of the radius, 7 cm in low Earth orbit. The closest approach is that of the integrated trajectory.
 
 **Precision.** `RK78Integrator` burns on the target orbit: over 880 orbits of the Earth with EGM2008 to degree 10, of the
 Moon and of Mars, of eccentricities from 0 to 0.8, the semi-major axis is that of the target within 1.3e-4 m and the
-eccentricity vector, times a, within 0.025 m in the target plane. `VVIntegrator` burns at the end of the step that
-holds the crossing, a little off the target orbit: the apsides and the eccentricity are still those of the target, within 1 m
-times a, and the semi-major axis is off by the relative distance to the target orbit there, up to 330 m in low Earth orbit
-at a step of 5 s and 1 % at e = 0.8 for a step of a thousandth of the period.
+eccentricity vector, times a, within 0.025 m in the target plane.
 
 Before 13.2.0 the burn was at an intersection of the osculating orbit with the target orbit
 ([#1066](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1066)). On a nearly circular orbit perturbed by J2 the
@@ -442,9 +427,7 @@ dt u/12 early, u = Δv/(Isp g0), 2.2 ms for the 7.3 s of 11 m/s at 300 s of Isp,
 way, `ThrustWindow.StartDate` of the executed maneuver is the ignition, which `ToOpmManeuverParameters` writes.
 
 **Precision.** `RK78Integrator` burns at the date, in whatever scale it is given, at the start and at the end of the window
-included. `VVIntegrator` burns at the first end of a step at or after the date, as for
-every maneuver, and at the end of the first step for a date at the start: up to one step late, 1 s by default (decided by S. Guillet, 2026-12-23: a burn inside the step would change the propagation). Give it a
-date on its steps, or use RK7(8). An `IIntegrator` outside the library that labels its steps in TDB seconds about the Earth is
+included. An `IIntegrator` outside the library that labels its steps in TDB seconds about the Earth is
 off by the variation of TDB − TT since the start of the segment, about 1 µs an hour at most: end the window after the last
 date, or the run throws for a date at its very end.
 
@@ -452,13 +435,11 @@ An impulse at the very end of the window is labelled no later than that end, so 
 ([#1068](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1068); before 13.2.0, about the Earth and for a window given in
 UTC or TT, 9 of 100 such reads gave the state before the burn, with both integrators).
 
-`ExecutedManeuver.Epoch`, the TDB label of the burn, is the date given with RK7(8) and for a date on a step of
-Velocity-Verlet, and a read of the solution there, or at the date in any time scale, gives the state after the burn
+`ExecutedManeuver.Epoch`, the TDB label of the burn, is the date given, and a read of the solution there, or at the date in any time scale, gives the state after the burn
 ([#1053](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1053), [#1081](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1081);
 in 13.1.0 the label was a tick, 100 ns, beside the date in about 60 % of the burns, and always at the start of the window, and
-a read at the date gave the state before the burn in about 27 % of them). Four exceptions, where the burn can be after its date
-and a read at the date before it: a burn that Velocity-Verlet makes at the end of a step, up to a step late (its steps
-count TT seconds about the Earth and TDB seconds elsewhere, and so does a date on them); a burn behind a hold that ends after
+a read at the date gave the state before the burn in about 27 % of them). Three exceptions, where the burn can be after its date
+and a read at the date before it: a burn behind a hold that ends after
 the date, up to 4 ms late (below), a hold of a number of seconds up to a date in the other scale ending up to a microsecond
 beside it over half an hour; about 2 dates in a million, in UTC, TT, TAI or GPS, which have no TDB label of the same
 tick, their burn at the nearest one; and a date more than 17 years after the start of the run or the burn before it, whose
@@ -514,8 +495,7 @@ TDB seconds elsewhere (#547), so an attitude held up to the date ends beside it 
 varies by at most 3.4 ms, 0.09 ms over three days. When that end is at the end of the propagated window or after it, the
 burn is at the end of the window ([#1085](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1085); 13.1.0 refused it), so an attitude held for the
 whole window can be followed by a burn at its end. With a second attitude between the two, the run can still refuse the burn ([#1087](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/1087)):
-end the first hold a millisecond before the end of the window. `VVIntegrator` executing a burn up to a step late moves the end of its
-hold as much: leave a step between that end and the next date.
+end the first hold a millisecond before the end of the window.
 
 ## Maneuver Plan
 

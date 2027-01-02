@@ -69,7 +69,7 @@ internal sealed class PropagatedEphemeris : IPropagatedTrajectory
     /// <remarks>
     /// <para>
     /// The floor: no read of the outputs of a propagation may change. Their stencils reach 8.55 (the 218 arcs of the 93
-    /// cases of <c>PropagatedArcsTests</c>, the outputs of <c>TlePropagator</c>, RK7(8) and Velocity-Verlet over windows of
+    /// cases of <c>PropagatedArcsTests</c>, the outputs of <c>TlePropagator</c>, RK7(8) and a fixed-step integrator over windows of
     /// 606, 663 and 3600 s; 6.1e6 reads, Linux x64, 2026-12-05), and those of any grid of one step whose first and last
     /// steps are 0.1 to 1 and 0.1 to 1.05 step 8.39: a bound of 32 leaves them unchanged, to the bit, with a margin of 3.7.
     /// </para>

@@ -50,8 +50,7 @@ public sealed record MonteCarloConfiguration
     /// </summary>
     /// <remarks>The members of the flags configuration of 10.x (<c>CelestialBodiesFactory</c>,
     /// <c>IncludeAtmosphericDrag</c>, <c>IncludeSolarRadiationPressure</c>, <c>DeltaT</c>, <c>IntegratorFactory</c>)
-    /// were removed in 11.0.0 (R07 of #668): their settings are those of this property, a configuration without an
-    /// integrator factory <see cref="Integrators.VVIntegratorOptions"/> at its <c>DeltaT</c>, the bodies of the factory
+    /// were removed in 11.0.0 (R07 of #668): their settings are those of this property, the bodies of the factory
     /// given once in <see cref="PropagationOptions.ThirdBodies"/> (a geopotential central body as the template's
     /// observer, or in <see cref="PropagationOptions.Geopotential"/>).</remarks>
     public PropagationOptions Propagation { get; init; }

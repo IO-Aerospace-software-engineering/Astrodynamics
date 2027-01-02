@@ -88,7 +88,6 @@ public class ComponentConstructionTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void EmptyTank_IsAcceptedAndItsFirstBurnThrows(string integrator)
     {
         var tank = new FuelTank("Empty", 1000.0, 0.0);
@@ -225,11 +224,10 @@ public class ComponentConstructionTests
 
     /// <summary>
     /// A spacecraft whose components have no model and no serial number propagates an impulse as one whose components
-    /// have them, bit for bit, under both integrators.
+    /// have them, bit for bit, under RK7(8).
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ComponentsWithoutModelOrSerial_PropagateAsDescribedOnes(string integrator)
     {
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
@@ -260,7 +258,7 @@ public class ComponentConstructionTests
 
     private static PropagationOptions Options(CelestialBody earth, string integrator) => new()
     {
-        Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
+        Integrator = new RK78IntegratorOptions(),
         ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
     };
 }

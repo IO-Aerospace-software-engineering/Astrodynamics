@@ -9,8 +9,7 @@ namespace IO.Astrodynamics.Propagator.Forces;
 
 /// <summary>
 /// The relativistic correction to the acceleration of a spacecraft by its central body: the Schwarzschild term of the
-/// post-Newtonian equations of motion (IERS Conventions 2010, IERS Technical Note 36, equation 10.12 with β = γ = 1; to be
-/// verified by S. Guillet).
+/// post-Newtonian equations of motion (IERS Conventions 2010, IERS Technical Note 36, equation 10.12 with β = γ = 1).
 /// </summary>
 /// <remarks>
 /// <para>

@@ -42,7 +42,7 @@ public class PropagatorStartStateTests
     public static TheoryData<string, bool> Starts => new()
     {
         { "RK7(8), window in UTC", false }, { "RK7(8), window in TDB", true },
-        { "Velocity-Verlet, window in UTC", false }, { "Velocity-Verlet, window in TDB", true }
+        { "fixed step, window in UTC", false }, { "fixed step, window in TDB", true }
     };
 
     [Theory]
@@ -63,7 +63,7 @@ public class PropagatorStartStateTests
         // Act
         var propagator = name.StartsWith("RK")
             ? new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None })
-            : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies });
+            : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies });
         var solution = propagator.Propagate();
 
         // Assert
@@ -109,15 +109,15 @@ public class PropagatorStartStateTests
         var window = new Window(startDate, startDate.AddSeconds(600.0));
         var bodies = new CelestialItem[] { _earth };
 
-        // Act: the constructor with an integrator and its forces, and the default Velocity-Verlet one
+        // Act: the adaptive and the fixed-step RK7(8)
         var propagator = start.StartsWith("RK")
             ? new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None })
-            : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies });
+            : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies });
         var solution = propagator.Propagate();
 
         // Assert against the 60-digit state of the elements. The start goes through AtEpoch (K): measured again on the
         // Kepler solver of #453; twice the worst over Linux, Windows and macOS arm64 (CI run 40413920226, 2026-10-26):
-        // 1.34e-16 and 1.93e-16 (suite 155), the same for both constructors and both time frames
+        // 1.34e-16 and 1.93e-16 (suite 155), the same for both integrators and both time frames
         var first = solution.Segments[0].Steps[0];
         var (position, velocity) = c.At(0.0).RelativeError(new StateVector(first.StartPosition, first.StartVelocity,
             _earth, Epoch, Frames.Frame.ICRF));

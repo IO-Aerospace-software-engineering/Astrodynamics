@@ -37,8 +37,6 @@ public class PropagateCommand
         VerboseOptions verbose,
         [Option("format", ValueName = CliOutput.FormatValues, Description = FormatDescriptions.Propagation)]
         string format = null,
-        [Option("integrator", ValueName = "rk78|vv", Description = "Integrator: rk78, RK7(8) at 1e-9 (default), or vv, Velocity-Verlet at 1 s")]
-        string integrator = null,
         [Option("drag", Description = "Atmospheric drag, about the Earth or Mars")]
         bool drag = false,
         [Option("srp", Description = "Solar radiation pressure")]
@@ -62,7 +60,7 @@ public class PropagateCommand
         {
             CliValues.NoMore(unexpected);
             var outputFormat = CliOutput.Format(format);
-            var settings = PropagationSettings.Read(integrator, drag, atmosphere, degree, mass, area, cd);
+            var settings = PropagationSettings.Read(drag, atmosphere, degree, mass, area, cd);
             var spacecraftId = SpacecraftId(naifId);
             try
             {
@@ -131,7 +129,6 @@ public class PropagateCommand
 
             scenario.Simulate(new PropagationOptions
             {
-                Integrator = settings.Integrator,
                 Geopotential = centerId == PlanetsAndMoons.Earth.NaifId ? Helpers.EarthGeopotential(settings.Degree) : null,
                 Atmosphere = centerId switch
                 {
@@ -279,8 +276,7 @@ public class PropagateCommand
     /// </summary>
     /// <remarks>
     /// A bare length is in metres, so that <c>7000</c> meant as kilometres started 7 km from the centre of the Earth:
-    /// RK7(8) failed at its first step with a message on its tolerances (exit code 1), and Velocity-Verlet wrote states
-    /// of 1e34 m (exit code 0). The position is the state the propagator starts from at <paramref name="start"/>, which
+    /// RK7(8) failed at its first step with a message on its tolerances (exit code 1). The position is the state the propagator starts from at <paramref name="start"/>, which
     /// <c>--begin</c> sets whatever <c>--epoch</c> says: the initial orbit in the frame of the propagation
     /// (<see cref="PropagatorBase.InertialInitialOrbit"/>, a TLE's SGP4 state at the start), a state vector given at
     /// the start as it is and any other orbit through its two-body motion to the start, as
@@ -323,7 +319,6 @@ public class PropagateCommand
 
     /// <summary>The settings of a propagation of the command, read before the kernels are loaded.</summary>
     internal sealed record PropagationSettings(
-        IntegratorOptions Integrator,
         ushort Degree,
         bool Drag,
         string AtmosphereName,
@@ -331,12 +326,6 @@ public class PropagateCommand
         double Area,
         double DragCoefficient)
     {
-        /// <summary>
-        /// The integrator without --integrator: RK7(8) at 1e-9, the library's default (choice 12 of #668: Velocity-Verlet at
-        /// 1 s before 11.0.0).
-        /// </summary>
-        internal const string DefaultIntegrator = "rk78";
-
         /// <summary>
         /// The atmosphere of the Earth without --atmosphere: NRLMSISE-00 at nominal space weather, the library's for an Earth
         /// without a model (#674; the U.S. Standard Atmosphere 1976 before 11.0.0).
@@ -352,9 +341,8 @@ public class PropagateCommand
         /// </summary>
         internal IAtmosphericModel Atmosphere => AtmosphereName == "standard" ? new EarthStandardAtmosphere() : null;
 
-        internal static PropagationSettings Read(string integrator, bool drag, string atmosphere, string degree, string mass, string area, string cd)
+        internal static PropagationSettings Read(bool drag, string atmosphere, string degree, string mass, string area, string cd)
         {
-            var integratorName = CliValues.Choice(integrator, "--integrator", "rk78", "vv") ?? DefaultIntegrator;
             var atmosphereName = CliValues.Choice(atmosphere, "--atmosphere", "nrlmsise00", "standard");
             if (atmosphereName != null && !drag)
             {
@@ -391,7 +379,6 @@ public class PropagateCommand
                 throw new CliInputException($"--cd: the drag coefficient is 0 or above, '{cd}' was given.");
             }
             return new PropagationSettings(
-                integratorName == "rk78" ? RK78IntegratorOptions.Default : new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
                 degreeValue, drag, atmosphereName ?? DefaultAtmosphere, massValue, areaValue, cdValue)
             {
                 AtmosphereExplicit = atmosphereName != null

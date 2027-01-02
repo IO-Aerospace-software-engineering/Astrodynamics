@@ -276,7 +276,7 @@ namespace ClaudeMdSamples
             // The propagator uses the geopotential model of the orbit's centre; the settings in one PropagationOptions value
             var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions
             {
-                Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) },
+                Integrator = RK78IntegratorOptions.Default,
                 ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody]
             });
             #endregion

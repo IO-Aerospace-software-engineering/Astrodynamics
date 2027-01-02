@@ -34,15 +34,15 @@ public class PropagatorTests
     #region Infrastructure Tests
 
     [Fact]
-    public void CheckSymplecticProperty()
+    public void SpecificEnergyIsConserved_OnAPointMass()
     {
-        // VV integrator should conserve energy (symplectic property).
+        // The specific energy of a point-mass orbit is constant.
         // Use a GEO orbit around Earth with no perturbations to isolate integrator behavior.
         Clock clk = new Clock("My clock", 256);
         var earth = new CelestialBody(PlanetsAndMoons.Earth);
         var orbit = new KeplerianElements(42164000.0, 0, 0, 0, 0, 0, earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, orbit, 10000.0, clk);
-        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddDays(1)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = System.Array.Empty<CelestialItem>() });
+        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddDays(1)), spc, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = System.Array.Empty<CelestialItem>() });
         var solution = propagator.Propagate();
         var energy = solution.Sample(propagator.Window, TimeSpan.FromSeconds(10.0))
             .Select(x => x.RelativeTo(earth, Aberration.None).ToStateVector().SpecificOrbitalEnergy())
@@ -59,7 +59,7 @@ public class PropagatorTests
         Clock clk = new Clock("My clock", 256);
         var orbit = new StateVector(new Vector3(6800000.0, 0, 0), new Vector3(0, 7500.0, 0), new CelestialBody(PlanetsAndMoons.Earth), TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, orbit, 10000.0, clk);
-        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(2)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
+        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(2)), spc, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
         var solution = propagator.Propagate();
         var orbitalParams = solution.GetStateVector(solution.Window.StartDate).RelativeTo(PlanetsAndMoons.EarthBody, Aberration.None) as StateVector;
         Assert.Equal(orbit, orbitalParams, TestHelpers.StateVectorComparer);
@@ -71,7 +71,7 @@ public class PropagatorTests
         Clock clk = new Clock("My clock", 256);
         var orbit = new KeplerianElements(150000000000.0, 0, 0, 0, 0, 0, Barycenters.SolarSystemBarycenter, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, orbit, 10000.0, clk);
-        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddSeconds(5)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(2.0) }, ThirdBodies = [Barycenters.SolarSystemBarycenter] });
+        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddSeconds(5)), spc, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [Barycenters.SolarSystemBarycenter] });
 
         var solution = propagator.Propagate();
         // A grid of 2 s over 5 s: 0, 2, 4 s, then the end
@@ -98,7 +98,7 @@ public class PropagatorTests
         var window = new Window(windowStart, windowEnd);
         var deltaT = TimeSpan.FromSeconds(stepSeconds);
 
-        var propagator = new Propagator.CentralBodyPropagator(window, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = deltaT }, ThirdBodies = [Barycenters.SolarSystemBarycenter] });
+        var propagator = new Propagator.CentralBodyPropagator(window, spc, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [Barycenters.SolarSystemBarycenter] });
 
         var solution = propagator.Propagate();
 
@@ -145,7 +145,7 @@ public class PropagatorTests
         var endEpoch = utcEpoch.AddHours(2);
         var propWindow = new Window(utcEpoch, endEpoch);
 
-        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
+        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
 
         var solution = propagator.Propagate();
 
@@ -174,10 +174,8 @@ public class PropagatorTests
         var deltaT = TimeSpan.FromSeconds(1.0);
         CelestialItem[] bodies = [PlanetsAndMoons.EarthBody, PlanetsAndMoons.MoonBody, Stars.SunBody];
 
-        var propagator1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = deltaT }, ThirdBodies = bodies });
+        var propagator1 = new Propagator.CentralBodyPropagator(window, spc1, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies });
 
-        var initialState = spc2.InitialOrbitalParameters.AtEpoch(window.StartDate.ToTdb()).ToStateVector()
-            .RelativeTo(earth, Aberration.None).ToStateVector();
         var forces = new List<ForceBase>();
         forces.Add(new GravitationalAcceleration(earth));
         foreach (var body in bodies.Where(b => !b.Equals(earth)))
@@ -185,7 +183,8 @@ public class PropagatorTests
             forces.Add(new ThirdBodyPerturbation(body, earth));
         }
 
-        IIntegrator integrator = new VVIntegrator(forces, deltaT, initialState);
+        var integrator = new RK78Integrator();
+        foreach (var force in forces) integrator.AddForce(force);
         var propagator2 = new Propagator.CentralBodyPropagator(window, spc2, integrator);
 
         var solution1 = propagator1.Propagate();
@@ -215,7 +214,7 @@ public class PropagatorTests
             earth, TimeSystem.Time.J2000Tdb, Frames.Frame.ICRF);
         Spacecraft spc = new Spacecraft(-1001, "MySpacecraft", 100.0, orbit, 10000.0, clk);
 
-        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(2)), spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
+        var propagator = new Propagator.CentralBodyPropagator(new Window(TimeSystem.Time.J2000Tdb, TimeSystem.Time.J2000Tdb.AddHours(2)), spc, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
 
         var solution = propagator.Propagate();
 
@@ -231,136 +230,5 @@ public class PropagatorTests
 
     #endregion
 
-    #region Conformance Case 001: LEO 24h, EGM2008 degree-10, Sun + Moon (Central-body mode)
-
-    [Fact]
-    public void Conformance001_Leo24hGrav10SunMoon_CentralBodyMode()
-    {
-        // Conformance case propagator_24h_leo_grav10_001, Velocity-Verlet with a fixed 1 s step.
-        Clock clk = new Clock("My clock", 256);
-
-        var utcEpoch = new Astrodynamics.TimeSystem.Time(2025, 8, 25, 11, 55, 44, TimeScale.UTC);
-
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, utcEpoch,
-            GeopotentialModelParameters.Egm2008(10));
-
-        var orbit = new StateVector(
-            new Vector3(5442162.5926801835, -4068949.8468206248, -13456.851447751518),
-            new Vector3(2858.1975428173836, 3809.7859312745794, 6002.1266931226886),
-            earth, utcEpoch, Frames.Frame.ICRF);
-
-        Spacecraft spc = new Spacecraft(-1001, "LEO_SAT_CB", 100.0, orbit, 10000.0, clk);
-
-        var propWindow = new Window(utcEpoch, utcEpoch.AddDays(1));
-
-        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
-
-        var solution = propagator.Propagate();
-
-        var expectedPosition = new Vector3(-5276.166249806454, 4263.287696867372, -404.56444929731526) * 1000.0;
-        var expectedVelocity = new Vector3(-2.724561254362544, -3.933752425169912, -5.983827910193672) * 1000.0;
-
-        // Against the golden of conformance-tests#25 (GMAT R2026a, EGM2008 with its GM and radius applied to the whole
-        // field, ICRF), the GM of the model in the central term (decision 18 of #457). Measured in Release with
-        // the TT time argument (#501), CI run 41268715428 (2026-11-01): 281.1 m and 317.2 mm/s on Linux, Windows and
-        // macOS arm64, nearly all the truncation of the 1 s step (2026-10-27, over the TDB seconds before #501: 281.3 m and
-        // 317.3 mm/s, the same limits). The limits are twice the worst over the three platforms, rounded up at the second
-        // significant digit.
-        const double PositionLimitMeters = 570.0;
-        const double VelocityLimitMetersPerSecond = 0.64;
-        ConformanceCaseAssert.FinalStateWithin(_output, "propagator_24h_leo_grav10_001 (Verlet 1 s)", solution, propWindow,
-            expectedPosition, expectedVelocity, PositionLimitMeters, VelocityLimitMetersPerSecond);
-    }
-
-    #endregion
-
-    #region Conformance Case 002: GEO 24h, EGM2008 degree-70, all bodies (Central-body mode)
-
-    [Fact]
-    public void Conformance002_Geo24hGrav70AllBodies_CentralBodyMode()
-    {
-        // Conformance case propagator_24h_geo_grav70_002, Velocity-Verlet with a fixed 1 s step.
-        Clock clk = new Clock("My clock", 256);
-
-        var utcEpoch = new Astrodynamics.TimeSystem.Time(2026, 2, 9, 10, 22, 58, 958, TimeScale.UTC);
-
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, utcEpoch,
-            GeopotentialModelParameters.Egm2008(70));
-
-        var orbit = new StateVector(
-            new Vector3(19283848.018390323, 37944390.563573960, -328553.51550521),
-            new Vector3(-2727.809889171343, 1386.957738048448, 52.987319351738),
-            earth, utcEpoch, Frames.Frame.ICRF);
-
-        Spacecraft spc = new Spacecraft(-1001, "GEO_SAT_CB", 3000.0, orbit, 5000.0, clk,
-            sectionalArea: 50.0, dragCoefficient: 2.2, solarRadiationCoefficient: 1.5);
-
-        var propWindow = new Window(utcEpoch, utcEpoch.AddDays(1));
-
-        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [ PlanetsAndMoons.MoonBody, Stars.SunBody, Barycenters.MercuryBarycenter, Barycenters.VenusBarycenter, Barycenters.MarsBarycenter, Barycenters.JupiterBarycenter, Barycenters.SaturnBarycenter, Barycenters.UranusBarycenter, Barycenters.NeptuneBarycenter, Barycenters.PlutoBarycenter ] });
-
-        var solution = propagator.Propagate();
-
-        var expectedPosition = new Vector3(22035.05468573585, 36415.074430780434, -382.4219127743028) * 1000.0;
-        var expectedVelocity = new Vector3(-2.6179082304622505, 1.584740386819964, 0.051260640408016526) * 1000.0;
-
-        // Against the golden of conformance-tests#25 (GMAT R2026a, EGM2008 with its GM and radius applied to the whole
-        // field, ICRF), the GM of the model in the central term (decision 18 of #457). Measured in Release with
-        // the TT time argument (#501), CI run 41268715428 (2026-11-01): 0.464 m and 0.03307 mm/s on Linux, Windows
-        // and macOS arm64. The limits are twice the worst over the three platforms, rounded up at the second significant
-        // digit. They rise with #501 from 0.79 m and 0.057 mm/s, twice the figures over the TDB seconds before it
-        // (2026-10-27: 0.3936 m and 0.02801 mm/s): the TT time argument removed the change of TDB − TT, |v|·δ, which
-        // took the RK7(8) error of the same case from 0.07059 m to 0.008324 m, and the Velocity-Verlet error grew by
-        // about as much, 0.070 m; probably the δ term had cancelled part of the error of the 1 s step (an inference from
-        // the magnitudes alone, not traced), as in GmatConformancePropagatorTests.
-        const double PositionLimitMeters = 0.93;
-        const double VelocityLimitMetersPerSecond = 6.7e-5;
-        ConformanceCaseAssert.FinalStateWithin(_output, "propagator_24h_geo_grav70_002 (Verlet 1 s)", solution, propWindow,
-            expectedPosition, expectedVelocity, PositionLimitMeters, VelocityLimitMetersPerSecond);
-    }
-
-    #endregion
-
-    #region Conformance Case 003: SSO 24h, EGM2008 degree-10, Sun + Moon (Central-body mode)
-
-    [Fact]
-    public void Conformance003_Sso24hGrav10SunMoon_CentralBodyMode()
-    {
-        // Conformance case propagator_24h_sso_grav10_003, Velocity-Verlet with a fixed 1 s step.
-        Clock clk = new Clock("My clock", 256);
-
-        var utcEpoch = new Astrodynamics.TimeSystem.Time(2025, 6, 1, 10, 30, 0, TimeScale.UTC);
-
-        var earth = new CelestialBody(PlanetsAndMoons.Earth, Frames.Frame.ICRF, utcEpoch,
-            GeopotentialModelParameters.Egm2008(10));
-
-        var orbit = new StateVector(
-            new Vector3(972.5206216644625, -260.5861151976055, 6999.012213235124) * 1000.0,
-            new Vector3(-1.9441954872554523, -7.255836338283476, 4.534910638063485e-16) * 1000.0,
-            earth, utcEpoch, Frames.Frame.ICRF);
-
-        Spacecraft spc = new Spacecraft(-1001, "SSO_SAT_CB", 100.0, orbit, 1000.0, clk);
-
-        var propWindow = new Window(utcEpoch, utcEpoch.AddDays(1));
-
-        var propagator = new Propagator.CentralBodyPropagator(propWindow, spc, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = [PlanetsAndMoons.MoonBody, Stars.SunBody] });
-
-        var solution = propagator.Propagate();
-
-        var expectedPosition = new Vector3(-608.631165932607, 1650.695661501674, -6887.695996757752) * 1000.0;
-        var expectedVelocity = new Vector3(1.9854154176234544, 7.042412295817178, 1.5158616109621321) * 1000.0;
-
-        // Against the golden of conformance-tests#25 (GMAT R2026a, EGM2008 with its GM and radius applied to the whole
-        // field, ICRF), the GM of the model in the central term (decision 18 of #457). Measured in Release with
-        // the TT time argument (#501), CI run 41268715428 (2026-11-01): 242.8 m and 254.6 mm/s on Linux, Windows and
-        // macOS arm64, nearly all the truncation of the 1 s step (2026-10-27, over the TDB seconds before #501: 243.0 m and
-        // 254.8 mm/s, the same limits). The limits are twice the worst over the three platforms, rounded up at the second
-        // significant digit.
-        const double PositionLimitMeters = 490.0;
-        const double VelocityLimitMetersPerSecond = 0.51;
-        ConformanceCaseAssert.FinalStateWithin(_output, "propagator_24h_sso_grav10_003 (Verlet 1 s)", solution, propWindow,
-            expectedPosition, expectedVelocity, PositionLimitMeters, VelocityLimitMetersPerSecond);
-    }
-
-    #endregion
+    // The conformance cases 001 to 003 against GMAT: GmatConformancePropagatorTests and RK78IntegratorTests
 }

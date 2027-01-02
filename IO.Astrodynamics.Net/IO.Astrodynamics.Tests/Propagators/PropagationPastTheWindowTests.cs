@@ -54,31 +54,28 @@ public class PropagationPastTheWindowTests
 
     /// <summary>
     /// A propagation over a window that a step of 600 s or 3 600 s does not divide integrates its window, to its end, the
-    /// steps summing to the window, both paths that build the forces (RK7(8) at 1e-12 and Velocity-Verlet at the step),
+    /// steps summing to the window, in RK7(8) at 1e-12,
     /// with the Moon and the Sun. On a85098d its output grid of 600 s ended 180 s before its end, where the Earth was held
     /// 8.75e-3 rad off: its final state was 6.9 mm from that of a propagation of 4 200 s (#626, row 1); from #626 to 11.0.0
     /// it integrated those 4 200 s, 300 s past its window; since #955 a propagation has no output step.
     /// </summary>
     [Theory]
-    [InlineData("RK", 3900.0, 600.0)]
-    [InlineData("VV", 3900.0, 600.0)]
-    [InlineData("RK", 88200.0, 3600.0)]
-    public void ToTheWindowEnd_IsThePropagationOfTheWindow(string integrator, double length, double step)
+    [InlineData(3900.0)]
+    [InlineData(88200.0)]
+    public void ToTheWindowEnd_IsThePropagationOfTheWindow(double length)
     {
         // Arrange
         var earth = Earth();
         var bodies = new CelestialItem[] { earth, PlanetsAndMoons.MoonBody, Stars.SunBody };
-        var spacecraft = NewSpacecraft(earth, integrator == "RK" ? (length < 10000.0 ? -6261 : -6263) : -6265);
+        var spacecraft = NewSpacecraft(earth, length < 10000.0 ? -6261 : -6263);
         var window = new Window(Start, Start.AddSeconds(length));
 
         // Act
-        var solution = integrator == "RK"
-            ? spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None })
-            : spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(step) }, ThirdBodies = bodies });
+        var solution = spacecraft.Propagate(window, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
 
         // Assert: the accepted steps sum to the window, the last ending at its end
         var steps = solution.Segments.SelectMany(s => s.Steps).ToArray();
-        _output.WriteLine($"MEASURE #626 {integrator} L {length} s, step {step} s: {steps.Length} steps");
+        _output.WriteLine($"MEASURE #626 L {length} s: {steps.Length} steps");
         Assert.Equal(PropagationTimeArgument.Tt.SecondsBetween(Start, Start.AddSeconds(length)), steps.Sum(s => s.StepSizeSeconds), 9);
         LabelAssert.Equal(window.EndDate.ToTdb(), solution.Window.EndDate);
     }

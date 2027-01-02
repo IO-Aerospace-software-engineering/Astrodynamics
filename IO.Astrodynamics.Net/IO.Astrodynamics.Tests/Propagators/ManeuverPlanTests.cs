@@ -64,7 +64,7 @@ public class ManeuverPlanTests
 
     private static PropagationOptions Options(CelestialBody earth, string integrator = "RK") => new()
     {
-        Integrator = integrator == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } : new RK78IntegratorOptions(),
+        Integrator = new RK78IntegratorOptions(),
         ThirdBodies = [earth], CovariancePropagation = CovariancePropagationOptions.None
     };
 
@@ -335,10 +335,8 @@ public class ManeuverPlanTests
     /// </summary>
     [Theory]
     [InlineData("Propagate", "RK")]
-    [InlineData("Propagate", "VV")]
     [InlineData("Constructor", "RK")]
     [InlineData("Reused", "RK")]
-    [InlineData("Scenario", "VV")]
     [InlineData("Batch", "RK")]
     public void Run_AManeuverNotInThePlan_Throws(string path, string integrator)
     {
@@ -361,7 +359,7 @@ public class ManeuverPlanTests
                 var scenario = new Scenario("PLAN", new IO.Astrodynamics.Mission.Mission("PLAN"), window);
                 scenario.AddCelestialItem(earth);
                 scenario.AddSpacecraft(spacecraft);
-                scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) } });
+                scenario.Simulate(new PropagationOptions { Integrator = RK78IntegratorOptions.Default });
             }),
             _ => BatchPropagator.Propagate([new PropagationTask(spacecraft, window, Options(earth, integrator))]).Results.Single().Error
         };
@@ -384,7 +382,6 @@ public class ManeuverPlanTests
     /// </summary>
     [Theory]
     [InlineData("RK")]
-    [InlineData("VV")]
     public void ThePlan_RunsAlike_OnEveryPath(string integrator)
     {
         var earth = Earth();

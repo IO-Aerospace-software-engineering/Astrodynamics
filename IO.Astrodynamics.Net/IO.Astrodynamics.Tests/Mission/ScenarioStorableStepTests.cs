@@ -22,7 +22,7 @@ namespace IO.Astrodynamics.Tests.Mission;
 
 /// <summary>
 /// <see cref="Scenario.Simulate"/> refuses a fixed step whose segment the run of a spacecraft could not store (fixed-mode
-/// RK7(8) since #768, Velocity-Verlet since #864) before anything runs (#923): the refusal came from the constructor of
+/// RK7(8) since #768) before anything runs (#923): the refusal came from the constructor of
 /// the spacecraft's <see cref="CentralBodyPropagator"/>, which the simulation reached after it had set
 /// <see cref="Scenario.IsSimulated"/> false and propagated its stars again. It now checks every spacecraft next to the
 /// mass check of #813, after its window and third-body checks and before its token, with the exception of that run, an
@@ -66,13 +66,12 @@ public class ScenarioStorableStepTests
     private static Scenario NewScenario(string name, Window window) =>
         new(name, new IO.Astrodynamics.Mission.Mission(name), window);
 
-    // The integrator of a case: a step whose segment of a day no array can hold whatever the variational equations (one
-    // tick for Velocity-Verlet, 8.64e11 steps; 1e-5 s for the fixed-step RK7(8), 8.64e9 steps), or 1e-3 s for the
+    // The integrator of a case: a step whose segment of a day no array can hold whatever the variational equations (1e-5 s,
+    // 8.64e9 steps), or 1e-3 s for the
     // fixed-step RK7(8), 8.64e7 steps, which an array holds without the variational equations (Array.MaxLength,
     // 2 147 483 591) and not with them (Array.MaxLength / 36 = 59 652 321)
-    private static IntegratorOptions Integrator(string kind) => kind switch
+    private static RK78IntegratorOptions Integrator(string kind) => kind switch
     {
-        "VV" => new VVIntegratorOptions { Step = TimeSpan.FromTicks(1) },
         "FixedRk78" => new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(1e-5) },
         "FixedRk78Variational" => new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(1e-3) },
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
@@ -97,12 +96,10 @@ public class ScenarioStorableStepTests
     /// <summary>
     /// A scenario of a star and a spacecraft given a step whose segment no array can hold is refused before anything
     /// runs, its star not propagated, with the exception of the spacecraft's run (type, parameter <c>options</c> and
-    /// message): Velocity-Verlet and the fixed-step RK7(8), with and without a covariance at the start of the window
-    /// (propagated under Auto by RK7(8) only, the run's message then counting its 36 doubles per step).
+    /// message): the fixed-step RK7(8), with and without a covariance at the start of the window
+    /// (propagated under Auto, the run's message then counting its 36 doubles per step).
     /// </summary>
     [Theory]
-    [InlineData("VV", false, "The step of 1E-07 s divides the segment of ", null)]
-    [InlineData("VV", true, "The step of 1E-07 s divides the segment of ", null)]
     [InlineData("FixedRk78", false, "The fixed step of 1E-05 s divides the segment of ",
         "at most 2147483591 steps of a segment can be stored. ")]
     [InlineData("FixedRk78", true, "The fixed step of 1E-05 s divides the segment of ",
@@ -270,7 +267,8 @@ public class ScenarioStorableStepTests
         var options = new PropagationOptions
         {
             Integrator = kind == "Adaptive" ? RK78IntegratorOptions.Default : Integrator("FixedRk78Variational"),
-            CovariancePropagation = kind == "None" ? CovariancePropagationOptions.None : null
+            CovariancePropagation = kind == "None" ? CovariancePropagationOptions.None : null,
+            CarryInitialState = kind != "AnotherEpoch"
         };
 
         // Act
@@ -359,7 +357,7 @@ public class ScenarioStorableStepTests
         scenario.AddStar(star);
         var spacecraft = NewSpacecraft();
         scenario.AddSpacecraft(spacecraft);
-        var options = new PropagationOptions { Integrator = Integrator("VV") };
+        var options = new PropagationOptions { Integrator = Integrator("FixedRk78") };
         using var source = new CancellationTokenSource();
         source.Cancel();
 
@@ -405,10 +403,9 @@ public class ScenarioStorableStepTests
 
     /// <summary>
     /// A valid scenario is unchanged: each spacecraft's solution is bit for bit that of its own run with the same options,
-    /// read every 60 s over the window (<see cref="PropagationSolution.Sample"/>, #955), under Velocity-Verlet, the fixed-step and the adaptive RK7(8), with and without a propagated covariance.
+    /// read every 60 s over the window (<see cref="PropagationSolution.Sample"/>, #955), under the fixed-step and the adaptive RK7(8), with and without a propagated covariance.
     /// </summary>
     [Theory]
-    [InlineData("VV", false)]
     [InlineData("FixedRk78", false)]
     [InlineData("FixedRk78", true)]
     [InlineData("Adaptive", true)]
@@ -425,7 +422,6 @@ public class ScenarioStorableStepTests
         {
             Integrator = kind switch
             {
-                "VV" => new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) },
                 "FixedRk78" => new RK78IntegratorOptions { FixedStep = TimeSpan.FromSeconds(10.0) },
                 _ => RK78IntegratorOptions.Default
             }
@@ -439,7 +435,7 @@ public class ScenarioStorableStepTests
         Assert.NotNull(summary);
         Assert.True(scenario.IsSimulated);
         Assert.True(star.IsPropagated);
-        Assert.Equal(covariance && kind != "VV", solution.CovariancePropagation.IsActive);
+        Assert.Equal(covariance, solution.CovariancePropagation.IsActive);
         var states = spacecraft.LastPropagation.Sample(TenMinutes, TimeSpan.FromSeconds(60.0));
         var expected = solution.Sample(TenMinutes, TimeSpan.FromSeconds(60.0));
         Assert.Equal(11, states.Count);

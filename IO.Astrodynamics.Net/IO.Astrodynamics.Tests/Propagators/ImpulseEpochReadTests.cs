@@ -47,8 +47,8 @@ public class ImpulseEpochReadTests
     private static CelestialBody Center(string name) =>
         new(name == "Earth" ? PlanetsAndMoons.Earth : PlanetsAndMoons.Moon, Frame.ICRF, new Time(2024, 12, 1, 0, 0, 0, TimeScale.TDB));
 
-    private static IntegratorOptions NewIntegrator(string name) =>
-        name == "VV" ? new VVIntegratorOptions { Step = TimeSpan.FromSeconds(5.0) } : new RK78IntegratorOptions();
+    private static RK78IntegratorOptions NewIntegrator(string name) =>
+        new RK78IntegratorOptions();
 
     // Three impulses in a chain about a point mass, the anomaly of the start moved from run to run so that the impulses
     // fall anywhere in a tick
@@ -140,9 +140,7 @@ public class ImpulseEpochReadTests
 
     [Theory]
     [InlineData("Earth", "RK78")]
-    [InlineData("Earth", "VV")]
     [InlineData("Moon", "RK78")]
-    [InlineData("Moon", "VV")]
     public void ARead_AtTheEpochOfAnImpulse_IsTheStateAfterIt_InEveryScale(string body, string integrator)
     {
         // Arrange
@@ -312,10 +310,6 @@ public class ImpulseEpochReadTests
     [InlineData("RK78", 0.25)]
     [InlineData("RK78", 0.75)]
     [InlineData("RK78", 1.3)]
-    [InlineData("VV", -0.3)]
-    [InlineData("VV", 0.25)]
-    [InlineData("VV", 0.75)]
-    [InlineData("VV", 1.3)]
     public void AnImpulseAroundALeapSecond_IsReadAfterIt_InEveryScaleThatHoldsIt(string integrator, double secondsFromTheLeapSecond)
     {
         // Arrange: 23:59:60 UTC of the eve is 00:00:33 TAI of 2009-01-01, 34 s of 2012-07-01, 35 s of 2015-07-01, 36 s of
@@ -374,15 +368,23 @@ public class ImpulseEpochReadTests
     [Fact]
     public void AnImpulseAtTheEndOfTheWindow_IsReadAfterIt_InEveryScale()
     {
-        // Arrange: Velocity-Verlet fires at a step end, a whole number of steps of 5 s from the start
+        // Arrange: a window that ends at the date of its impulse, given in TDB (that instant) or in UTC (at most a tick from it)
         var center = Center("Earth");
         int fallingBefore = 0, endsOnTheImpulse = 0;
         for (int run = 0; run < Runs; run++)
         {
             var start = StartOf(run);
-            var (_, whole) = Propagate(center, "VV", start, TimeSpan.FromHours(3.0), run);
-            double steps = System.Math.Round((whole.Maneuvers[0].Epoch - start.ToTdb()).TotalSeconds / 5.0);
-            var (_, solution) = Propagate(center, "VV", start, TimeSpan.FromSeconds(5.0 * steps), run);
+            if (run % 2 == 0)
+                start = start.ToTdb();
+            var length = TimeSpan.FromSeconds(5400.0 + 7.3 * run);
+            var end = start + length;
+            int id = Interlocked.Decrement(ref _nextId);
+            var spacecraft = new Spacecraft(id, "IR" + -id, 500.0,
+                new KeplerianElements(7000e3, 0.01, 0.9, 0.2, 0.3, 3.0 + 0.03 * run, center, start, Frame.ICRF));
+            var tank = spacecraft.AddFuelTank(new FuelTank("ft", 400.0, 400.0));
+            spacecraft.AddEngine(new Engine("eng", 220.0, 1.0, tank));
+            spacecraft.SetManeuvers(new DeltaVManeuver(end, new Vector3(0.0, 20.0, 0.0), DeltaVAxes.Rtn));
+            var solution = spacecraft.Propagate(new Window(start, length), new PropagationOptions { CovariancePropagation = CovariancePropagationOptions.None });
             var impulse = Assert.Single(solution.Maneuvers);
             Assert.True(solution.Segments[^1].DurationSeconds <= PropagationSolution.EpochTick);
 
@@ -392,7 +394,6 @@ public class ImpulseEpochReadTests
             // Assert
             AssertAfter(solution, impulse, expected, "TDB");
             var epochs = Scales.Select(scale => impulse.Epoch.ConvertTo(scale)).ToList();
-            var end = start + TimeSpan.FromSeconds(5.0 * steps);
             Assert.True(System.Math.Abs((end - impulse.Epoch).Ticks) <= 1);
             if (end == impulse.Epoch)
             {

@@ -27,7 +27,7 @@ namespace IO.Astrodynamics.Tests.OrbitalParameters;
 /// 60 digits, on the ellipse and the hyperbola, at the edges of both branches, below one turn and beyond it, and
 /// through the public paths that solve it: the eccentric and true anomalies, the true longitude and the state of
 /// <see cref="KeplerianElements"/> given by M, at their epoch through <c>AtEpoch</c>, the first state of a propagation
-/// by RK7(8) and by Velocity-Verlet, and the eccentric anomaly of a <see cref="StateVector"/> and of
+/// by RK7(8), and the eccentric anomaly of a <see cref="StateVector"/> and of
 /// <see cref="EquinoctialElements"/>; its exact points, its guard, its cap and the mean anomalies too large for one
 /// reduction.
 /// </summary>
@@ -198,8 +198,8 @@ public class KeplerEquationTests
         var states = Reference.Value.States;
 
         // Act: the state of the elements given by M; then at their own epoch (AtEpoch builds the elements from M alone); at
-        // their epoch; and the first state of a propagation from the elements, by RK7(8) and by Velocity-Verlet (both go
-        // through AtEpoch)
+        // their epoch; and the first state of a propagation from the elements (which goes through
+        // AtEpoch)
         double worstPosition = 0.0, worstVelocity = 0.0;
         foreach (var c in states)
         {
@@ -208,8 +208,7 @@ public class KeplerEquationTests
             {
                 Path("AtEpoch", FromMeanAnomaly(c, earth).AtEpoch(Epoch).ToStateVector()),
                 Path("ToStateVector(epoch)", FromMeanAnomaly(c, earth).ToStateVector(Epoch)),
-                FirstState("RK7(8)", FromMeanAnomaly(c, earth), true),
-                FirstState("Velocity-Verlet", FromMeanAnomaly(c, earth), false)
+                FirstState("RK7(8)", FromMeanAnomaly(c, earth))
             };
             var (position, velocity) = RelativeErrors(state, c);
             worstPosition = System.Math.Max(worstPosition, position / c.PositionFloor);
@@ -684,23 +683,21 @@ public class KeplerEquationTests
         (path, state.Position, state.Velocity);
 
     // The first state of a 60 s propagation of a spacecraft whose initial orbit is the elements
-    private static (string, Vector3, Vector3) FirstState(string path, KeplerianElements elements, bool rk78)
+    private static (string, Vector3, Vector3) FirstState(string path, KeplerianElements elements)
     {
-        var propagator = Propagator(elements, rk78);
+        var propagator = Propagator(elements);
         var first = propagator.Propagate().Segments[0].Steps[0];
         return (path, first.StartPosition, first.StartVelocity);
     }
 
-    // A 60 s propagation, by RK7(8) or by Velocity-Verlet, of a spacecraft whose initial orbit is the elements
-    private static CentralBodyPropagator Propagator(KeplerianElements elements, bool rk78)
+    // A 60 s propagation of a spacecraft whose initial orbit is the elements
+    private static CentralBodyPropagator Propagator(KeplerianElements elements)
     {
         var spacecraft = new Spacecraft(-1453, "KEPLER1453", 100.0, elements, 1000.0,
             new Clock("kepler1453", 65536));
         var window = new Window(Epoch, Epoch.AddSeconds(60.0));
         var bodies = new CelestialItem[] { (CelestialBody)elements.Observer };
-        return rk78
-            ? new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None })
-            : new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = bodies });
+        return new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-12, RelativeTolerance = 1e-12 }, ThirdBodies = bodies, CovariancePropagation = CovariancePropagationOptions.None });
     }
 
     // The errors of the position and of the velocity relative to the state at 60 digits

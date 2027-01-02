@@ -433,8 +433,6 @@ public partial class ConjunctionAssessmentTests
         {
             case "Rk78":
                 return spacecraft.Propagate(window, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = CovariancePropagationOptions.None });
-            case "VelocityVerlet":
-                return spacecraft.Propagate(window, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(10.0) }, ThirdBodies = new CelestialItem[] { earth } });
             case "CentralBodyPropagator":
             {
                 var propagator = new CentralBodyPropagator(window, spacecraft, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = new CelestialItem[] { earth }, CovariancePropagation = CovariancePropagationOptions.None });
@@ -468,7 +466,7 @@ public partial class ConjunctionAssessmentTests
 
     public static IEnumerable<object[]> ForeignTrajectoryRows()
     {
-        foreach (var producer in new[] { "Rk78", "VelocityVerlet", "CentralBodyPropagator", "Builder", "Batch", "Tle" })
+        foreach (var producer in new[] { "Rk78", "CentralBodyPropagator", "Builder", "Batch", "Tle" })
         {
             foreach (var pairing in new[] { "foreignProtected", "foreignSecondary", "swapped", "sameNaifIdProtected", "sameNaifIdSecondary" })
             {

@@ -159,7 +159,7 @@ internal static class FieldOfViewKernels
 
 /// <summary>
 /// The trajectory of <c>InstrumentTests.FindWindowInFieldOfView</c> (a 6 800 km circular equatorial LEO from
-/// 676555199.9846829 TDB, 6 448 s, Velocity-Verlet at 1 s, ICRF, constant attitude), propagated once for the class with
+/// 676555199.9846829 TDB, 6 448 s, ICRF, constant attitude), propagated once for the class with
 /// the 22 instruments of the design of #515 (§10), two crossed by the Lagrange point L1 and two by a star, and a spacecraft
 /// target on a 7 000 km orbit, their kernels written by the library and loaded, and the same trajectories as kernel-backed
 /// spacecraft read from those kernels. The star, at 1 pc without proper motion, has its SPK too (Star.WriteEphemeris), over
@@ -204,7 +204,8 @@ public sealed class PropagatedFieldOfViewCase : IDisposable
             new Vector3(7546.0 * System.Math.Sin(0.6), 7546.0 * System.Math.Cos(-0.6), 0.0), Earth, Start, Frames.Frame.ICRF);
         PropagatedTarget = new Spacecraft(TargetId, "FOV5152", 1000.0, targetOrbit, 3000.0, new Clock("FOV5152_CLK", 65536));
         scenario.AddSpacecraft(PropagatedTarget);
-        scenario.Simulate(new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }});
+        // Far below what the searches are compared to: the kernels, read between their nodes, follow the solution
+        scenario.Simulate(new PropagationOptions { Integrator = new RK78IntegratorOptions { AbsoluteTolerance = 1e-13, RelativeTolerance = 1e-13 } });
 
         // Loaded for the tests of the class, unloaded by Dispose (#944), and here if the star's SPK fails, which xUnit
         // does not follow with Dispose
@@ -580,6 +581,10 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
     /// (0.76 mm at most, the velocity times that tick); gftfov on the new kernels does not move at 1e-7 s, the managed
     /// search on them moves at the grazing end of 802 ELLIPSOID LT from 2.2e-6 s to 6.70e-6 s (the same search on an SPK at
     /// a 60 s step, millimetres off, moves its start by 9e-6 s and leaves its end), so that row takes twice the new figure.
+    /// Measured again in 14.0.0 (Linux x64), the trajectory that of RK7(8) at 1e-13 where it was that of Velocity-Verlet at
+    /// 1 s, 10 m from it: 801 ELLIPSOID LT, now 13.4 s long where it was 10.8 s, 2.89e-4 / 6.77e-4 s, 802 ELLIPSOID LT
+    /// 9.2e-6 / 7.6e-6 s, LT+S 2.36e-4 / 2.37e-4 s. The same search on the kernels that gftfov reads is as far from it: one
+    /// double of ET (1.2e-7 s), 0.9 mm along the orbit, is what these grazing edges amount to. LT+S takes twice the new figure.
     /// </summary>
     [Theory]
     [InlineData("801 399 POINT NONE", 0, PropagatedLimit, KernelLimit)]
@@ -588,7 +593,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
     [InlineData("801 399 ELLIPSOID LT+S", 0, PropagatedLimit, KernelLimit)]
     [InlineData("802 399 ELLIPSOID NONE", 2, PropagatedLimit, KernelLimit)]
     [InlineData("802 399 ELLIPSOID LT", 1, 1.4e-5, 1.4e-5)]
-    [InlineData("802 399 ELLIPSOID LT+S", 2, 1.8e-4, 3.5e-4)]
+    [InlineData("802 399 ELLIPSOID LT+S", 2, 4.8e-4, 4.8e-4)]
     [InlineData("802 399 POINT LT", 0, PropagatedLimit, KernelLimit)]
     public void Grazing_MatchesGftfov(string key, int count, double propagatedLimit, double kernelLimit)
     {
@@ -602,7 +607,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
     }
 
     /// <summary>
-    /// Events shorter than the step (choice 12), on purpose: at 60 s the managed search finds 801's window of 10.8 s and
+    /// Events shorter than the step (choice 12), on purpose: at 60 s the managed search finds 801's window of 13.4 s and
     /// 802's gap of 24.8 s, which gftfov finds at 1 s only; the two public paths differ with this step, as documented. The
     /// limits are those of the rows of <see cref="Grazing_MatchesGftfov"/>.
     /// </summary>
@@ -616,7 +621,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
         Assert.Empty(_case.Gftfov(801, "399", ShapeType.Ellipsoid, Aberration.LT, Step));
         var fine = _case.Gftfov(801, "399", ShapeType.Ellipsoid, Aberration.LT, ShortStep);
         Assert.Single(fine);
-        Assert.InRange((fine[0].EndDate - fine[0].StartDate).TotalSeconds, 10.0, 11.0);
+        Assert.InRange((fine[0].EndDate - fine[0].StartDate).TotalSeconds, 13.0, 14.0);
         Assert.True(FieldOfViewKernels.WorstEdge(grazing, fine) < 4.4e-4);
 
         var gap = _case.PropagatedInstrument(802).FindFieldOfViewWindows(_case.SearchWindow, earth, new FieldOfViewSearchOptions { Step = Step, TargetShape = ShapeType.Ellipsoid, TargetFrame = itrf })
@@ -1079,7 +1084,7 @@ public class FieldOfViewSearchTests : IClassFixture<PropagatedFieldOfViewCase>
                 number = 795;
             }
 
-            spacecraft.Propagate(propagation, new PropagationOptions { Integrator = new VVIntegratorOptions { Step = TimeSpan.FromSeconds(1.0) }, ThirdBodies = bodies });
+            spacecraft.Propagate(propagation, new PropagationOptions { Integrator = RK78IntegratorOptions.Default, ThirdBodies = bodies });
             var inst = spacecraft.Instruments.First(x => x.NaifId == id * 1000 - number);
             return (spacecraft, () => inst.FindFieldOfViewWindows(window, target, new FieldOfViewSearchOptions { Step = Step, Aberration = Aberration.LtS, TargetShape = targetShape, TargetFrame = itrf }).ToArray());
         }

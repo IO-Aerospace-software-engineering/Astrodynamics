@@ -57,9 +57,8 @@ public partial class CentralBodyPropagator
         /// state is used as in a run without the option: the option is off, the orbit is a TLE, which SGP4 gives at any date,
         /// or the state is given at the start of the window.
         /// </summary>
-        /// <exception cref="NotSupportedException">The state is after the start of the window, so a part of the propagation
-        /// goes back in time, and the integrator is not RK7(8).</exception>
-        /// <exception cref="ArgumentException">The same, with a process noise, naming <c>options</c>.</exception>
+        /// <exception cref="ArgumentException">The state is after the start of the window, so a part of the propagation goes
+        /// back in time, and the options hold a process noise, naming <c>options</c>.</exception>
         internal static CarriedState For(in Window window, Spacecraft spacecraft, PropagationOptions options,
             IEnumerable<CelestialItem> scenarioBodies, PropagationCacheScope caches)
         {
@@ -78,7 +77,6 @@ public partial class CentralBodyPropagator
 
             if (epoch > start)
             {
-                RequireBackwardIntegrator(options);
                 RequireNoProcessNoise(options);
             }
 
