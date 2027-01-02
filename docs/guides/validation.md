@@ -1021,7 +1021,7 @@ Jupiter give the same probability within 1.4e-9. On an open orbit, which NASA's 
 **With one uncertainty hidden** (`UnknownUncertaintySearchTests`, 2027-01-02): with one covariance only, the probability is a maximum over the length and the direction of the uncertainty that is not known, and a
 search can miss it. Each of the 53 encounters was computed with either covariance hidden, 106 searches, and each maximum
 compared with a reading of every length and every date around it: none is more than
-2.5 % below. The eight hardest run with every change of the code, the 106 before each release. On the published case of Omitron,
+2.5 % below. The four that the first search missed are read again with every change of the code, the 106 before each release. On the published case of Omitron,
 the other object turning with the orbit gives 3.1696e-5 for 3.1441e-5 by the formula of Frisbee; an independent computation
 gives the two (`tools/collision_probability/unknown_line_reference.py`).
 

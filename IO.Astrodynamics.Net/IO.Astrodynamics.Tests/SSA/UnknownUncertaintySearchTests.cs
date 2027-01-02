@@ -84,26 +84,33 @@ public class UnknownUncertaintySearchTests
         }
     }
 
-    private void Compare(IEnumerable<Hidden> encounters)
+    private void Compare(IReadOnlyCollection<Hidden> encounters)
     {
-        var results = new ConcurrentBag<(double Gap, double Again, string Line)>();
+        var results = new ConcurrentBag<(double Gap, string Line)>();
         Parallel.ForEach(encounters, new ParallelOptions { MaxDegreeOfParallelism = System.Math.Min(4, Environment.ProcessorCount) }, encounter =>
         {
             double value = encounter.Search();
             var top = encounter.Densely();
-            // A greater one found elsewhere leaves the value as it is when it could still be exceeded
-            double again = encounter.Search(0.99 * value);
             double gap = value / top.Value - 1.0;
-            results.Add((gap, again / value, string.Create(CultureInfo.InvariantCulture,
-                $"{encounter.Id}: {value:E4}, {gap:P2} from the dense reading at {top.Seconds:F0} s and {top.Length:F2}; {again / value:F4} with a floor just below")));
+            results.Add((gap, string.Create(CultureInfo.InvariantCulture,
+                $"{encounter.Id}: {value:E4}, {gap:P2} from the dense reading at {top.Seconds:F0} s and {top.Length:F2}")));
         });
-        foreach (var (_, _, line) in results.OrderBy(result => result.Gap))
+        foreach (var (_, line) in results.OrderBy(result => result.Gap))
         {
             _output.WriteLine(line);
         }
 
-        Assert.All(results, result => Assert.True(result.Gap > -0.03 && result.Again >= 0.99, result.Line));
+        Assert.Equal(encounters.Count, results.Count);
+        Assert.All(results, result => Assert.True(result.Gap > -0.03, result.Line));
     }
+
+    // A greater one found elsewhere leaves the value as it is when it could still be exceeded
+    private static void CompareWithAFloorJustBelow(IReadOnlyCollection<Hidden> encounters) =>
+        Parallel.ForEach(encounters, new ParallelOptions { MaxDegreeOfParallelism = System.Math.Min(4, Environment.ProcessorCount) }, encounter =>
+        {
+            double value = encounter.Search(), again = encounter.Search(0.99 * value);
+            Assert.True(again >= 0.99 * value, $"{encounter.Id}: {again:E4} for {value:E4}");
+        });
 
     // Those that the search is the hardest on: the four that the first one missed, by 11 to 43 %, which trusted an estimate (#1137), and
     // the four that are the highest above their grid at the distances, by 1.36 to 1.70 times
@@ -119,16 +126,25 @@ public class UnknownUncertaintySearchTests
         "000025994_conj_000026980_20220928_223445_20220924_220647/1"
     ];
 
+    private static List<Hidden> TheHardest(int first, int count)
+    {
+        var ids = Hardest.Skip(first).Take(count).ToList();
+        var encounters = Encounters().Where(encounter => ids.Contains(encounter.Id)).ToList();
+        Assert.Equal(count, encounters.Count);
+        return encounters;
+    }
+
     /// <summary>
-    /// The encounters of NASA that the search is the hardest on.
+    /// The four encounters of NASA that a search on an estimate missed; all of them are in the long validation.
     /// </summary>
     [Fact]
-    public void TheHardestEncountersOfNasa_TheGreatestProbabilityIsTheTopOfEveryLine()
-    {
-        var encounters = Encounters().Where(encounter => Hardest.Contains(encounter.Id)).ToList();
-        Assert.Equal(Hardest.Length, encounters.Count);
-        Compare(encounters);
-    }
+    public void TheHardestEncountersOfNasa_TheGreatestProbabilityIsTheTopOfEveryLine() => Compare(TheHardest(0, 4));
+
+    /// <summary>
+    /// The four that are the highest above their grid are not given up for a floor just below them.
+    /// </summary>
+    [Fact]
+    public void TheHighestAboveTheirGrid_AreNotGivenUp() => CompareWithAFloorJustBelow(TheHardest(4, 4));
 
     /// <summary>
     /// Searches at the same time, each with a floor of its own: each one gives what it gives alone.
@@ -173,5 +189,10 @@ public class UnknownUncertaintySearchTests
     /// </summary>
     [LongValidationFact]
     [Trait("Category", "LongValidation")]
-    public void TheEncountersOfNasa_TheGreatestProbabilityIsTheTopOfEveryLine() => Compare(Encounters());
+    public void TheEncountersOfNasa_TheGreatestProbabilityIsTheTopOfEveryLine()
+    {
+        var encounters = Encounters().ToList();
+        Compare(encounters);
+        CompareWithAFloorJustBelow(encounters);
+    }
 }

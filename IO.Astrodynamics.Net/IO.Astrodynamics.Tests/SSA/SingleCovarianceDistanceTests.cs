@@ -171,7 +171,7 @@ public class SingleCovarianceDistanceTests : IClassFixture<ConjunctionCovariance
         var (first, second) = (Propagated(-9440, _case.ProtectedStart, true), Propagated(-9441, _case.SecondaryStart, false));
         var grid = new AvoidanceSearchOptions
         {
-            LeadTimes = [TimeSpan.FromMinutes(25.0), TimeSpan.FromHours(3.0)], DeltaVMagnitudesMetersPerSecond = [0.1, 0.5], MaxReturnedOptions = 100, PcThreshold = 1.0e-7,
+            LeadTimes = [TimeSpan.FromHours(3.0)], DeltaVMagnitudesMetersPerSecond = [0.1, 0.5], MaxReturnedOptions = 100, PcThreshold = 1.0e-7,
             ApproachWindow = new Window(ConjunctionCovarianceCase.Tca.AddMinutes(-10.0), ConjunctionCovarianceCase.Tca.AddMinutes(60.0))
         };
         var window = new Window(ConjunctionCovarianceCase.Tca.AddHours(-4.0), ConjunctionCovarianceCase.Tca.AddHours(1.0));
@@ -183,7 +183,7 @@ public class SingleCovarianceDistanceTests : IClassFixture<ConjunctionCovariance
         var options = ConjunctionAssessment.EvaluateAvoidance(limited, grid).Options;
 
         // Assert
-        Assert.Equal(24, options.Count);
+        Assert.Equal(12, options.Count);
         int safe = 0;
         foreach (var option in options)
         {

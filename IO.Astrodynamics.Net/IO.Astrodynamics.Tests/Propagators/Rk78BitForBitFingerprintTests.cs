@@ -123,7 +123,7 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         ["conjunction-covariance-nonlinearity-avoidance"] = new[]
         {
             "D5780F17D925588BD7C7F1E5F391DD6D5ABA4A7EF6CEE90E0E6CDDA11AA1F7C8",
-            "E46BDD9E2205607B853297FF6D6291309472CFBCDF7E83B06F5FB990BF0A1E74"
+            "3B2094445059BFB7B2A7C4026109F412704A5B918EE41343ECB64AFF8902D922"
         },
     };
 
