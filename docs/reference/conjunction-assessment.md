@@ -278,6 +278,41 @@ On fast encounters whose along-track spread bends with the orbit, 24 to 72 h aft
 ν = 0.16, the library is within 1.2 % of the Monte Carlo (six encounters, 8.6 km/s), and with drag and
 EGM2008 8×8 over 72 h, the secondary propagated with every force, within its 99 % interval (four encounters).
 
+## The error of the air that two objects share
+
+Two objects in low orbit are braked by the same air, so the error of its density is one error for the two, not two independent ones
+([why the probability goes up or down](../guides/shared-air-density.md)). Since 14.0.0
+([PR #1142](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/pull/1142)) every probability counts it once, when each of the two
+states carries it ([`StateVector.AtmosphereError`](state-vector.md#the-error-of-the-air)): a state read in an alert that gives it, or given by a
+[propagation](covariance-propagation.md#the-density-of-the-air) that is told how well the density is known. There is no option.
+
+With γ₁ and γ₂ the displacements of the two objects by one standard deviation of the density, each part of its covariance, the covariance of the
+relative state is
+
+    P = (P₁ − γ₁γ₁ᵀ) + (P₂ − γ₂γ₂ᵀ) + (γ₂ − γ₁)(γ₂ − γ₁)ᵀ = P₁ + P₂ − γ₁γ₂ᵀ − γ₂γ₁ᵀ
+
+the correction of S. Casali, D. Hall, D. Snow, M. Hejduk, L. Johnson, B. Skrehart and L. Baars, *Effect of Cross-Correlation of Orbital Error on
+Probability of Collision Determination*, AAS 18-272, 2018 (to be verified by S. Guillet), which NASA applies. The library computes the first form,
+a sum of squares: no rounding makes it negative.
+
+| Where | What is done |
+|-------|--------------|
+| `CollisionProbability.Of`, `CollisionProbability.Foster2D`, `ConjunctionAssessment`, `Cdm.ToEncounter` | Counted once |
+| `CollisionProbability.FrisbeeMax` (one covariance unknown) | Left out of the covariance known: nothing says that the other object does not have the same error |
+| `CollisionProbability.ScaledMax` | Counted once, and reduced with the sigmas of each object |
+| `ConjunctionAssessment.EvaluateAvoidance` | Carried through each burn, then counted once |
+
+`EncounterState.CommonAtmosphereError` says what was done of it:
+
+| `CommonAtmosphereError` | Meaning |
+|-------------------------|---------|
+| `Counted` | Known for the two objects, and counted once |
+| `None` | Known to be none: the air moves one of the two by nothing, or they fly in two atmospheres |
+| `NotKnown` | Not known for one of the two at least: errors taken as independent, the sum of the two covariances |
+
+Checked against the program of NASA on its 53 real encounters, and against collisions counted one by one about the Earth and Mars
+([Validation](../guides/validation.md#the-air-that-two-objects-share)).
+
 ## ConjunctionAssessment Methods
 
 | Method | Description |
@@ -427,6 +462,7 @@ The four shortcuts, `AnalysisOptions`, `Search` and `ToString` are R17 and R18 o
 | `RelativeState` | `RelativeState` | Relative position and velocity |
 | `CombinedCovarianceRtn` | `Matrix` | Combined 6x6 covariance in the protected object's RTN frame |
 | `QualityFlags` | `EncounterQualityFlags` | Covariance and applicability warnings |
+| `CommonAtmosphereError` | `CommonAtmosphereError` | Whether the error of the air density that the two objects share was counted once, [above](#the-error-of-the-air-that-two-objects-share). Since 14.0.0 |
 | `ProtectedCovariance` / `SecondaryCovariance` | `ParticipantCovariance` | Source of the covariance (`CovarianceSource`), age, `ProcessNoiseApplied`, `NonlinearityIndex` |
 | `ProtectedTrajectory` / `SecondaryTrajectory` | `TrajectorySource` | How the trajectory of the participant was computed: `Propagated` (a solution, the solution of the spacecraft's last propagation, or the tables given to `AddPropagatedStates`), `TwoBody` (the initial orbital parameters of a spacecraft without a trajectory), `Sgp4` (a TLE that no numerical propagation published a solution for), `Kernel` (a kernel-backed spacecraft, or an object that is not a spacecraft) |
 
@@ -441,6 +477,7 @@ The ages of the covariances are `ProtectedCovariance.Age` and `SecondaryCovarian
 | `Age` | `TimeSpan?` | Time between the epoch of the covariance used and TCA: zero when it was available at, or propagated to, TCA, null when there is none |
 | `ProcessNoiseApplied` | `bool` | For a propagated covariance, whether a process noise was added |
 | `NonlinearityIndex` | `double?` | For a propagated covariance, ν at TCA (dimensionless); null otherwise or when not computed |
+| `AtmosphereError` | `AtmosphereError` | The part of the covariance that comes from the density of the air, along the RTN axes of the object at TCA; null when it is not known. Since 14.0.0 |
 
 ## RelativeState
 

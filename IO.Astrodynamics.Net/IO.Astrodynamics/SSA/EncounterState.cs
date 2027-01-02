@@ -70,7 +70,8 @@ public sealed class EncounterState
 
     /// <summary>
     /// Gets the combined 6x6 relative covariance expressed in the encounter RTN frame: a copy of the one the state holds,
-    /// which the constructor copied too, so that a term set on the matrix given or returned does not reach it (#722).
+    /// which the constructor copied too, so that a term set on the matrix given or returned does not reach it (#722). What the two
+    /// objects share is counted once in it (<see cref="CommonAtmosphereError"/>).
     /// </summary>
     public Matrix CombinedCovarianceRtn => _combinedCovarianceRtn.Copy();
 
@@ -92,6 +93,13 @@ public sealed class EncounterState
     /// <see cref="ProtectedCovariance"/>.
     /// </summary>
     public ParticipantCovariance SecondaryCovariance { get; }
+
+    /// <summary>
+    /// Gets what the probability does of the error of the density of the air, which two objects of one atmosphere share: counted once,
+    /// known to be none, or not known. What is known of each object is in <see cref="ProtectedCovariance"/> and
+    /// <see cref="SecondaryCovariance"/> (<see cref="ParticipantCovariance.AtmosphereError"/>).
+    /// </summary>
+    public CommonAtmosphereError CommonAtmosphereError { get; internal init; }
 
     /// <summary>
     /// Gets how the trajectory of the protected object was computed: propagated (a solution, or the states a numerical

@@ -27,10 +27,16 @@ internal sealed class NasaEncounter(Dictionary<string, string> cells)
     public string Id => cells["Id"];
     public string Name1 => cells["Name1"];
     public string Name2 => cells["Name2"];
+    public string Cell(string key) => cells[key];
     public double this[string key] => double.Parse(cells[key], CultureInfo.InvariantCulture);
 
+    /// <summary>The comments of NASA's message that say, of each object, how well the density of the air is known and what it moves, and the
+    /// expected number of collisions of NASA's program with them (<c>density.csv</c>).</summary>
+    private static readonly string[] Density = ["Sigma", "G_R_m", "G_T_m", "G_N_m", "H_R_mps", "H_T_mps", "H_N_mps"];
+
     /// <summary>A message in the text form, with the numbers of NASA's.</summary>
-    public string Message()
+    /// <param name="density">The density of the air of each object, null for a message without it.</param>
+    public string Message(NasaEncounter density = null)
     {
         var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"""
             CCSDS_CDM_VERS = 1.0
@@ -59,6 +65,17 @@ internal sealed class NasaEncounter(Dictionary<string, string> cells)
             foreach (var (key, unit) in new[] { ("CD_AREA_OVER_MASS", "m**2/kg"), ("SEDR", "W/kg") }.Where(p => cells[$"{p.Item1}{k}"].Length > 0))
             {
                 text.Append(CultureInfo.InvariantCulture, $"{key} = {cells[$"{key}{k}"]} [{unit}]\n");
+            }
+
+            if (density is not null)
+            {
+                var values = Density.Select(key => density.Cell($"{key}{k}")).ToArray();
+                text.Append(CultureInfo.InvariantCulture, $"""
+                    COMMENT DCP Density Forecast Uncertainty = {values[0]}
+                    COMMENT DCP Sensitivity Vector RTN Pos = {values[1]} {values[2]} {values[3]} [m]
+                    COMMENT DCP Sensitivity Vector RTN Vel = {values[4]} {values[5]} {values[6]} [m/sec]
+
+                    """);
             }
 
             for (int i = 0; i < 6; i++)

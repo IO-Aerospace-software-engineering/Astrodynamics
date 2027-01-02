@@ -15,6 +15,13 @@ One line for each encounter of `encounters.csv`:
 | `ViolationsPc2D` | 0 where NASA finds the 2D method usable |
 | `CD_AREA_OVER_MASS`, `SEDR` and the state and covariance of each object (`1`, `2`) | The keywords of the message, in its units: m²/kg, W/kg, km and km/s in EME2000, m², m²/s and m²/s² in RTN |
 
+`density.csv` is written by `tools/nasa_encounters/extract_density.py`, a line for each of the 53 encounters:
+
+| Columns | Content |
+|---|---|
+| `Nc3D`, `Nc3D_Shared` | What NASA's program `Pc3D_Hall` gives without and with its correction of the error of the air density that the two objects share, 1001 dates (run by us; the published `Nc3D` is with 101) |
+| `Sigma`, `G_R_m` to `G_N_m`, `H_R_mps` to `H_N_mps` of each object (`1`, `2`) | The comments `DCP` of the message: the relative error of the forecast density, and what it moves of the position and of the velocity |
+
 `messages.csv` and `alfano.csv` are read by `NasaCasesTests` and written by `tools/nasa_encounters/extract_cases.py` from the encounters of the
 unit tests of the same tools. `messages.csv` has the columns above for eight operational messages, `Nc3D` computed with NASA's program where it
 is not published. `alfano.csv` has the twelve encounters of S. Alfano, "Satellite Conjunction Monte Carlo Analysis", AAS 09-233 (2009):

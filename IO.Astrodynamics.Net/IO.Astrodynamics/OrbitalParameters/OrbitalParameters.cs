@@ -1411,7 +1411,8 @@ public abstract class OrbitalParameters : IEquatable<OrbitalParameters>
             transformedCovariance = Matrix.TransformCovarianceWithJacobian(sourceSv.Covariance.Value, jacobian);
         }
 
-        return new StateVector(newPos, newVel, Observer, Epoch, frame, transformedCovariance);
+        // What the density of the air moves is along the RTN axes, which no change of frame turns
+        return new StateVector(newPos, newVel, Observer, Epoch, frame, transformedCovariance, sourceSv.AtmosphereError);
     }
 
     /// <summary>

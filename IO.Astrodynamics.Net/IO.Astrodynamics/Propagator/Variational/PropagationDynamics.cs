@@ -272,18 +272,21 @@ internal sealed class PropagationDynamics
     /// <param name="covariance">P, 36 values.</param>
     /// <param name="restartState">True for the state a run restarts from at <paramref name="t"/>
     /// (<see cref="RestartStateAt"/>) and the covariance of the same shortened step (#961, D5; #970, D3).</param>
+    /// <param name="displacement">What one sigma of the density of the air moves of the state
+    /// (<see cref="CovarianceModel.AtmosphereDisplacement"/>), 6 values; empty when it is not wanted.</param>
     /// <exception cref="InvalidOperationException">The propagation did not propagate the covariance, or the segment holds
     /// no steps.</exception>
     internal (Vector3 Position, Vector3 Velocity) StateAndCovarianceAt(PropagationSegment segment, double t,
-        Span<double> covariance, bool restartState = false) => StateAndCovarianceAt(segment, t, -1, covariance, restartState);
+        Span<double> covariance, bool restartState = false, Span<double> displacement = default) =>
+        StateAndCovarianceAt(segment, t, -1, covariance, restartState, displacement);
 
     /// <summary>
-    /// <see cref="StateAndCovarianceAt(PropagationSegment, double, Span{double}, bool)"/> with the index of the step that
+    /// <see cref="StateAndCovarianceAt(PropagationSegment, double, Span{double}, bool, Span{double})"/> with the index of the step that
     /// holds <paramref name="t"/> when the caller located it (<see cref="PropagationSegment.FindStepIndex(double, int)"/> of
     /// <c>Math.Min(t, segment.DurationSeconds)</c>), or -1 to locate it here: the reads of an ordered grid (#962).
     /// </summary>
     internal (Vector3 Position, Vector3 Velocity) StateAndCovarianceAt(PropagationSegment segment, double t,
-        int stepIndex, Span<double> covariance, bool restartState = false)
+        int stepIndex, Span<double> covariance, bool restartState = false, Span<double> displacement = default)
     {
         if (Covariance == null)
             throw new InvalidOperationException(
@@ -302,6 +305,11 @@ internal sealed class PropagationDynamics
         {
             var shortened = Cumulative(segment, data, t, y, q, restartState, stepIndex);
             Covariance.Covariance(y, q, covariance);
+            if (!displacement.IsEmpty)
+            {
+                Covariance.AtmosphereDisplacement(y, displacement);
+            }
+
             return restartState ? shortened : StateOf(segment, t, stepIndex);
         }
     }

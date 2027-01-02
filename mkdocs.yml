@@ -104,6 +104,7 @@ nav:
     - Kernel Management: guides/kernel-management.md
     - Thread Safety: guides/thread-safety.md
     - High-Fidelity Propagation: guides/high-fidelity-propagation.md
+    - The Air That Two Objects Share: guides/shared-air-density.md
     - Cosmographia Export: guides/cosmographia-export.md
     - Validation: guides/validation.md
 

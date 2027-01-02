@@ -101,13 +101,14 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
 |--------|------|---------|---------|
 | `Mode` | `CovariancePropagationMode` | `StateTransitionOnly` | `StateTransitionOnly`: Φ and Ψ. `Covariance`: Φ, Ψ and P |
 | `ProcessNoise` | `RtnProcessNoise` | `null` | State noise compensation, white acceleration noise in RTN (covariance mode only) |
-| `ConsiderParameters` | `ConsiderParameters` | `null` | Standard deviations of Cd and Cr taken as consider parameters (covariance mode only) |
+| `ConsiderParameters` | `ConsiderParameters` | `null` | Standard deviations of Cd, Cr and the density of the air taken as consider parameters (covariance mode only) |
 | `IncludeInStepControl` | `bool` | `false` | Whether the error of Φ and Ψ takes part in the step-size control |
 
 - `RtnProcessNoise(radial, transverse, normal)`: the spectral densities `q_R`, `q_T`, `q_N`, in m²/s³, finite and
   non-negative.
-- `ConsiderParameters(dragCoefficientSigma, reflectivityCoefficientSigma)`: standard deviations, dimensionless, finite and
-  non-negative; null for a coefficient that is not a consider parameter.
+- `ConsiderParameters(dragCoefficientSigma, reflectivityCoefficientSigma, relativeDensitySigma)`: standard deviations, dimensionless, finite and
+  non-negative; null for one that is not a consider parameter. The third is a share of the density, 0.15 for 15 %
+  ([below](#the-density-of-the-air), 14.0.0).
 - With `IncludeInStepControl = false`, the steps are controlled on the state only, so the trajectory is the same, bit for
   bit, with and without the variational equations. With `true`, the steps change, and so does the trajectory, within the
   tolerance of the integrator.
@@ -283,6 +284,23 @@ of `CentralBodyPropagator` and overload of `Spacecraft.Propagate`, `PropagationT
 The columns of Ψ follow the forces of the propagation: Cd when atmospheric drag is present, then Cr when a radiation force
 is (solar radiation, albedo or thermal radiation pressure, which share Cr). `PropagationSolution.SensitivityParameters`
 lists them in order. A consider parameter needs its force.
+
+### The density of the air
+
+`relativeDensitySigma` is the error of the density, the same factor on the whole propagation. The drag is the product of the density and of Cd, so
+it moves the state as the same relative error of Cd does, and adds as much to P. What sets it apart is that another object in the same air has the
+same error: each state of the solution says how much of its covariance comes from it
+([`StateVector.AtmosphereError`](state-vector.md#the-error-of-the-air)), and a probability of collision counts it once
+([The error of the air that two objects share](conjunction-assessment.md#the-error-of-the-air-that-two-objects-share)).
+
+- Give the error of Cd of the satellite in `dragCoefficientSigma` and that of the air in `relativeDensitySigma`. Given all in Cd, as before 14.0.0,
+  the covariance is the same, but two objects are taken as independent.
+- When the initial state already holds an error of the air (a state of an alert), it is one error with that of the propagation, not two: the two
+  displacements add, P gets their cross term, and `RelativeDensityError` becomes `relativeDensitySigma`. Without `relativeDensitySigma`,
+  the error given is carried by Φ.
+- It needs the drag of one body, and an initial error of the same body: `ArgumentException` otherwise.
+- It is the last of `ExtendedCovarianceParameters`, `ForceParameter.AtmosphericDensity`, its rows and columns of `GetExtendedCovariance` per
+  unit of relative density. It is not a column of Ψ: that of Cd times Cd gives it.
 
 ### Exceptions at activation
 

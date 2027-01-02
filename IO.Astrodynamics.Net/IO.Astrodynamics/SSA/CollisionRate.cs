@@ -69,10 +69,15 @@ internal sealed class CollisionRate
     private readonly double[] _root1 = new double[N * N];
     private readonly double[] _root2 = new double[N * N];
 
+    // What one sigma of the error that the two objects share moves of the state of each, and of the relative one; null without one
+    private readonly double[] _shared1;
+    private readonly double[] _shared2;
+    private readonly double[] _shared;
+
     // The relative state at the date read last: its mean, and the lower triangular root L of its covariance L Lᵀ, the rows of the
     // velocity only once they are asked for. The covariance itself is never formed: for an uncertainty a million times longer than
     // it is wide, its rounding hides the width
-    private const int Columns = 2 * N + 3;
+    private const int Columns = 2 * N + 4;
     private readonly double[] _mean = new double[N];
     private readonly double[] _columns = new double[N * Columns];
     private readonly double[] _root = new double[N * N];
@@ -87,6 +92,11 @@ internal sealed class CollisionRate
         _first = first;
         _second = second;
         _radius = radius;
+        if (first.Common is not null && second.Common is not null)
+        {
+            (_shared1, _shared2, _shared) = (new double[N], new double[N], new double[N]);
+        }
+
         Restart();
     }
 
@@ -276,7 +286,9 @@ internal sealed class CollisionRate
                 along2[j] = _root2[j] * pull[0] + _root2[N + j] * pull[1] + _root2[2 * N + j] * pull[2];
             }
 
-            if (!Move(_first, _elements1, along1, share) || !Move(_second, _elements2, along2, -share))
+            // The error that the two share has one value for both
+            double common = _shared is null ? 0.0 : -(_shared[0] * pull[0] + _shared[1] * pull[1] + _shared[2] * pull[2]);
+            if (!Move(_first, _elements1, along1, common, share) || !Move(_second, _elements2, along2, common, -share))
             {
                 break;
             }
@@ -359,6 +371,14 @@ internal sealed class CollisionRate
             share2 += Square(inSigmas);
         }
 
+        if (_shared is not null)
+        {
+            InSigmas(_shared1.AsSpan(0, 3), inSigmas);
+            share1 += Square(inSigmas);
+            InSigmas(_shared2.AsSpan(0, 3), inSigmas);
+            share2 += Square(inSigmas);
+        }
+
         return new StraightEncounter(Dot(x, _mean.AsSpan(0, 3)), Dot(y, _mean.AsSpan(0, 3)),
             EncounterPlaneGaussian.FromCovariance(Square(alongX), Dot(alongX, alongY), Square(alongY)), Dot(position, velocity), Square(velocity), share1, share2);
     }
@@ -417,7 +437,7 @@ internal sealed class CollisionRate
     }
 
     // The elements where an object of the pair goes: its mean plus the pull through its uncertainty, or a share of the way
-    private static bool Move(OrbitUncertainty orbit, double[] elements, ReadOnlySpan<double> along, double share)
+    private bool Move(OrbitUncertainty orbit, double[] elements, ReadOnlySpan<double> along, double common, double share)
     {
         double sign = System.Math.Sign(share);
         share = System.Math.Abs(share);
@@ -427,6 +447,11 @@ internal sealed class CollisionRate
             for (int j = 0; j < N; j++)
             {
                 value += sign * orbit.Root[N * i + j] * along[j];
+            }
+
+            if (_shared is not null)
+            {
+                value += orbit.Common[i] * common;
             }
 
             elements[i] += share * (value - elements[i]);
@@ -467,11 +492,18 @@ internal sealed class CollisionRate
     }
 
     // Three rows of the root of the covariance, those of the position before those of the velocity. The covariance is the product by
-    // themselves of the rows of both roots side by side, so its own root is what they are in axes of their own (Gram-Schmidt)
+    // themselves of the rows of both roots side by side, and of what the shared error moves of one from the other, so its own root is
+    // what they are in axes of their own (Gram-Schmidt)
     private void RootOf(int first)
     {
         Multiply(_derivatives1, _first.Root, _root1, first);
         Multiply(_derivatives2, _second.Root, _root2, first);
+        if (_shared is not null)
+        {
+            Multiply(_derivatives1, _first.Common, _shared1, first);
+            Multiply(_derivatives2, _second.Common, _shared2, first);
+        }
+
         for (int i = first; i < first + 3; i++)
         {
             var row = _columns.AsSpan(Columns * i, Columns);
@@ -481,6 +513,11 @@ internal sealed class CollisionRate
             if (i < 3)
             {
                 row[2 * N + i] = SmallestSigma * _radius;
+            }
+
+            if (_shared is not null)
+            {
+                row[2 * N + 3] = _shared[i] = _shared2[i] - _shared1[i];
             }
 
             for (int j = 0; j < i; j++)
@@ -554,20 +591,21 @@ internal sealed class CollisionRate
         return sum;
     }
 
-    // Three rows of a product
+    // Three rows of a product, by a matrix or by a vector
     private static void Multiply(double[] left, double[] right, double[] product, int first)
     {
+        int columns = right.Length / N;
         for (int i = first; i < first + 3; i++)
         {
-            for (int j = 0; j < N; j++)
+            for (int j = 0; j < columns; j++)
             {
                 double value = 0.0;
                 for (int k = 0; k < N; k++)
                 {
-                    value += left[N * i + k] * right[N * k + j];
+                    value += left[N * i + k] * right[columns * k + j];
                 }
 
-                product[N * i + j] = value;
+                product[columns * i + j] = value;
             }
         }
     }

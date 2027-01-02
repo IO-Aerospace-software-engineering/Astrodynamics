@@ -56,6 +56,35 @@ variance or an asymmetry that rounding does not explain. The clipping, its toler
 conjunction analysis; see
 [Covariance Propagation](covariance-propagation.md#an-initial-covariance-indefinite-from-rounding).
 
+## The Error of the Air
+
+`AtmosphereError` says how much of the covariance comes from the error of the density of the air, which another object in the same air shares (14.0.0). It
+changes neither the state nor its covariance; the [probabilities of collision](conjunction-assessment.md#the-error-of-the-air-that-two-objects-share)
+read it. `Cdm.ToStateVector` and the [covariance propagation](covariance-propagation.md#the-density-of-the-air) give it, and
+`WithAtmosphereError` sets it on a state whose covariance holds it:
+
+```csharp
+// Inputs: state (StateVector, with its covariance), earth (CelestialBody)
+// The density known to 15 %; an air twice as dense would move the object by 130 m down, 42 km along its track and 5 m across it
+var error = new AtmosphereError(earth, relativeDensityError: 0.15,
+    positionSensitivityRtn: new Vector3(-130.0, 42000.0, 5.0), velocitySensitivityRtn: new Vector3(-46.0, 0.07, 0.09));
+var known = state.WithAtmosphereError(error);
+Console.WriteLine(known.AtmosphereError.IsNone);
+```
+
+| Member of `AtmosphereError` | Description |
+|-----------------------------|-------------|
+| `Body` | The body whose air it is |
+| `RelativeDensityError` | The standard deviation of the density, as a share of it |
+| `PositionSensitivityRtn`, `VelocitySensitivityRtn` | What a density greater by 100 % would do to the state (m, m/s), along its RTN axes, those of the inertial velocity |
+| `IsNone` | Whether the air moves the object by nothing, as on a high orbit: known to be zero, where null is not known |
+
+- `null`, the default, is "not known".
+- It follows the state where its covariance does: a change of frame keeps it, and a two-body move, which gives no covariance, gives none.
+- An error that moves the state by more than its covariance holds is refused, `ArgumentException`: a defect that the rounding of a message explains, to
+  4 significant digits, is accepted, by the rule of [a covariance indefinite from rounding](#covariance-indefinite-from-rounding). In a
+  CDM, the state is then read without it and `CdmObjectNotes.AtmosphereErrorRefusal` says why.
+
 ## Properties
 
 | Property | Description |
@@ -65,6 +94,7 @@ conjunction analysis; see
 | `Observer` | Central body |
 | `Epoch` | Time of state |
 | `Frame` | Reference frame |
+| `AtmosphereError` | `AtmosphereError`: how much of the covariance comes from the density of the air, null when it is not known ([above](#the-error-of-the-air)) |
 | `Covariance` | `Matrix?`: the 6×6 covariance, null when the state carries none; a copy of the one the state holds, which its constructor copied too (#722) |
 
 Two states are equal (`==`, `Equals`, through `OrbitalParameters` or not) when their position, velocity, observer (by

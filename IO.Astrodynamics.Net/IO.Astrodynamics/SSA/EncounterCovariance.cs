@@ -26,6 +26,10 @@ internal sealed record EncounterCovariance(Matrix? CovarianceInertial, TimeSpan?
     /// <summary>Whether a process noise was added to a propagated covariance.</summary>
     internal bool ProcessNoiseApplied => Solution?.CovariancePropagation?.ProcessNoise != null;
 
+    /// <summary>The part of the covariance that comes from the density of the air, along the RTN axes of the state at the
+    /// encounter; null when it is not known.</summary>
+    internal AtmosphereError Atmosphere { get; init; }
+
     /// <summary>The non-linearity index of a propagated covariance, null when not computed.</summary>
     internal double? NonlinearityIndex { get; init; }
 
@@ -40,7 +44,7 @@ internal sealed record EncounterCovariance(Matrix? CovarianceInertial, TimeSpan?
     /// <summary>The public view of this covariance on <see cref="EncounterState"/>.</summary>
     internal ParticipantCovariance ToParticipantCovariance() =>
         new(Source, Age, Source == CovarianceSource.Propagated && ProcessNoiseApplied,
-            Source == CovarianceSource.Propagated ? NonlinearityIndex : null);
+            Source == CovarianceSource.Propagated ? NonlinearityIndex : null) { AtmosphereError = Atmosphere };
 
     /// <summary>
     /// Resolves the covariance of a participant at the encounter epoch, without propagating it.
@@ -67,7 +71,7 @@ internal sealed record EncounterCovariance(Matrix? CovarianceInertial, TimeSpan?
         if (encounterState.Covariance.HasValue)
         {
             return new EncounterCovariance(encounterState.Covariance.Value, TimeSpan.Zero,
-                CovarianceSource.ProvidedAtEncounter);
+                CovarianceSource.ProvidedAtEncounter) { Atmosphere = encounterState.AtmosphereError };
         }
 
         if (source.InitialOrbitalParameters is StateVector initialState && initialState.Covariance.HasValue)
@@ -75,7 +79,7 @@ internal sealed record EncounterCovariance(Matrix? CovarianceInertial, TimeSpan?
             var covarianceRtn = initialState.RotateCovarianceToRtn(initialState.Covariance.Value);
             var covarianceInertial = encounterState.RotateCovarianceFromRtn(covarianceRtn);
             var age = (encounterState.Epoch - (heldCovarianceEpoch ?? initialState.Epoch)).Duration();
-            return new EncounterCovariance(covarianceInertial, age, CovarianceSource.InitialStateHeldInRtn);
+            return new EncounterCovariance(covarianceInertial, age, CovarianceSource.InitialStateHeldInRtn) { Atmosphere = initialState.AtmosphereError };
         }
 
         return new EncounterCovariance(null, null, CovarianceSource.None);
@@ -228,6 +232,7 @@ internal sealed class EncounterCovarianceResolver
 
         return new EncounterCovariance(state.Covariance!.Value, TimeSpan.Zero, CovarianceSource.Propagated, solution)
         {
+            Atmosphere = state.AtmosphereError?.Along(state, encounterState),
             NonlinearityIndex = NonlinearityIndexAt(solution, encounterState.Epoch),
             Propagation = _solution,
             InitialCovarianceRemediated = solution == _replayed && _remediatedInitialCovariance != null

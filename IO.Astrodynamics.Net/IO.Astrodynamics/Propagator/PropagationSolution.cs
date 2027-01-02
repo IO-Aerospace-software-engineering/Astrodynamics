@@ -305,12 +305,10 @@ public sealed class PropagationSolution
 
     /// <summary>
     /// The consider parameters, in the order of the rows and columns 7 and after of the extended covariance
-    /// (<see cref="GetExtendedCovariance"/>): Cd, then Cr. Empty without the covariance or without consider parameters.
+    /// (<see cref="GetExtendedCovariance"/>): Cd, Cr, then the density of the air. Empty without the covariance or without consider parameters.
     /// </summary>
     public IReadOnlyList<ForceParameter> ExtendedCovarianceParameters =>
-        ParametersOf(Dynamics?.Covariance != null
-            ? Dynamics.Options.ConsiderParameters?.Parameters ?? ForceParameters.None
-            : ForceParameters.None);
+        Dynamics?.Covariance != null && Dynamics.Options.ConsiderParameters is { } consider ? consider.Ordered : [];
 
     /// <summary>
     /// Add a completed segment to the solution; internal since 11.0.0 (decision 55 of #668).
@@ -755,20 +753,9 @@ public sealed class PropagationSolution
 
             var segment = Locate(epoch, out double t, out int k);
             var dynamics = _solution.DynamicsOf(segment);
-            var covariance = new double[VariationalEquations.StateDimension * VariationalEquations.StateDimension];
-            if (_solution.InEndBand(segment, t, out double d))
-            {
-                // The rule of #980 at the end of the run, as StateAndCovarianceAt
-                dynamics.StateAndCovarianceAt(segment, segment.DurationSeconds, k, covariance);
-                KinematicCovariance(covariance, VariationalEquations.StateDimension, d);
-                var (endPosition, endVelocity) = TaylorFromEnd(segment, d);
-                return new StateVector(endPosition, endVelocity, _solution.Observer, epoch, _solution.Frame,
-                    new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
-            }
-
-            var (p, v) = dynamics.StateAndCovarianceAt(segment, t, k, covariance);
-            return new StateVector(p, v, _solution.Observer, epoch, _solution.Frame,
-                new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
+            return _solution.InEndBand(segment, t, out double d)
+                ? _solution.EndState(epoch, segment, dynamics, k, d)
+                : _solution.StateOf(epoch, segment, dynamics, t, k, false);
         }
 
         // The segment, the seconds from its base and the step of an epoch, as SegmentAt and FindStepIndex locate them
@@ -993,11 +980,8 @@ public sealed class PropagationSolution
         RequireCovariance();
         int next = _segments.FindIndex(1, candidate => candidate.BaseEpoch == epoch);
         var segment = _segments[(next < 0 ? _segments.Count : next) - 1];
-        var covariance = new double[VariationalEquations.StateDimension * VariationalEquations.StateDimension];
         // The event, not the end of the last step, which RK7(8) keeps past it
-        var (position, velocity) = DynamicsOf(segment).StateAndCovarianceAt(segment, segment.EventTime ?? segment.DurationSeconds, covariance, false);
-        return new StateVector(position, velocity, Observer, epoch, Frame,
-            new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
+        return StateOf(epoch, segment, DynamicsOf(segment), segment.EventTime ?? segment.DurationSeconds, -1, false);
     }
 
     private StateVector StateAndCovarianceAt(Time epoch, bool restartState)
@@ -1007,19 +991,45 @@ public sealed class PropagationSolution
             throw new InvalidOperationException(
                 "The solution holds no covariance: the propagation did not propagate the covariance.");
 
+        return !restartState && InEndBand(segment, t, out double d)
+            ? EndState(epoch, segment, DynamicsOf(segment), -1, d)
+            : StateOf(epoch, segment, DynamicsOf(segment), t, -1, restartState);
+    }
+
+    // The state, its covariance and its error of the density of the air, at t seconds from the base epoch of a segment
+    private StateVector StateOf(in Time epoch, PropagationSegment segment, PropagationDynamics dynamics, double t, int stepIndex, bool restartState)
+    {
         var covariance = new double[VariationalEquations.StateDimension * VariationalEquations.StateDimension];
-        if (!restartState && InEndBand(segment, t, out double d))
+        Span<double> displacement = stackalloc double[dynamics.Covariance?.KnowsAtmosphereError == true ? VariationalEquations.StateDimension : 0];
+        var (position, velocity) = dynamics.StateAndCovarianceAt(segment, t, stepIndex, covariance, restartState, displacement);
+        return StateOf(epoch, position, velocity, covariance, dynamics, displacement);
+    }
+
+    // The same within a tick before the end of the run, d seconds from the values stored there (#980)
+    private StateVector EndState(in Time epoch, PropagationSegment segment, PropagationDynamics dynamics, int stepIndex, double d)
+    {
+        const int n = VariationalEquations.StateDimension;
+        var covariance = new double[n * n];
+        Span<double> displacement = stackalloc double[dynamics.Covariance?.KnowsAtmosphereError == true ? n : 0];
+        dynamics.StateAndCovarianceAt(segment, segment.DurationSeconds, stepIndex, covariance, false, displacement);
+        KinematicCovariance(covariance, n, d);
+        for (int i = 0; i < displacement.Length / 2; i++)
         {
-            DynamicsOf(segment).StateAndCovarianceAt(segment, segment.DurationSeconds, covariance, false);
-            KinematicCovariance(covariance, VariationalEquations.StateDimension, d);
-            var (p, v) = TaylorFromEnd(segment, d);
-            return new StateVector(p, v, Observer, epoch, Frame,
-                new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
+            displacement[i] += d * displacement[i + n / 2];
         }
 
-        var (position, velocity) = DynamicsOf(segment).StateAndCovarianceAt(segment, t, covariance, restartState);
-        return new StateVector(position, velocity, Observer, epoch, Frame,
-            new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance));
+        var (position, velocity) = TaylorFromEnd(segment, d);
+        return StateOf(epoch, position, velocity, covariance, dynamics, displacement);
+    }
+
+    private StateVector StateOf(in Time epoch, in Vector3 position, in Vector3 velocity, double[] covariance, PropagationDynamics dynamics,
+        ReadOnlySpan<double> displacement)
+    {
+        var matrix = new Matrix(VariationalEquations.StateDimension, VariationalEquations.StateDimension, covariance);
+        return displacement.IsEmpty
+            ? new StateVector(position, velocity, Observer, epoch, Frame, matrix)
+            : new StateVector(position, velocity, Observer, epoch, Frame, matrix,
+                dynamics.Covariance.AtmosphereErrorOf(new StateVector(position, velocity, Observer, epoch, Frame), displacement));
     }
 
     /// <summary>
@@ -1108,7 +1118,7 @@ public sealed class PropagationSolution
 
     /// <summary>
     /// The extended covariance of the state and the consider parameters at <paramref name="epoch"/>,
-    /// [[P, Ψc Pp], [Pp Ψcᵀ, Pp]], m×m with m = 6 + the number of consider parameters (Cd, then Cr).
+    /// [[P, Ψc Pp], [Pp Ψcᵀ, Pp]], m×m with m = 6 + the number of consider parameters (Cd, Cr, then the density of the air).
     /// </summary>
     /// <param name="epoch">The epoch, within the solution; up to one tick of <see cref="Time"/> (100 ns) after its end,
     /// which reads the values at the end.</param>

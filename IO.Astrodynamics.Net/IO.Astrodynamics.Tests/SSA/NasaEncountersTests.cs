@@ -8,6 +8,8 @@ using System.Threading;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.Ccsds;
+using IO.Astrodynamics.Math;
+using IO.Astrodynamics.OrbitalParameters;
 using IO.Astrodynamics.Ssa;
 using IO.Astrodynamics.TimeSystem;
 using Xunit;
@@ -131,9 +133,111 @@ public class NasaEncountersTests
         Assert.Contains(cdm.Validate().Warnings, warning => warning.Message.StartsWith("CD_AREA_OVER_MASS is -0.048677"));
     }
 
-    private static EncounterCase Search(NasaEncounter row, out double secondsFromTheMessage)
+    /// <summary>
+    /// The same 53 encounters with what their messages say of the density of the air, whose error the two objects share: the probability is that of
+    /// NASA's program with its correction. Without it the risk is up to 16 times too high, or 2.8 times too low.
+    /// Two encounters, of 1.4e-10 and 2.8e-12, stay 4e-3 away: NASA's program looks for the most probable meeting without the shared error and
+    /// counts it afterwards, the library counts it in the search (with NASA's search in the library: 3.5e-6 and 3.4e-6).
+    /// </summary>
+    [Fact]
+    public void WithTheErrorOfTheAirThatTheTwoShare_TheExpectedCollisionsOfNasa()
     {
-        var cdm = Cdm.Parse(row.Message());
+        var densities = NasaEncounter.Read("density.csv").ToDictionary(row => row.Id);
+        double largest = 0.0, largestOfTheRarest = 0.0;
+        foreach (var row in Rows)
+        {
+            var density = densities[row.Id];
+            var alone = Search(row, out _);
+            var shared = Search(row, out _, density);
+            Assert.Equal(CommonAtmosphereError.NotKnown, alone.EncounterState.CommonAtmosphereError);
+            Assert.Equal(CommonAtmosphereError.Counted, shared.EncounterState.CommonAtmosphereError);
+            double expected = density["Nc3D_Shared"], probability = shared.ProbabilityOfCollision!.Value;
+            Write($"{row.Name1}, {row.Name2}: {alone.ProbabilityOfCollision:E4} alone, {probability:E4} shared, NASA {expected:E4}, gap {probability / expected - 1.0:E1}");
+            if (expected < 1e-9)
+            {
+                largestOfTheRarest = Largest(largestOfTheRarest, probability, expected);
+            }
+            else
+            {
+                largest = Largest(largest, probability, expected);
+            }
+        }
+
+        Write($"largest relative gap {largest:E2}, {largestOfTheRarest:E2} under 1e-9");
+        Assert.True(largest <= 3.5e-4, $"gap {largest}");
+        Assert.True(largestOfTheRarest <= 5e-3, $"gap {largestOfTheRarest}");
+    }
+
+    /// <summary>
+    /// With the error of the air that the two share, the last digit of the states, of the covariances and of that error does not count, each
+    /// uncertainty as it is and ten times longer: the error is a part of a covariance that can be a million times longer than it is wide, and
+    /// what is left once it is taken away must not be its rounding.
+    /// </summary>
+    [Fact]
+    public void WithTheErrorOfTheAirThatTheTwoShare_TheLastDigitDoesNotCount()
+    {
+        var gaps = Rows.AsParallel().SelectMany(row => new[] { 1.0, 10.0 }.Select(scale =>
+            (row.Id, Scale: scale, Gap: Spread(row, scale, (first, second) => CollisionProbability.Of(first, second, row["HBR_m"]))))).OrderByDescending(gap => gap.Gap).ToList();
+
+        Write($"{gaps.Count} encounters, {gaps[0].Gap:E1} at most between the draws: {gaps[0].Id}, {gaps[0].Scale} times");
+        Assert.Equal(2 * Rows.Count, gaps.Count);
+        Assert.InRange(gaps[0].Gap, 0.0, 1e-6);
+    }
+
+    /// <summary>
+    /// The same for the greatest probability with one uncertainty only, without the error of the air, on the encounters whose uncertainty is the
+    /// longest for its width: it moves by less than the gain that ends its search, 1e-3.
+    /// </summary>
+    [Theory]
+    [InlineData("000025994_conj_000026980")]
+    [InlineData("000032060_conj_000035644")]
+    [InlineData("000043613_conj_000050710")]
+    public void WithTheErrorOfTheAir_TheLastDigitDoesNotCountInTheGreatestProbability(string encounter)
+    {
+        var row = Rows.First(candidate => candidate.Id.StartsWith(encounter, StringComparison.Ordinal));
+        double first = Spread(row, 1.0, (one, other) => CollisionProbability.FrisbeeMax(one, Alone(other), row["HBR_m"]));
+        double second = Spread(row, 1.0, (one, other) => CollisionProbability.FrisbeeMax(Alone(one), other, row["HBR_m"]));
+
+        Write($"{encounter}: {first:E1} and {second:E1} between the draws");
+        Assert.InRange(System.Math.Max(first, second), 0.0, 1e-3);
+    }
+
+    // How much a probability moves between three draws of the last digits
+    private static double Spread(NasaEncounter row, double scale, Func<StateVector, StateVector, double?> probability)
+    {
+        var cdm = Cdm.Parse(row.Message(NasaEncounter.Read("density.csv").Single(density => density.Id == row.Id)));
+        var values = Enumerable.Range(0, 3).Select(seed =>
+        {
+            var random = new Random(seed);
+            return probability(Moved(cdm.ToStateVector(CdmObjectRole.Object1), scale, random), Moved(cdm.ToStateVector(CdmObjectRole.Object2), scale, random))!.Value;
+        }).ToList();
+        return values.Max() / values.Min() - 1.0;
+    }
+
+    private static StateVector Alone(StateVector state) => new(state.Position, state.Velocity, state.Observer, state.Epoch, state.Frame);
+
+    // A state, its covariance and the error of the air in it, each number moved by its last digit
+    private static StateVector Moved(StateVector state, double scale, Random random)
+    {
+        double Digit(double value) => value * (1.0 + 1e-15 * (2.0 * random.NextDouble() - 1.0));
+        Vector3 Digits(Vector3 value, double factor = 1.0) => new(Digit(factor * value.X), Digit(factor * value.Y), Digit(factor * value.Z));
+        var terms = new double[6, 6];
+        for (int i = 0; i < 6; i++)
+        {
+            for (int j = 0; j <= i; j++)
+            {
+                terms[i, j] = terms[j, i] = Digit(scale * scale * state.Covariance!.Value.Get(i, j));
+            }
+        }
+
+        var air = state.AtmosphereError;
+        return new StateVector(Digits(state.Position), Digits(state.Velocity), state.Observer, state.Epoch, state.Frame, new Matrix(terms))
+            .WithAtmosphereError(new AtmosphereError(air.Body, air.RelativeDensityError, Digits(air.PositionSensitivityRtn, scale), Digits(air.VelocitySensitivityRtn, scale)));
+    }
+
+    private static EncounterCase Search(NasaEncounter row, out double secondsFromTheMessage, NasaEncounter density = null)
+    {
+        var cdm = Cdm.Parse(row.Message(density));
         var tca = cdm.ToStateVector(CdmObjectRole.Object1).Epoch;
         var first = new Spacecraft(Interlocked.Decrement(ref _nextId), row.Name1, 500.0, cdm.ToStateVector(CdmObjectRole.Object1));
         var second = TrackedObject.FromState(cdm.ToStateVector(CdmObjectRole.Object2), row.Name2, naifId: Interlocked.Decrement(ref _nextId));

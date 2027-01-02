@@ -19,7 +19,7 @@ internal sealed class CartesianUncertainty : OrbitUncertainty
     // Without gravity nothing brings two objects back: the encounter is read over a day
     private const double PeriodWithoutGravity = 86400.0;
 
-    private CartesianUncertainty(double gm, double[] elements, double[] root) : base(gm, elements, root)
+    private CartesianUncertainty(double gm, double[] elements, double[] root, double[] common) : base(gm, elements, root, common)
     {
     }
 
@@ -37,13 +37,13 @@ internal sealed class CartesianUncertainty : OrbitUncertainty
     /// The uncertainty of a state given by the square root of its covariance; null for a state not finite, or at a center with
     /// gravity.
     /// </summary>
-    internal static CartesianUncertainty Of(double[] position, double[] velocity, double[] stateRoot, double gm)
+    internal static CartesianUncertainty Of(double[] position, double[] velocity, double[] stateRoot, double gm, double[] common = null)
     {
         double[] elements = [..position, ..velocity];
-        return IsState(elements, gm) && Array.TrueForAll(stateRoot, double.IsFinite) ? new CartesianUncertainty(gm, elements, stateRoot) : null;
+        return IsState(elements, gm) && Array.TrueForAll(stateRoot, double.IsFinite) ? new CartesianUncertainty(gm, elements, stateRoot, common) : null;
     }
 
-    private protected override OrbitUncertainty With(double[] root) => new CartesianUncertainty(GM, Elements, root);
+    private protected override OrbitUncertainty With(double[] root, double[] common = null) => new CartesianUncertainty(GM, Elements, root, common);
 
     /// <inheritdoc />
     internal override bool IsValid(double[] elements) => IsState(elements, GM);

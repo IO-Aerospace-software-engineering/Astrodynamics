@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Propagator.Forces;
 
 namespace IO.Astrodynamics.Propagator.Variational;
@@ -108,7 +109,7 @@ public sealed record CovariancePropagationOptions
 
     /// <summary>
     /// The standard deviations of the consider parameters, Pp = diag(σ²); null (the default) for none. Covariance mode
-    /// only, and each needs its force in the propagation (Cd: drag; Cr: a radiation force).
+    /// only, and each needs its force in the propagation (Cd and the density: drag; Cr: a radiation force).
     /// </summary>
     /// <exception cref="ArgumentException">Set with <see cref="CovariancePropagationMode.None"/>.</exception>
     public ConsiderParameters ConsiderParameters
@@ -203,9 +204,16 @@ public sealed record CovariancePropagationOptions
         }
 
         var parameters = ForceParameters.None;
+        CelestialBody atmosphereBody = null;
+        int drags = 0;
         foreach (var force in forces)
         {
             parameters |= force.Parameters;
+            if (force is AtmosphericDrag drag)
+            {
+                atmosphereBody = drag.CelestialBody;
+                drags++;
+            }
         }
 
         var consider = ConsiderParameters?.Parameters ?? ForceParameters.None;
@@ -213,10 +221,16 @@ public sealed record CovariancePropagationOptions
         {
             throw new ArgumentException(
                 $"A consider parameter needs its force in the propagation: the consider parameters are {consider}, the " +
-                $"parameters of the forces {parameters} (Cd needs atmospheric drag, Cr a radiation force).");
+                $"parameters of the forces {parameters} (Cd and the density need atmospheric drag, Cr a radiation force).");
+        }
+
+        if (ConsiderParameters?.RelativeDensitySigma != null && drags != 1)
+        {
+            throw new ArgumentException(
+                $"The density is that of the air of one body: this propagation has the drag of {drags} bodies.");
         }
 
         return new VariationalOptions(parameters, ProcessNoise, IncludeInStepControl, GeopotentialPartialsDegree,
-            covariance, ConsiderParameters);
+            covariance, ConsiderParameters, drags == 1 ? atmosphereBody : null);
     }
 }

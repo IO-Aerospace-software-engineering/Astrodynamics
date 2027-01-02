@@ -1,6 +1,7 @@
 // Copyright 2026. Sylvain Guillet (sylvain.guillet@tutamail.com)
 
 using System;
+using IO.Astrodynamics.OrbitalParameters;
 
 namespace IO.Astrodynamics.Ssa;
 
@@ -26,6 +27,12 @@ public sealed record ParticipantCovariance(
     bool ProcessNoiseApplied = false,
     double? NonlinearityIndex = null)
 {
+    /// <summary>
+    /// Gets the part of the covariance that comes from the density of the air, along the RTN axes of the object at the encounter;
+    /// null when it is not known, or without a covariance.
+    /// </summary>
+    public AtmosphereError AtmosphereError { get; init; }
+
     /// <summary>
     /// The participant without a covariance.
     /// </summary>

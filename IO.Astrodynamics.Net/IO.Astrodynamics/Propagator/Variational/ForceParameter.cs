@@ -16,5 +16,11 @@ public enum ForceParameter
     /// The reflectivity coefficient Cr (<see cref="Body.Spacecraft.Spacecraft.SolarRadiationCoefficient"/>), dimensionless,
     /// shared by solar radiation, albedo and thermal radiation pressure.
     /// </summary>
-    ReflectivityCoefficient
+    ReflectivityCoefficient,
+
+    /// <summary>
+    /// The density of the air that the drag takes, relative to that of the atmospheric model: 1 is the model. A consider parameter
+    /// only: its column of Ψ is that of Cd times Cd, so <see cref="PropagationSolution.GetParameterSensitivity"/> does not repeat it.
+    /// </summary>
+    AtmosphericDensity
 }

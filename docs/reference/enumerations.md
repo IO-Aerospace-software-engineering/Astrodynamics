@@ -206,6 +206,17 @@ Where the covariance of one participant at TCA comes from, in the order the conj
 | `InitialStateHeldInRtn` | The initial covariance held fixed in RTN, not propagated (the fallback) |
 | `Propagated` | The initial covariance propagated to TCA by the variational equations of RK7(8) |
 
+## CommonAtmosphereError
+
+What an encounter does of the error of the density of the air, which two objects of one atmosphere share (`EncounterState.CommonAtmosphereError`,
+[Conjunction Assessment](conjunction-assessment.md#the-error-of-the-air-that-two-objects-share)); in the `IO.Astrodynamics.Ssa` namespace.
+
+| Value | Description |
+|-------|-------------|
+| `NotKnown` | Not known for one object at least: the two errors are taken as independent |
+| `None` | Known to be none: the air does not move one of the two, or they fly in two atmospheres |
+| `Counted` | Counted once for the two objects; left out of the one covariance when one alone is known |
+
 ## CDM Enumerations
 
 The enumerated keywords of a CDM ([CDM](cdm.md)), in the `IO.Astrodynamics.Ccsds` namespace; each value is written as
@@ -291,6 +302,7 @@ A force model parameter: a column of the sensitivity Ψ, or a consider parameter
 |-------|-------------|
 | `DragCoefficient` | Drag coefficient Cd, with atmospheric drag |
 | `ReflectivityCoefficient` | Reflectivity coefficient Cr, with solar radiation, albedo or thermal radiation pressure |
+| `AtmosphericDensity` | The density of the air, with atmospheric drag: a consider parameter only, a relative error that moves the trajectory as the same relative error of Cd |
 
 ## TideSystem
 

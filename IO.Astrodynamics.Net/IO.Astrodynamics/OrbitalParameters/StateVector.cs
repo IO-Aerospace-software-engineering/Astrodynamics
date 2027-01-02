@@ -109,6 +109,17 @@ namespace IO.Astrodynamics.OrbitalParameters
         private readonly Matrix? _covariance;
 
         /// <summary>
+        /// The part of <see cref="Covariance"/> that comes from the density of the air, which another object of the same
+        /// atmosphere shares; null when it is not known. None is not null: <see cref="AtmosphereError.IsNone"/>.
+        /// </summary>
+        /// <remarks>
+        /// Set by <see cref="WithAtmosphereError"/>, by <see cref="Ccsds.Cdm.ToStateVector"/> when the message gives it, and by a
+        /// propagation of the covariance. It goes with the covariance: through <see cref="ToFrame"/>, and lost where the covariance
+        /// is, at another date by two-body motion or about another observer.
+        /// </remarks>
+        public AtmosphereError AtmosphereError { get; }
+
+        /// <summary>
         /// A state in the inertial axes of its centre: those of the ICRF, named GCRF about the Earth and ICRF about any other
         /// body (<see cref="ReferenceSystem.InertialFrameName"/>).
         /// </summary>
@@ -139,6 +150,45 @@ namespace IO.Astrodynamics.OrbitalParameters
             Position = position;
             Velocity = velocity;
             _covariance = Matrix.Copy(covariance);
+        }
+
+        // The state with what the density of the air moves of it, which its covariance was checked to hold
+        internal StateVector(in Vector3 position, in Vector3 velocity, ILocalizable observer, in Time epoch, Frame frame,
+            Matrix? covariance, AtmosphereError atmosphereError) : this(position, velocity, observer, epoch, frame, covariance)
+        {
+            AtmosphereError = atmosphereError;
+        }
+
+        /// <summary>
+        /// This state, with the part of its covariance that comes from the density of the air.
+        /// </summary>
+        /// <param name="error">That part, along the RTN axes of this state; null for a state that says nothing of it.</param>
+        /// <returns>The same position, velocity and covariance, with <see cref="AtmosphereError"/>.</returns>
+        /// <remarks>
+        /// The covariance does not change: it holds that part already. A collision probability counts once what two states share
+        /// (<see cref="Ssa.CollisionProbability.Of"/>); nothing else reads it.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">The state carries no covariance, or is rectilinear and has no RTN
+        /// axes.</exception>
+        /// <exception cref="ArgumentException">The covariance cannot hold that part: what it leaves for the other errors is negative,
+        /// beyond what the rounding of its terms explains (the bound of <see cref="WithRemediatedCovariance"/>).</exception>
+        public StateVector WithAtmosphereError(AtmosphereError error)
+        {
+            if (error is not null)
+            {
+                if (_covariance is not { } covariance)
+                {
+                    throw new InvalidOperationException(
+                        "The state vector carries no covariance: the error of the density of the air is a part of one.");
+                }
+
+                if (error.RefusalFor(RotateCovarianceToRtn(covariance)) is { } refusal)
+                {
+                    throw new ArgumentException($"The covariance of the state cannot hold that error: {refusal}.", nameof(error));
+                }
+            }
+
+            return new StateVector(Position, Velocity, Observer, Epoch, Frame, _covariance, error);
         }
 
         public override StateVector ToStateVector()
@@ -205,7 +255,7 @@ namespace IO.Astrodynamics.OrbitalParameters
                     : inertial.ToStateVector(epoch).ToFrame(Frame);
             }
 
-            return epoch.EqualsExact(Epoch) ? this : new StateVector(Position, Velocity, Observer, epoch, Frame, Covariance);
+            return epoch.EqualsExact(Epoch) ? this : new StateVector(Position, Velocity, Observer, epoch, Frame, Covariance, AtmosphereError);
         }
 
         /// <summary>
@@ -601,7 +651,7 @@ namespace IO.Astrodynamics.OrbitalParameters
                 return _inverse;
             }
 
-            _inverse ??= new StateVector(Position.Inverse(), Velocity.Inverse(), Observer, Epoch, Frame, Covariance);
+            _inverse ??= new StateVector(Position.Inverse(), Velocity.Inverse(), Observer, Epoch, Frame, Covariance, AtmosphereError?.Opposite());
             return _inverse;
         }
 
@@ -811,7 +861,7 @@ namespace IO.Astrodynamics.OrbitalParameters
                     $"The covariance of the state vector cannot be remediated, rounding does not explain it: {refusal}");
 
             return remediated.HasValue
-                ? new CovarianceRemediation(new StateVector(Position, Velocity, Observer, Epoch, Frame, remediated),
+                ? new CovarianceRemediation(new StateVector(Position, Velocity, Observer, Epoch, Frame, remediated, AtmosphereError),
                     true, smallestEigenvalue)
                 : new CovarianceRemediation(this, false, smallestEigenvalue);
         }
