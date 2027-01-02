@@ -292,7 +292,7 @@ relative state is
     P = (P₁ − γ₁γ₁ᵀ) + (P₂ − γ₂γ₂ᵀ) + (γ₂ − γ₁)(γ₂ − γ₁)ᵀ = P₁ + P₂ − γ₁γ₂ᵀ − γ₂γ₁ᵀ
 
 the correction of S. Casali, D. Hall, D. Snow, M. Hejduk, L. Johnson, B. Skrehart and L. Baars, *Effect of Cross-Correlation of Orbital Error on
-Probability of Collision Determination*, AAS 18-272, 2018 (to be verified by S. Guillet), which NASA applies. The library computes the first form,
+Probability of Collision Determination*, AAS 18-272, 2018, which NASA applies (*CA Handbook*, appendix N, equation N-10). The library computes the first form,
 a sum of squares: no rounding makes it negative.
 
 | Where | What is done |

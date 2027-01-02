@@ -199,8 +199,7 @@ since 14.0.0 ([#1139](https://github.com/IO-Aerospace-software-engineering/Astro
 | `Iers2010(tideSystem)` | The Earth only, whose tables it holds | The full tide of the IERS Conventions 2010 ([below](#the-tides-of-the-earth)), the one of `Egm2008` |
 | `None` | Any body | No tide |
 
-- **The Love number** is given by the publication of the gravity model, which was determined with it. Two examples, to be
-  verified by S. Guillet: 0.02405 for the Moon
+- **The Love number** is given by the publication of the gravity model, which was determined with it. Two examples: 0.02405 for the Moon
   ([GL0660B](https://pds-geosciences.wustl.edu/grail/grail-l-lgrs-5-rdr-v1/grail_1001/shadr/jggrx_0660b_sha.xml)), 0.169 for
   Mars ([MRO120F](https://pds-geosciences.wustl.edu/mro/mro-m-rss-5-sdp-v1/mrors_1xxx/data/shadr/jgmro_120f_sha.lbl)).
 - **The bodies that raise the tide** are named by you: the Earth and the Sun for the Moon, the Sun for Mars (and Phobos, if
@@ -223,7 +222,7 @@ Not computed: the delay of the deformation, and the tide of degree 3.
 
 #### The tides of the Earth
 
-`Egm2008` has the tide of the IERS Conventions 2010 by itself (chapter 6, to be verified by S. Guillet), as corrections to the
+`Egm2008` has the tide of the IERS Conventions 2010 by itself (chapter 6), as corrections to the
 coefficients of degree 2 to 4:
 
 - **The solid Earth tide**: the response to the Moon and the Sun, with the corrections of the Conventions that depend on
@@ -324,7 +323,7 @@ coefficients the model reads once, so propagations sharing a body never share a 
 ### RelativisticCorrection
 
 The relativistic correction to the attraction of the central body (the Schwarzschild term; IERS Conventions 2010, equation
-10.12, to be verified by S. Guillet), about any central body. Off by default, as GMAT has it:
+10.12), about any central body. Off by default, as GMAT has it:
 
 ```csharp-signature
 new RelativisticCorrection(centralBody)

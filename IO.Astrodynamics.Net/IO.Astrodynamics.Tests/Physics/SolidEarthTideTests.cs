@@ -101,8 +101,8 @@ public class SolidEarthTideTests
     }
 
     /// <summary>
-    /// A zero-tide model is the tide-free one with the permanent tide in C̄20, 4.2e-9 less (IERS Conventions 2010, equation 6.14;
-    /// to be verified by S. Guillet): with its tide system said, each gives the same Earth, and with the wrong one the permanent
+    /// A zero-tide model is the tide-free one with the permanent tide in C̄20, 4.2e-9 less (IERS Conventions 2010, equation 6.14):
+    /// with its tide system said, each gives the same Earth, and with the wrong one the permanent
     /// tide is counted twice.
     /// </summary>
     [Fact]

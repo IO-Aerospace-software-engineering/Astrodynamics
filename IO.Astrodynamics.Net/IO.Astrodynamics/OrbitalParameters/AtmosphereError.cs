@@ -30,7 +30,8 @@ namespace IO.Astrodynamics.OrbitalParameters;
 /// </para>
 /// <para>
 /// The method is that of S. Casali, D. Hall, D. Snow, M. Hejduk, L. Johnson, B. Skrehart, L. Baars, <i>Effect of cross-correlation
-/// of orbital error on probability of collision determination</i>, AAS 18-272, 2018 (to be verified by S. Guillet).
+/// of orbital error on probability of collision determination</i>, AAS 18-272, 2018, as the NASA conjunction assessment
+/// handbook gives it (volume 2, appendix N, equation N-10).
 /// </para>
 /// </remarks>
 public sealed record AtmosphereError
