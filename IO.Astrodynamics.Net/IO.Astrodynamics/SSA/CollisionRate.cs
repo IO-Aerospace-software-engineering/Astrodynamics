@@ -1,6 +1,8 @@
 // Copyright 2027. Sylvain Guillet (sylvain.guillet@tutamail.com)
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using IO.Astrodynamics.Math;
 
 namespace IO.Astrodynamics.Ssa;
@@ -31,6 +33,9 @@ internal sealed class CollisionRate
     // The iterations end when the squared distance, in sigmas, moves by less than this, relative to 1 + itself
     private const double Settled = 1.0e-8;
 
+    // What is enough of it for a survey, which is right to a thousandth or so
+    private const double SettledForASurvey = 1.0e-4;
+
     // Or by less than this when it no longer falls: what is left is the rounding of a long and narrow uncertainty
     private const double Rounded = 1.0e-6;
 
@@ -49,7 +54,9 @@ internal sealed class CollisionRate
     private readonly OrbitUncertainty _first;
     private readonly OrbitUncertainty _second;
     private readonly double _radius;
+    private readonly bool _survey;
     private readonly int _nodesPerPanel;
+    private readonly double _settledChange;
 
     // Where the iterations start: the elements where the last ones settled, or those of the nearest date kept
     private readonly double[] _start1 = new double[N];
@@ -86,9 +93,15 @@ internal sealed class CollisionRate
     // W = L⁻¹ of the position, lower triangular: W r is the relative position in sigmas
     private readonly double[] _sigmas = new double[9];
 
+    /// <param name="first">The uncertainty of one object.</param>
+    /// <param name="second">That of the other one.</param>
+    /// <param name="radius">The sum of their two radii, in m.</param>
+    /// <param name="survey">Whether a thousandth or so is enough, for a search that compares many uncertainties: coarser grids.</param>
     internal CollisionRate(OrbitUncertainty first, OrbitUncertainty second, double radius, bool survey = false)
     {
+        _survey = survey;
         _nodesPerPanel = survey ? NodesPerPanelOfASurvey : NodesPerPanel;
+        _settledChange = survey ? SettledForASurvey : Settled;
         _first = first;
         _second = second;
         _radius = radius;
@@ -261,7 +274,8 @@ internal sealed class CollisionRate
             SquaredDistance = distance;
             double change = System.Math.Abs(distance - previous);
             least = System.Math.Min(least, distance);
-            if (change <= (least > Impossible ? SettledWhenImpossible : Settled) * (1.0 + distance) || change <= Rounded * (1.0 + distance) && change >= lastChange)
+            if (change <= (least > Impossible ? SettledWhenImpossible : _settledChange) * (1.0 + distance) ||
+                change <= Rounded * (1.0 + distance) && change >= lastChange)
             {
                 IsSettled = true;
                 break;
@@ -430,8 +444,8 @@ internal sealed class CollisionRate
 
         double speed = System.Math.Sqrt(velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]);
         double reach = BandInSigmas * System.Math.Sqrt(spread[0] + spread[4] + spread[8]) + _radius * System.Math.Sqrt(turn);
-        double density = variation <= LargestVariation && reach < speed
-            ? AroundVelocity(velocity, gain, spread, variation, reach / speed)
+        double density = variation <= LargestVariation && reach < speed || variation < SmallVariation
+            ? AroundVelocity(velocity, gain, spread, variation, reach < speed ? reach / speed : 1.0)
             : AlongAxes(velocity, gain, spread);
         return density * _radius * _radius;
     }
@@ -525,7 +539,7 @@ internal sealed class CollisionRate
                 _root[N * i + j] = TakeAway(_columns.AsSpan(Columns * j, Columns), row);
             }
 
-            double norm = System.Math.Sqrt(Square(row));
+            double norm = System.Math.Sqrt(DotOfColumns(row, row));
             _root[N * i + i] = norm;
             double scale = norm > 0.0 ? 1.0 / norm : 0.0;
             foreach (ref double term in row)
@@ -538,13 +552,27 @@ internal sealed class CollisionRate
     // What a row has along an axis, taken away from it
     private static double TakeAway(ReadOnlySpan<double> axis, Span<double> row)
     {
-        double share = Dot(axis, row);
-        for (int k = 0; k < row.Length; k++)
+        double share = DotOfColumns(axis, row);
+        ref double along = ref MemoryMarshal.GetReference(axis), terms = ref MemoryMarshal.GetReference(row);
+        for (nuint k = 0; k < Columns; k += 4)
         {
-            row[k] -= share * axis[k];
+            (Vector256.LoadUnsafe(ref terms, k) - share * Vector256.LoadUnsafe(ref along, k)).StoreUnsafe(ref terms, k);
         }
 
         return share;
+    }
+
+    // The product of two rows of the sixteen columns, four at a time
+    private static double DotOfColumns(ReadOnlySpan<double> one, ReadOnlySpan<double> other)
+    {
+        ref double first = ref MemoryMarshal.GetReference(one), second = ref MemoryMarshal.GetReference(other);
+        var sum = Vector256<double>.Zero;
+        for (nuint k = 0; k < Columns; k += 4)
+        {
+            sum += Vector256.LoadUnsafe(ref first, k) * Vector256.LoadUnsafe(ref second, k);
+        }
+
+        return Vector256.Sum(sum);
     }
 
     // The inverse of the root of the covariance of the relative position, and the determinant
@@ -595,6 +623,12 @@ internal sealed class CollisionRate
     private static void Multiply(double[] left, double[] right, double[] product, int first)
     {
         int columns = right.Length / N;
+        if (columns == N)
+        {
+            MultiplyMatrices(left, right, product, first);
+            return;
+        }
+
         for (int i = first; i < first + 3; i++)
         {
             for (int j = 0; j < columns; j++)
@@ -610,11 +644,55 @@ internal sealed class CollisionRate
         }
     }
 
+    // The same for two matrices, the six columns at once
+    private static void MultiplyMatrices(double[] left, double[] right, double[] product, int first)
+    {
+        ref double factors = ref MemoryMarshal.GetArrayDataReference(right);
+        ref double result = ref MemoryMarshal.GetArrayDataReference(product);
+        for (int i = first; i < first + 3; i++)
+        {
+            var low = Vector256<double>.Zero;
+            var high = Vector128<double>.Zero;
+            for (int k = 0; k < N; k++)
+            {
+                double factor = left[N * i + k];
+                low += factor * Vector256.LoadUnsafe(ref factors, (nuint)(N * k));
+                high += factor * Vector128.LoadUnsafe(ref factors, (nuint)(N * k + 4));
+            }
+
+            low.StoreUnsafe(ref result, (nuint)(N * i));
+            high.StoreUnsafe(ref result, (nuint)(N * i + 4));
+        }
+    }
+
     // --- The sphere ---
 
     // Up to this variation the density is smooth on the sphere: a grid around the relative velocity, split at its equator,
     // where the speed inwards falls to zero with a corner
     private const double LargestVariation = 40.0;
+
+    // Below this one it hardly changes from one side to the other: the same grid serves two objects that hardly move from each other,
+    // whose speed inwards has then no corner
+    private const double SmallVariation = 2.0;
+
+    // The turns of a ring, by the number of its azimuths, a multiple of four: their cosines and their sines
+    private const int LargestAzimuths = 32;
+    private static readonly (double[] Cosines, double[] Sines)[] Turns = TurnsOfRings();
+
+    private static (double[] Cosines, double[] Sines)[] TurnsOfRings()
+    {
+        var turns = new (double[] Cosines, double[] Sines)[LargestAzimuths / 4 + 1];
+        for (int i = 1; i < turns.Length; i++)
+        {
+            turns[i] = (new double[4 * i], new double[4 * i]);
+            for (int j = 0; j < 4 * i; j++)
+            {
+                (turns[i].Sines[j], turns[i].Cosines[j]) = System.Math.SinCos(2.0 * System.Math.PI * (j + 0.5) / (4 * i));
+            }
+        }
+
+        return turns;
+    }
 
     // The mean speed inwards at a direction, when the density there counts
     private static double Inwards(double ux, double uy, double uz, double radius, ReadOnlySpan<double> velocity, ReadOnlySpan<double> gain,
@@ -648,65 +726,132 @@ internal sealed class CollisionRate
         return sigma * (System.Math.Exp(-0.5 * ratio * ratio) / System.Math.Sqrt(2.0 * System.Math.PI) - ratio * tail);
     }
 
+    // The mean of max(0, x − a) over a Gaussian x of one sigma is φ(a) h(a) for a ≥ 0, with h(a) = 1 − a √(π/2) exp(a²/2) erfc(a/√2).
+    // h over t², with t = 4 / (4 + a), is smooth on ]0, 1]: these are its coefficients on the polynomials of Chebyshev of 2 t − 1, the
+    // first one halved, computed at 50 digits. All of them give the double; the first ten, 1e-7
+    private static readonly double[] TailSeries =
+    [
+        0.36670167190065434, 0.42933329023692854645, 0.15899167784596926124, 0.039360309622372130518, 0.005701183809372030376,
+        0.000075057214274610404599, -0.00014753981887242815814, -0.000019505640168582263192, 3.0782117194463372806e-6,
+        8.8342683811384780016e-7, -7.4560361526304945406e-8, -3.6325459836295827858e-8, 2.7590135631908562614e-9, 1.5273065926464208547e-9,
+        -1.5752090834482431329e-10, -6.4532993016888465631e-11, 1.0709730884641980187e-11, 2.5118096950651747838e-12,
+        -7.2658139003247445123e-13, -6.9809026638700309945e-14, 4.5458040222981315332e-14, -9.0211205192329333114e-16
+    ];
+
+    private const int TermsOfASurvey = 10;
+
+    // The mean speed inwards at four directions, from the mean of the speed outwards and its variance
+    private static Vector256<double> Inwards(Vector256<double> outwards, Vector256<double> variance, int terms)
+    {
+        var sigma = Vector256.Sqrt(Vector256.Max(variance, Vector256.Create(1.0e-300)));
+        var ratio = Vector256.Abs(outwards / sigma);
+        var t = Vector256.Create(4.0) / (Vector256.Create(4.0) + ratio);
+        var x = t + t - Vector256<double>.One;
+        var twice = x + x;
+
+        // Clenshaw's sum of the series
+        Vector256<double> last = Vector256<double>.Zero, before = Vector256<double>.Zero;
+        for (int k = terms - 1; k > 0; k--)
+        {
+            (last, before) = (twice * last - before + Vector256.Create(TailSeries[k]), last);
+        }
+
+        var tail = (x * last - before + Vector256.Create(TailSeries[0])) * t * t;
+
+        // Beyond 37 sigmas the density is zero, and so is its exponential
+        var bell = Vector256.Exp(-0.5 * Vector256.Min(ratio * ratio, Vector256.Create(1400.0))) * (1.0 / System.Math.Sqrt(2.0 * System.Math.PI));
+        return sigma * bell * tail + Vector256.Max(-outwards, Vector256<double>.Zero);
+    }
+
     // Beyond this many sigmas of the velocity, which way the two go is known
     private const double BandInSigmas = 5.5;
+
+    // The colatitudes and the azimuths of the grid
+    private static (int Nodes, int Azimuths) GridOf(double variation) => variation switch
+    {
+        < 0.05 => (3, 8),
+        < 0.5 => (4, 8),
+        < 2.0 => (6, 12),
+        < 8.0 => (8, 20),
+        < 20.0 => (12, 24),
+        _ => (16, 32)
+    };
+
+    // And in the band where the velocity decides
+    private (int Nodes, int Azimuths) GridOfTheBand(double variation, double band, int azimuths)
+    {
+        if (_survey && variation < SmallVariation)
+        {
+            return (4, 8);
+        }
+
+        var (nodes, least) = band < 0.01 ? (4, 8) : band < 0.1 ? (6, 12) : (12, 32);
+        return (nodes, System.Math.Max(azimuths, least));
+    }
 
     private double AroundVelocity(ReadOnlySpan<double> velocity, ReadOnlySpan<double> gain, ReadOnlySpan<double> spread, double variation,
         double band)
     {
-        var (nodes, azimuths) = variation switch
-        {
-            < 0.05 => (3, 6),
-            < 0.5 => (4, 8),
-            < 2.0 => (6, 12),
-            < 8.0 => (8, 18),
-            < 20.0 => (12, 24),
-            _ => (16, 32)
-        };
+        // Two objects at rest from each other: any axis
         double speed = System.Math.Sqrt(velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]);
-        double zx = velocity[0] / speed, zy = velocity[1] / speed, zz = velocity[2] / speed;
+        var (zx, zy, zz) = speed > 0.0 ? (velocity[0] / speed, velocity[1] / speed, velocity[2] / speed) : (1.0, 0.0, 0.0);
 
         // Two axes across the velocity
-        double xx, xy, xz;
-        if (System.Math.Abs(zx) < 0.6)
-        {
-            (xx, xy, xz) = (0.0, -zz, zy);
-        }
-        else
-        {
-            (xx, xy, xz) = (zz, 0.0, -zx);
-        }
-
+        var (xx, xy, xz) = System.Math.Abs(zx) < 0.6 ? (0.0, -zz, zy) : (zz, 0.0, -zx);
         double length = System.Math.Sqrt(xx * xx + xy * xy + xz * xz);
         (xx, xy, xz) = (xx / length, xy / length, xz / length);
         double yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
         double constant = LogNormalization - 0.5 * LogDeterminant, sum = 0.0;
+        int terms = _survey ? TermsOfASurvey : TailSeries.Length;
+        var (nodes, azimuths) = GridOf(variation);
+
         // The sphere by parts: what comes in, then the band, cut at the equator; beyond it all goes out
         for (int part = 0; part < 3; part++)
         {
             double from = part == 0 ? -1.0 : part == 1 ? -band : 0.0, to = part == 0 ? -band : part == 1 ? 0.0 : band;
+            if (!(from < to))
+            {
+                continue;
+            }
+
             if (part > 0)
             {
-                (nodes, int least) = band < 0.01 ? (4, 6) : band < 0.1 ? (6, 12) : (12, 32);
-                azimuths = System.Math.Max(azimuths, least);
+                (nodes, azimuths) = GridOfTheBand(variation, band, azimuths);
             }
 
             var (abscissas, weights) = GaussLegendre.Rule(nodes);
+            var (cosines, sines) = Turns[azimuths / 4];
             for (int i = 0; i < nodes; i++)
             {
-                double along = 0.5 * (to - from) * abscissas[i] + 0.5 * (to + from), across = System.Math.Sqrt(1.0 - along * along), ring = 0.0;
-                for (int j = 0; j < azimuths; j++)
+                double along = 0.5 * (to - from) * abscissas[i] + 0.5 * (to + from), across = System.Math.Sqrt(1.0 - along * along);
+                var ring = Vector256<double>.Zero;
+                for (int j = 0; j < azimuths; j += 4)
                 {
-                    var (sin, cos) = System.Math.SinCos(2.0 * System.Math.PI * (j + 0.5) / azimuths);
-                    double cx = across * cos, cy = across * sin;
-                    double ux = along * zx + cx * xx + cy * yx, uy = along * zy + cx * xy + cy * yy, uz = along * zz + cx * xz + cy * yz;
-                    double dx = _radius * ux - _mean[0], dy = _radius * uy - _mean[1], dz = _radius * uz - _mean[2];
-                    double s0 = _sigmas[0] * dx, s1 = _sigmas[3] * dx + _sigmas[4] * dy, s2 = _sigmas[6] * dx + _sigmas[7] * dy + _sigmas[8] * dz;
-                    double exponent = constant - 0.5 * (s0 * s0 + s1 * s1 + s2 * s2);
-                    ring += System.Math.Exp(exponent) * Inwards(ux, uy, uz, _radius, velocity, gain, spread);
+                    // Four directions at once
+                    var cx = across * Vector256.Create<double>(cosines.AsSpan(j, 4));
+                    var cy = across * Vector256.Create<double>(sines.AsSpan(j, 4));
+                    var ux = Vector256.Create(along * zx) + cx * xx + cy * yx;
+                    var uy = Vector256.Create(along * zy) + cx * xy + cy * yy;
+                    var uz = Vector256.Create(along * zz) + cx * xz + cy * yz;
+                    Vector256<double> x = _radius * ux, y = _radius * uy, z = _radius * uz;
+
+                    // The density of the relative position
+                    Vector256<double> dx = x - Vector256.Create(_mean[0]), dy = y - Vector256.Create(_mean[1]), dz = z - Vector256.Create(_mean[2]);
+                    var s0 = _sigmas[0] * dx;
+                    var s1 = _sigmas[3] * dx + _sigmas[4] * dy;
+                    var s2 = _sigmas[6] * dx + _sigmas[7] * dy + _sigmas[8] * dz;
+                    var exponent = Vector256.Create(constant) - 0.5 * (s0 * s0 + s1 * s1 + s2 * s2);
+
+                    // The speed outwards, as Inwards has it for one direction
+                    var outwards = ux * (Vector256.Create(velocity[0]) + gain[0] * x + gain[1] * y + gain[2] * z) +
+                                   uy * (Vector256.Create(velocity[1]) + gain[3] * x + gain[4] * y + gain[5] * z) +
+                                   uz * (Vector256.Create(velocity[2]) + gain[6] * x + gain[7] * y + gain[8] * z);
+                    var variance = ux * (spread[0] * ux + (spread[1] + spread[3]) * uy + (spread[2] + spread[6]) * uz) +
+                                   uy * (spread[4] * uy + (spread[5] + spread[7]) * uz) + uz * spread[8] * uz;
+                    ring += Vector256.Exp(exponent) * Inwards(outwards, variance, terms);
                 }
 
-                sum += 0.5 * (to - from) * weights[i] * ring * 2.0 * System.Math.PI / azimuths;
+                sum += 0.5 * (to - from) * weights[i] * Vector256.Sum(ring) * 2.0 * System.Math.PI / azimuths;
             }
         }
 

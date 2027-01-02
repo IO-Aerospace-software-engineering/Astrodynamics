@@ -116,10 +116,13 @@ public class Rk78BitForBitFingerprintTests : IClassFixture<CdmPropagatedCovarian
         // of collisions, where it was the 2D Pc: the seven probabilities alone move (by 2e-6 to 1e-5 relative), the 954
         // other values bit for bit those of main (94a340f6), compared value by value on Linux x64, 2027-01-01. The hash of
         // the development container (glibc 2.39), then that of the CI runner (Ubuntu 26.04, run 53207477469)
+        // #1144 (recaptured, an intended change): the integral of the probability reads its terms in another order; the seven
+        // probabilities alone move, by 1.7e-11 relative at most, the 954 other values bit for bit those of main (64daffce),
+        // compared value by value on Linux x64, 2027-01-02
         ["conjunction-covariance-nonlinearity-avoidance"] = new[]
         {
-            "907C44F0E0756E81D64ECDEEF917B24100DE76FFBA3221F76537706A531DCAE8",
-            "E46BDD9E2205607B853297FF6D6291309472CFBCDF7E83B06F5FB990BF0A1E74"
+            "D5780F17D925588BD7C7F1E5F391DD6D5ABA4A7EF6CEE90E0E6CDDA11AA1F7C8",
+            "3B2094445059BFB7B2A7C4026109F412704A5B918EE41343ECB64AFF8902D922"
         },
     };
 

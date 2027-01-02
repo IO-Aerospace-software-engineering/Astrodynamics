@@ -22,7 +22,7 @@ namespace IO.Astrodynamics.Ssa;
 /// </summary>
 /// <remarks>
 /// <para>
-/// For most end-user scenarios, use <see cref="Analyze(Spacecraft, ILocalizable, Window, ConjunctionAnalysisOptions)"/>
+/// For most end-user scenarios, use <see cref="Analyze(Spacecraft, ILocalizable, Window, ConjunctionAnalysisOptions, CancellationToken)"/>
 /// to assess one protected-vs-secondary pair and use <see cref="Screen"/> to rank many candidates.
 /// </para>
 /// <para>
@@ -47,10 +47,16 @@ public static class ConjunctionAssessment
             TrajectorySource trajectory,
             DenseTrajectorySource denseTrajectory = null,
             PropagationSolution solution = null,
-            Time? start = null)
+            Time? start = null,
+            CancellationToken cancellation = default)
         {
             Start = start;
-            GetState = getState;
+            Cancellation = cancellation;
+            GetState = epoch =>
+            {
+                cancellation.ThrowIfCancellationRequested();
+                return getState(epoch);
+            };
             SearchKnots = searchKnots;
             Trajectory = trajectory;
             DenseTrajectory = denseTrajectory;
@@ -63,6 +69,9 @@ public static class ConjunctionAssessment
         // The dates where the orbit of the participant changes at once
         public IEnumerable<Time> Burns => (Solution?.Maneuvers ?? []).Where(maneuver => maneuver.DeltaV.Magnitude() > 0.0)
             .Select(maneuver => maneuver.Epoch).Concat(Start is { } start ? [start] : []);
+
+        // Stops the analysis that reads the participant: at each state, and what is computed from them
+        public CancellationToken Cancellation { get; }
 
         // How the states are computed, reported on the encounter (R17 of #668)
         public TrajectorySource Trajectory { get; }
@@ -141,8 +150,12 @@ public static class ConjunctionAssessment
     /// <param name="candidates">Candidate secondary objects to analyze.</param>
     /// <param name="screeningWindow">Time window over which conjunctions are searched.</param>
     /// <param name="options">Screening configuration. Defaults are used when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Stops the screening, whatever it is computing. Synchronous: a caller that wants a task runs this
+    /// method in one (<c>Task.Run</c>).</param>
     /// <returns>
-    /// Ranked encounter cases ordered by decreasing collision probability and then by miss distance.
+    /// Ranked encounter cases ordered by decreasing collision probability and then by miss distance. An encounter whose
+    /// probability could not be computed comes first; one without any covariance, or beyond
+    /// <see cref="ConjunctionAnalysisOptions.SingleCovarianceMaximumDistanceMeters"/>, comes after every probability.
     /// </returns>
     /// <remarks>
     /// Each candidate is analyzed with <see cref="ScreeningOptions.Analysis"/> as given, or, when it is null, with the
@@ -161,11 +174,13 @@ public static class ConjunctionAssessment
     /// #668).</exception>
     /// <exception cref="InvalidOperationException">The window leaves the propagated trajectory of the protected spacecraft or
     /// of a propagated candidate, or meets a gap between them (decisions 81 and 86 of #668).</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception carries it.</exception>
     public static IReadOnlyList<EncounterCase> Screen(
         Spacecraft protectedSpacecraft,
         IEnumerable<ILocalizable> candidates,
         Window screeningWindow,
-        ScreeningOptions options = null)
+        ScreeningOptions options = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(protectedSpacecraft);
         ArgumentNullException.ThrowIfNull(candidates);
@@ -183,7 +198,7 @@ public static class ConjunctionAssessment
             double own = OwnHardBodyRadius(candidate);
             double radius = own > 0.0 ? own : analysis.SecondaryHardBodyRadiusMeters ?? DefaultSecondaryHardBodyRadiusMeters;
             if (Analyze(protectedSpacecraft, candidate, screeningWindow, analysis with { SecondaryHardBodyRadiusMeters = radius },
-                    options.MaxMissDistanceMeters) is { } encounter)
+                    options.MaxMissDistanceMeters, cancellationToken) is { } encounter)
             {
                 rankedCases.Add(encounter);
             }
@@ -203,6 +218,8 @@ public static class ConjunctionAssessment
     /// <param name="secondaryObject">Secondary object to analyze against the protected asset.</param>
     /// <param name="screeningWindow">Time window over which close approaches are searched.</param>
     /// <param name="options">Analysis configuration. Defaults are used when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Stops the analysis, whatever it is computing. Synchronous: a caller that wants a task runs this
+    /// method in one (<c>Task.Run</c>).</param>
     /// <returns>
     /// The highest-priority encounter within the window: the closest close approach (a zero of the range rate from negative
     /// to positive); without one, the closest window end, the absolute minimum of the distance over the window, flagged
@@ -218,12 +235,14 @@ public static class ConjunctionAssessment
     /// this sampled search does not read (R18 of #668).</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of its range, the radius of the secondary not finite
     /// or negative included (#683).</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception carries it.</exception>
     public static EncounterCase Analyze(
         Spacecraft protectedSpacecraft,
         ILocalizable secondaryObject,
         Window screeningWindow,
-        ConjunctionAnalysisOptions options = null) =>
-        Analyze(protectedSpacecraft, secondaryObject, screeningWindow, options, double.PositiveInfinity);
+        ConjunctionAnalysisOptions options = null,
+        CancellationToken cancellationToken = default) =>
+        Analyze(protectedSpacecraft, secondaryObject, screeningWindow, options, double.PositiveInfinity, cancellationToken);
 
     // The same, null for an encounter farther than a distance, whose probability is then not computed
     private static EncounterCase Analyze(
@@ -231,7 +250,8 @@ public static class ConjunctionAssessment
         ILocalizable secondaryObject,
         Window screeningWindow,
         ConjunctionAnalysisOptions options,
-        double largestMiss)
+        double largestMiss,
+        CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(protectedSpacecraft);
         ArgumentNullException.ThrowIfNull(secondaryObject);
@@ -242,8 +262,8 @@ public static class ConjunctionAssessment
 
         CheckStatesCover(protectedSpacecraft, secondaryObject, screeningWindow);
         var observer = protectedSpacecraft.InitialOrbitalParameters.Observer;
-        var protectedSource = CreateLocalizableStateSource(protectedSpacecraft, observer);
-        var secondarySource = CreateLocalizableStateSource(secondaryObject, observer);
+        var protectedSource = CreateLocalizableStateSource(protectedSpacecraft, observer, cancellation: cancellation);
+        var secondarySource = CreateLocalizableStateSource(secondaryObject, observer, cancellation: cancellation);
         return AnalyzeInternal(protectedSpacecraft, secondaryObject, screeningWindow, options, protectedSource, secondarySource, largestMiss);
     }
 
@@ -256,6 +276,8 @@ public static class ConjunctionAssessment
     /// <param name="secondaryTrajectory">Propagated trajectory of the secondary object.</param>
     /// <param name="screeningWindow">Time window over which close approaches are searched.</param>
     /// <param name="options">Analysis configuration. Defaults are used when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Stops the analysis, whatever it is computing. Synchronous: a caller that wants a task runs this
+    /// method in one (<c>Task.Run</c>).</param>
     /// <returns>
     /// The highest-priority encounter within the window: the closest interior local minimum of the distance when the window
     /// holds one, a window end never preferred to it (#621); without an interior minimum, the closest window end, the
@@ -276,13 +298,15 @@ public static class ConjunctionAssessment
     /// observer and frame, so the search is sampled (R18 of #668).</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of its range, the radius of the secondary not finite
     /// or negative included (#683).</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception carries it.</exception>
     public static EncounterCase Analyze(
         Spacecraft protectedSpacecraft,
         PropagationSolution protectedTrajectory,
         ILocalizable secondaryObject,
         PropagationSolution secondaryTrajectory,
         Window screeningWindow,
-        ConjunctionAnalysisOptions options = null)
+        ConjunctionAnalysisOptions options = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(protectedSpacecraft);
         ArgumentNullException.ThrowIfNull(protectedTrajectory);
@@ -299,8 +323,10 @@ public static class ConjunctionAssessment
         ValidateTrajectoryCoverage(secondaryTrajectory, screeningWindow, nameof(secondaryTrajectory));
 
         var frame = CommonFrame(protectedSpacecraft, protectedTrajectory, secondaryObject, secondaryTrajectory);
-        var protectedSource = CreateTrajectoryStateSource(protectedSpacecraft, protectedTrajectory, observer, screeningWindow, frame);
-        var secondarySource = CreateTrajectoryStateSource(secondaryObject, secondaryTrajectory, observer, screeningWindow, frame);
+        var protectedSource = CreateTrajectoryStateSource(protectedSpacecraft, protectedTrajectory, observer, screeningWindow, frame,
+            cancellation: cancellationToken);
+        var secondarySource = CreateTrajectoryStateSource(secondaryObject, secondaryTrajectory, observer, screeningWindow, frame,
+            cancellation: cancellationToken);
         if (!CanUseDensePolynomialSearch(protectedSource, secondarySource))
         {
             ThrowIfReadsOverWindowOnSampledSearch(options, nameof(options));
@@ -316,6 +342,8 @@ public static class ConjunctionAssessment
     /// <param name="secondaryObject">Secondary object to analyze against the protected asset.</param>
     /// <param name="screeningWindow">Time window over which close approaches are searched.</param>
     /// <param name="options">Analysis configuration. Defaults are used when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Stops the analysis, whatever it is computing. Synchronous: a caller that wants a task runs this
+    /// method in one (<c>Task.Run</c>).</param>
     /// <returns>
     /// All detected encounters in the window, the zeros of the range rate from negative to positive, each at the tick nearer
     /// its zero (#624): a window end for a zero in the half-tick next to it, unflagged; an empty list when the window holds
@@ -331,11 +359,13 @@ public static class ConjunctionAssessment
     /// this sampled search does not read (R18 of #668).</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of its range, the radius of the secondary not finite
     /// or negative included (#683).</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception carries it.</exception>
     public static IReadOnlyList<EncounterCase> AnalyzeAll(
         Spacecraft protectedSpacecraft,
         ILocalizable secondaryObject,
         Window screeningWindow,
-        ConjunctionAnalysisOptions options = null)
+        ConjunctionAnalysisOptions options = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(protectedSpacecraft);
         ArgumentNullException.ThrowIfNull(secondaryObject);
@@ -346,8 +376,8 @@ public static class ConjunctionAssessment
 
         CheckStatesCover(protectedSpacecraft, secondaryObject, screeningWindow);
         var observer = protectedSpacecraft.InitialOrbitalParameters.Observer;
-        var protectedSource = CreateLocalizableStateSource(protectedSpacecraft, observer);
-        var secondarySource = CreateLocalizableStateSource(secondaryObject, observer);
+        var protectedSource = CreateLocalizableStateSource(protectedSpacecraft, observer, cancellation: cancellationToken);
+        var secondarySource = CreateLocalizableStateSource(secondaryObject, observer, cancellation: cancellationToken);
         return AnalyzeAllInternal(protectedSpacecraft, secondaryObject, screeningWindow, options, protectedSource, secondarySource);
     }
 
@@ -360,6 +390,8 @@ public static class ConjunctionAssessment
     /// <param name="secondaryTrajectory">Propagated trajectory of the secondary object.</param>
     /// <param name="screeningWindow">Time window over which close approaches are searched.</param>
     /// <param name="options">Analysis configuration. Defaults are used when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Stops the analysis, whatever it is computing. Synchronous: a caller that wants a task runs this
+    /// method in one (<c>Task.Run</c>).</param>
     /// <returns>
     /// All detected encounters in the window, an empty list when the window holds none (#621: before 11.0.0, a window end
     /// was listed when the trajectories share their observer and frame, a single midpoint encounter otherwise). When the
@@ -380,13 +412,15 @@ public static class ConjunctionAssessment
     /// observer and frame, so the search is sampled (R18 of #668).</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is out of its range, the radius of the secondary not finite
     /// or negative included (#683).</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception carries it.</exception>
     public static IReadOnlyList<EncounterCase> AnalyzeAll(
         Spacecraft protectedSpacecraft,
         PropagationSolution protectedTrajectory,
         ILocalizable secondaryObject,
         PropagationSolution secondaryTrajectory,
         Window screeningWindow,
-        ConjunctionAnalysisOptions options = null)
+        ConjunctionAnalysisOptions options = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(protectedSpacecraft);
         ArgumentNullException.ThrowIfNull(protectedTrajectory);
@@ -403,8 +437,10 @@ public static class ConjunctionAssessment
         ValidateTrajectoryCoverage(secondaryTrajectory, screeningWindow, nameof(secondaryTrajectory));
 
         var frame = CommonFrame(protectedSpacecraft, protectedTrajectory, secondaryObject, secondaryTrajectory);
-        var protectedSource = CreateTrajectoryStateSource(protectedSpacecraft, protectedTrajectory, observer, screeningWindow, frame);
-        var secondarySource = CreateTrajectoryStateSource(secondaryObject, secondaryTrajectory, observer, screeningWindow, frame);
+        var protectedSource = CreateTrajectoryStateSource(protectedSpacecraft, protectedTrajectory, observer, screeningWindow, frame,
+            cancellation: cancellationToken);
+        var secondarySource = CreateTrajectoryStateSource(secondaryObject, secondaryTrajectory, observer, screeningWindow, frame,
+            cancellation: cancellationToken);
         if (!CanUseDensePolynomialSearch(protectedSource, secondarySource))
         {
             ThrowIfReadsOverWindowOnSampledSearch(options, nameof(options));
@@ -418,6 +454,8 @@ public static class ConjunctionAssessment
     /// </summary>
     /// <param name="encounterCase">Encounter to mitigate.</param>
     /// <param name="options">Avoidance search configuration. Defaults are used when <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Stops the search, whatever it is computing. Synchronous: a caller that wants a task runs this
+    /// method in one (<c>Task.Run</c>).</param>
     /// <returns>
     /// The candidate avoidance maneuvers ordered by internal ranking score, where lower values are better, and the lead
     /// times of the grid that gave none, with the reason (R17 of #668; before 11.0.0 the options alone).
@@ -435,9 +473,11 @@ public static class ConjunctionAssessment
     /// <see cref="AvoidanceSearchOptions.Analysis"/> differs from the hard-body radius the secondary spacecraft gives
     /// (#683), or its <see cref="ConjunctionAnalysisOptions.ReadRangeRateOverWindow"/> is true, which the sampled search of
     /// the options does not read (R18 of #668; inherited from the encounter, it is cleared).</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled; the exception carries it.</exception>
     public static AvoidanceStudy EvaluateAvoidance(
         EncounterCase encounterCase,
-        AvoidanceSearchOptions options = null)
+        AvoidanceSearchOptions options = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(encounterCase);
 
@@ -463,8 +503,8 @@ public static class ConjunctionAssessment
         // With the covariance of the protected participant propagated, each option is propagated numerically from the
         // state and the covariance at its burn (E4); otherwise with the force model of the participant's propagation when
         // it has one, or on the two-body orbit of the state after the burn, the covariance held in RTN (#402)
-        var propagated = PropagatedAvoidance.TryCreate(encounterCase, options, observer, reanalysis);
-        var fallback = propagated == null ? new FallbackAvoidance(encounterCase, options, observer, reanalysis) : null;
+        var propagated = PropagatedAvoidance.TryCreate(encounterCase, options, observer, reanalysis, cancellationToken);
+        var fallback = propagated == null ? new FallbackAvoidance(encounterCase, options, observer, reanalysis, cancellationToken) : null;
         var trajectory = propagated != null || fallback.Propagated ? TrajectorySource.Propagated : TrajectorySource.TwoBody;
 
         // The grid is the constraint (R17 of #668): every lead time and magnitude, a lead time whose burn the window or the
@@ -499,6 +539,7 @@ public static class ConjunctionAssessment
             {
                 foreach (var direction in burnDirections)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var deltaV = burnState.FromRtn(direction * magnitude);
                     var fuelCost = EstimateFuelCost(protectedSpacecraft, massAtBurn, magnitude);
                     var remaining = propagated != null
@@ -561,10 +602,12 @@ public static class ConjunctionAssessment
         private readonly Time _end;
         private readonly StateSamplingSource _secondarySource;
         private readonly EncounterCovarianceResolver _secondaryResolver;
+        private readonly CancellationToken _cancellation;
 
         internal FallbackAvoidance(EncounterCase encounterCase, AvoidanceSearchOptions options, ILocalizable observer,
-            ConjunctionAnalysisOptions reanalysis)
+            ConjunctionAnalysisOptions reanalysis, CancellationToken cancellation)
         {
+            _cancellation = cancellation;
             _encounterCase = encounterCase;
             _approachWindow = options.ApproachWindow;
             _analysisOptions = reanalysis with { CovariancePropagation = CovariancePropagationOptions.None };
@@ -580,13 +623,13 @@ public static class ConjunctionAssessment
                 _end = _forceModel.End;
             }
 
-            _secondarySource = CreateLocalizableStateSource(encounterCase.SecondaryObject, observer);
+            _secondarySource = CreateLocalizableStateSource(encounterCase.SecondaryObject, observer, cancellation: cancellation);
             var secondary = encounterCase.SecondaryCovariance;
             var secondaryPropagation = secondary?.Source == CovarianceSource.Propagated && secondary.Solution.CovariancePropagation.IsActive
                 ? secondary.Solution.CovariancePropagation
                 : null;
             _secondaryResolver = new EncounterCovarianceResolver(encounterCase.SecondaryObject, _secondarySource.Solution,
-                secondaryPropagation, _end);
+                secondaryPropagation, _end, cancellation: cancellation);
         }
 
         /// <summary>Whether the options are propagated with a force model, rather than the two-body orbit.</summary>
@@ -647,7 +690,7 @@ public static class ConjunctionAssessment
                 // below the mass without fuel, so its CDM writes the mass after the burn (#838: the dry mass before)
                 trial = CloneSpacecraft(_spacecraft, postBurn, System.Math.Max(MassAt(burnEpoch) - fuelCost, _spacecraft.GetNonFuelMass()),
                     _spacecraft.DragCoefficient, _spacecraft.SolarRadiationCoefficient);
-                protectedSource = CreateLocalizableStateSource(trial, _observer, burnEpoch);
+                protectedSource = CreateLocalizableStateSource(trial, _observer, burnEpoch, _cancellation);
             }
             else
             {
@@ -656,13 +699,13 @@ public static class ConjunctionAssessment
                 trial = CloneSpacecraft(_spacecraft, postBurn, System.Math.Max(context.TotalMass - fuelCost, _spacecraft.GetNonFuelMass()),
                     context.DragCoefficient, context.ReflectivityCoefficient);
                 var trajectory = PropagateOption(trial, _forceModel.NewIntegrator(ForceEvaluationContext.FromSpacecraft(trial)),
-                    window, null, _forceModel.OrientationCache, _forceModel.SyncRoot);
+                    window, null, _forceModel.OrientationCache, _forceModel.SyncRoot, _cancellation);
                 // In ICRF, the frame of the states of the secondary object (#1132)
-                protectedSource = CreateTrajectoryStateSource(trial, trajectory, _observer, window, Frame.ICRF, window.StartDate);
+                protectedSource = CreateTrajectoryStateSource(trial, trajectory, _observer, window, Frame.ICRF, window.StartDate, _cancellation);
             }
 
             var protectedResolver = new EncounterCovarianceResolver(trial, protectedSource.Solution, null, window.EndDate,
-                heldCovarianceEpoch: heldEpoch);
+                heldCovarianceEpoch: heldEpoch, cancellation: _cancellation);
             return AnalyzeRemaining(trial, _encounterCase, ApproachesAfter(burnEpoch, _approachWindow, _end), burnEpoch,
                 _analysisOptions, protectedSource, _secondarySource, protectedResolver, _secondaryResolver);
         }
@@ -673,7 +716,7 @@ public static class ConjunctionAssessment
     // the secondary participant is never taken under that of the protected one. The analysis reads the steps.
     private static PropagationSolution PropagateOption(Spacecraft trial, Integrator integrator, in Window window,
         CovariancePropagationOptions covariancePropagation, PropagationFrameOrientationCache orientationCache,
-        object syncRoot, Func<double[]> crossCovariance = null)
+        object syncRoot, CancellationToken cancellation, Func<double[]> crossCovariance = null)
     {
         lock (syncRoot)
         {
@@ -685,7 +728,7 @@ public static class ConjunctionAssessment
                 propagator.SetInitialCrossCovariance(cross);
             }
 
-            return propagator.Propagate();
+            return propagator.Propagate(cancellation);
         }
     }
 
@@ -713,12 +756,14 @@ public static class ConjunctionAssessment
         private readonly Time _end;
         private readonly StateSamplingSource _secondarySource;
         private readonly EncounterCovarianceResolver _secondaryResolver;
+        private readonly CancellationToken _cancellation;
 
         private readonly ConjunctionAnalysisOptions _analysisOptions;
 
         private PropagatedAvoidance(EncounterCase encounterCase, AvoidanceSearchOptions options, ILocalizable observer,
-            EncounterCovariance covariance, ConjunctionAnalysisOptions reanalysis)
+            EncounterCovariance covariance, ConjunctionAnalysisOptions reanalysis, CancellationToken cancellation)
         {
+            _cancellation = cancellation;
             _encounterCase = encounterCase;
             _options = options;
             _observer = observer;
@@ -735,13 +780,13 @@ public static class ConjunctionAssessment
             var sourceEnd = source.End;
             var approachesEnd = ApproachesEnd(encounterCase, options);
             _end = approachesEnd < sourceEnd ? approachesEnd : sourceEnd;
-            _secondarySource = CreateLocalizableStateSource(encounterCase.SecondaryObject, observer);
+            _secondarySource = CreateLocalizableStateSource(encounterCase.SecondaryObject, observer, cancellation: cancellation);
             _secondaryResolver = new EncounterCovarianceResolver(encounterCase.SecondaryObject, _secondarySource.Solution,
-                _replayPropagation, _end);
+                _replayPropagation, _end, cancellation: cancellation);
         }
 
         internal static PropagatedAvoidance TryCreate(EncounterCase encounterCase, AvoidanceSearchOptions options,
-            ILocalizable observer, ConjunctionAnalysisOptions reanalysis)
+            ILocalizable observer, ConjunctionAnalysisOptions reanalysis, CancellationToken cancellation)
         {
             var covariance = encounterCase.ProtectedCovariance;
             if (covariance?.Source != CovarianceSource.Propagated || covariance.Solution?.Dynamics?.Integrator == null ||
@@ -750,7 +795,7 @@ public static class ConjunctionAssessment
                 return null;
             }
 
-            return new PropagatedAvoidance(encounterCase, options, observer, covariance, reanalysis);
+            return new PropagatedAvoidance(encounterCase, options, observer, covariance, reanalysis, cancellation);
         }
 
         // A burn the solution covers, before the end of the options
@@ -806,7 +851,7 @@ public static class ConjunctionAssessment
             // The forces are those of the trajectory, under the lock of its dynamics
             var window = new Window(burnEpoch, _end);
             var trajectory = PropagateOption(trial, integrator, window, _covariancePropagation, _dynamics.OrientationCache,
-                _dynamics.SyncRoot,
+                _dynamics.SyncRoot, _cancellation,
                 _solution.ExtendedCovarianceParameters.Count > 0
                     ? () => CrossCovariance(_solution.RestartExtendedCovariance(burnEpoch))
                     : null);
@@ -817,7 +862,7 @@ public static class ConjunctionAssessment
         private RemainingApproaches AnalyzeOption(Spacecraft trial, PropagationSolution trajectory, in Window window)
         {
             // In ICRF, the frame of the states of the secondary object (#1132)
-            var protectedSource = CreateTrajectoryStateSource(trial, trajectory, _observer, window, Frame.ICRF, window.StartDate);
+            var protectedSource = CreateTrajectoryStateSource(trial, trajectory, _observer, window, Frame.ICRF, window.StartDate, _cancellation);
             return AnalyzeRemaining(trial, _encounterCase, ApproachesAfter(window.StartDate, _options.ApproachWindow, _end),
                 window.StartDate, _analysisOptions, protectedSource, _secondarySource, null, _secondaryResolver);
         }
@@ -888,8 +933,10 @@ public static class ConjunctionAssessment
     /// <param name="Mitigated">The encounter to mitigate, as the burn leaves it.</param>
     private readonly record struct RemainingApproaches(EncounterCase Riskiest, EncounterCase Mitigated);
 
-    // An encounter without a probability is not known to be safe: it counts as 1, in the ranking of the options and here
-    private static double PcOrOne(EncounterCase encounterCase) => encounterCase.CollisionRisk?.ProbabilityOfCollision ?? 1.0;
+    // An encounter without a probability is not known to be safe: it counts as 1, in the ranking of the options and here; but
+    // one beyond the distance of a single covariance, whose probability was not asked for because it is far, counts as 0
+    private static double PcOrOne(EncounterCase encounterCase) => encounterCase.CollisionRisk?.ProbabilityOfCollision ??
+        (encounterCase.EncounterState.QualityFlags.HasFlag(EncounterQualityFlags.BeyondSingleCovarianceMaximumDistance) ? 0.0 : 1.0);
 
     /// <summary>
     /// The approaches left after a burn (#1093): every close approach of the window is analyzed, so that a burn that moves
@@ -939,19 +986,19 @@ public static class ConjunctionAssessment
 
         var last = windowEnd is { } end && (epochs.Count == 0 || end > epochs.Max()) ? end : epochs.Max();
         var resolver = protectedResolver ?? CreateResolver(trial, protectedSource, options, last);
-        EncounterCase At(Time epoch, bool atWindowEnd) => BuildEncounterCase(trial, encounterCase.SecondaryObject, searched,
-            epoch, atWindowEnd, options, protectedSource, secondarySource, resolver, secondaryResolver);
+        EncounterCase At(Time epoch, bool atWindowEnd, double floor) => BuildEncounterCase(trial, encounterCase.SecondaryObject,
+            searched, epoch, atWindowEnd, options, protectedSource, secondarySource, resolver, secondaryResolver, floor: floor);
 
-        var cases = epochs.Select(epoch => At(epoch, false)).ToList();
-        EncounterCase mitigated;
-        if (windowEnd is { } lost)
+        // The encounter to mitigate, whose probability is given whatever it is; then the others, of which only one that is
+        // riskier than those before it is kept: the search of a single covariance gives up those that are far below
+        var mitigated = windowEnd is { } lost ? At(lost, true, 0.0) : At(epochs.MinBy(epoch => (epoch - tca).Duration()), false, 0.0);
+        var cases = new List<EncounterCase> { mitigated };
+        double floor = PcOrOne(mitigated);
+        foreach (var epoch in epochs.Where(epoch => windowEnd is not null || epoch != mitigated.Tca))
         {
-            mitigated = At(lost, true);
-            cases.Add(mitigated);
-        }
-        else
-        {
-            mitigated = cases.MinBy(encounter => (encounter.Tca - tca).Duration());
+            var encounter = At(epoch, false, floor);
+            floor = System.Math.Max(floor, PcOrOne(encounter));
+            cases.Add(encounter);
         }
 
         return new RemainingApproaches(
@@ -965,7 +1012,7 @@ public static class ConjunctionAssessment
         // CovariancePropagationOptions.None holds the covariance in RTN, as null before 11.0.0 (choice 3 of #668)
         var covariancePropagation = options.CovariancePropagation is { IsActive: true } active ? active : null;
         return new EncounterCovarianceResolver(participant, source.Solution, covariancePropagation, lastEncounter,
-            options.ComputeNonlinearityIndex);
+            options.ComputeNonlinearityIndex, cancellation: source.Cancellation);
     }
 
     private static IReadOnlyList<EncounterCase> AnalyzeAllInternal(
@@ -2725,7 +2772,8 @@ public static class ConjunctionAssessment
         StateSamplingSource secondarySource,
         EncounterCovarianceResolver protectedResolver,
         EncounterCovarianceResolver secondaryResolver,
-        CloseApproachSearch? search = null)
+        CloseApproachSearch? search = null,
+        double floor = 0.0)
     {
         // The closest end of a window without a close approach (#621); a close approach the sampled search finds on an end
         // (its range-rate zero in the half-tick next to it) is one the window holds, not flagged (adversarial review of
@@ -2769,13 +2817,16 @@ public static class ConjunctionAssessment
         }
 
         double combinedHardBodyRadius = protectedSpacecraft.HardBodyRadius + options.SecondaryHardBodyRadiusMeters!.Value;
-        var encounterProbability = new EncounterProbability(pair, combinedHardBodyRadius, protectedSource.Burns.Concat(secondarySource.Burns));
+        var encounterProbability = new EncounterProbability(pair, combinedHardBodyRadius,
+            protectedSource.Burns.Concat(secondarySource.Burns), options.SingleCovarianceMaximumDistanceMeters);
         var collisionRisk = BuildCollisionRisk(
             relativeState,
             combinedCovarianceIcrf,
             combinedCovarianceRtn,
             combinedHardBodyRadius,
             encounterProbability,
+            floor,
+            protectedSource.Cancellation,
             ref qualityFlags);
 
         var encounterState = new EncounterState(
@@ -2855,9 +2906,14 @@ public static class ConjunctionAssessment
             : state;
     }
 
+    // The screening: an encounter whose probability could not be computed comes first, for nothing says that it is safe; one without
+    // any covariance, as every object of a catalogue of TLEs, or beyond the distance of a single one, comes after every probability
     private static double CaseProbabilitySortKey(EncounterCase encounterCase)
     {
-        return encounterCase.CollisionRisk?.ProbabilityOfCollision ?? double.NegativeInfinity;
+        const EncounterQualityFlags notAskedFor =
+            EncounterQualityFlags.CovarianceUnavailable | EncounterQualityFlags.BeyondSingleCovarianceMaximumDistance;
+        return encounterCase.CollisionRisk?.ProbabilityOfCollision ??
+               ((encounterCase.EncounterState.QualityFlags & notAskedFor) != 0 ? double.NegativeInfinity : double.PositiveInfinity);
     }
 
     internal static RelativeState BuildRelativeState(StateVector primaryState, StateVector secondaryState)
@@ -2908,6 +2964,8 @@ public static class ConjunctionAssessment
         Matrix combinedCovarianceRtn,
         double combinedHardBodyRadiusMeters,
         EncounterProbability encounterProbability,
+        double floor,
+        CancellationToken cancellation,
         ref EncounterQualityFlags qualityFlags)
     {
         double sigmaR = combinedCovarianceRtn.Rows == 6 ? SafeSqrt(combinedCovarianceRtn.Get(0, 0)) : 0.0;
@@ -2937,7 +2995,7 @@ public static class ConjunctionAssessment
             }
         }
 
-        var (probability, meeting) = encounterProbability.Compute();
+        var (probability, meeting) = encounterProbability.Compute(floor, cancellation);
         if (encounterProbability.Remediated)
         {
             qualityFlags |= EncounterQualityFlags.CovarianceRemediated;
@@ -2946,6 +3004,11 @@ public static class ConjunctionAssessment
         if (encounterProbability.IsSingle && probability.HasValue)
         {
             qualityFlags |= EncounterQualityFlags.SingleCovarianceMaximumPcUsed;
+        }
+
+        if (encounterProbability.IsBeyondSingleDistance)
+        {
+            qualityFlags |= EncounterQualityFlags.BeyondSingleCovarianceMaximumDistance;
         }
 
         return new CollisionRisk(
@@ -3426,7 +3489,8 @@ public static class ConjunctionAssessment
         }
     }
 
-    private static StateSamplingSource CreateLocalizableStateSource(ILocalizable localizable, ILocalizable observer, Time? start = null)
+    private static StateSamplingSource CreateLocalizableStateSource(ILocalizable localizable, ILocalizable observer, Time? start = null,
+        CancellationToken cancellation = default)
     {
         // A spacecraft keeps its last propagation, which its ephemeris reads (#955)
         return new StateSamplingSource(
@@ -3434,7 +3498,8 @@ public static class ConjunctionAssessment
             Array.Empty<Time>(),
             TrajectoryOf(localizable),
             solution: (localizable as Spacecraft)?.LastPropagation,
-            start: start);
+            start: start,
+            cancellation: cancellation);
     }
 
     // How the ephemeris of an object is computed (R17 of #668): a spacecraft from its kernels, its trajectory, SGP4 or
@@ -3460,7 +3525,8 @@ public static class ConjunctionAssessment
         ILocalizable observer,
         Window screeningWindow,
         Frame frame,
-        Time? start = null)
+        Time? start = null,
+        CancellationToken cancellation = default)
     {
         var trajectoryObserver = ResolveTrajectoryObserver(localizable, trajectory);
         var trajectoryFrame = ResolveTrajectoryFrame(localizable, trajectory);
@@ -3494,7 +3560,8 @@ public static class ConjunctionAssessment
             TrajectorySource.Propagated,
             denseTrajectory,
             trajectory,
-            start);
+            start,
+            cancellation);
     }
 
     // The frame two propagations are compared in: null, the one they share, or ICRF (#1132)

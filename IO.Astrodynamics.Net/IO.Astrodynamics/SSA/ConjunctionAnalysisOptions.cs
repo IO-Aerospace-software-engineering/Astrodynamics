@@ -25,6 +25,7 @@ public sealed record ConjunctionAnalysisOptions
     private readonly TimeSpan _maximumEventSearchStep = TimeSpan.FromSeconds(60);
     private readonly double? _secondaryHardBodyRadiusMeters;
     private readonly double _nonlinearityIndexThreshold = DefaultNonlinearityIndexThreshold;
+    private readonly double _singleCovarianceMaximumDistanceMeters = double.PositiveInfinity;
 
     /// <summary>
     /// Gets the coarse search cadence used when sampling for candidate close approaches. Default: 1 min.
@@ -206,7 +207,7 @@ public sealed record ConjunctionAnalysisOptions
     /// Gets whether the non-linearity index of each propagated covariance is computed at the encounter epoch
     /// (<see cref="ParticipantCovariance.NonlinearityIndex"/>). It costs twelve propagations of the state transition
     /// matrix per participant, from its initial state to the encounter epoch: on two LEO participants over one day,
-    /// <see cref="ConjunctionAssessment.Analyze(IO.Astrodynamics.Body.Spacecraft.Spacecraft, IO.Astrodynamics.Body.ILocalizable, TimeSystem.Window, ConjunctionAnalysisOptions)"/>
+    /// <see cref="ConjunctionAssessment.Analyze(IO.Astrodynamics.Body.Spacecraft.Spacecraft, IO.Astrodynamics.Body.ILocalizable, TimeSystem.Window, ConjunctionAnalysisOptions, System.Threading.CancellationToken)"/>
     /// takes 10.1 s with it against 1.5 s without. Default: false (decision of S. Guillet, 2026-10-18): the Foster
     /// probability was measured to agree with a Monte Carlo far beyond the threshold, so the index is an indicator to ask
     /// for, not a default alarm.
@@ -228,6 +229,29 @@ public sealed record ConjunctionAnalysisOptions
             ? value
             : throw new ArgumentOutOfRangeException(nameof(NonlinearityIndexThreshold), value,
                 "The non-linearity index threshold must be positive and finite.");
+    }
+
+    /// <summary>
+    /// Gets the miss distance, in m, beyond which the probability is not computed when the covariance of one object alone is known.
+    /// Default: <see cref="double.PositiveInfinity"/>, no distance.
+    /// </summary>
+    /// <remarks>
+    /// With one covariance the probability is the greatest one that an uncertainty of the other object could give
+    /// (<see cref="CollisionProbability.FrisbeeMax"/>). It decreases slowly with the distance, for an unknown object may always be badly
+    /// known enough, so two objects that pass far from each other keep a value that says little of them. Beyond this
+    /// distance the encounter has no probability, carries <see cref="EncounterQualityFlags.BeyondSingleCovarianceMaximumDistance"/>,
+    /// and is ranked below every encounter with a probability, among the approaches left after a burn too
+    /// (<see cref="ConjunctionAssessment.EvaluateAvoidance"/>): two objects that the burn sends farther than it count as
+    /// safe. An encounter whose covariances are both known has its probability whatever the distance.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not above 0.</exception>
+    public double SingleCovarianceMaximumDistanceMeters
+    {
+        get => _singleCovarianceMaximumDistanceMeters;
+        init => _singleCovarianceMaximumDistanceMeters = value > 0.0
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(SingleCovarianceMaximumDistanceMeters), value,
+                "The distance beyond which one covariance alone gives no probability must be above 0.");
     }
 
     /// <summary>The default threshold of the non-linearity index, set by the measurement of

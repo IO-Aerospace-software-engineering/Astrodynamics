@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using IO.Astrodynamics.Body;
 using IO.Astrodynamics.Body.Spacecraft;
 using IO.Astrodynamics.OrbitalParameters;
@@ -60,13 +61,14 @@ internal sealed class NonlinearityIndex
     private readonly Math.Vector3 _position;
     private readonly Math.Vector3 _velocity;
     private readonly Matrix<double> _root;
+    private readonly CancellationToken _cancellation;
 
     // The perturbed propagations from the epoch of P0 to the last encounter, and back to the earliest one read before it
     private PropagationSolution[] _forwards;
     private PropagationSolution[] _backwards;
 
     private NonlinearityIndex(PropagationSolution nominal, in Time stateEpoch, in Time end, in Math.Vector3 position,
-        in Math.Vector3 velocity, Matrix<double> root)
+        in Math.Vector3 velocity, Matrix<double> root, CancellationToken cancellation)
     {
         _nominal = nominal;
         _stateEpoch = stateEpoch;
@@ -74,6 +76,7 @@ internal sealed class NonlinearityIndex
         _position = position;
         _velocity = velocity;
         _root = root;
+        _cancellation = cancellation;
     }
 
     /// <summary>
@@ -86,8 +89,9 @@ internal sealed class NonlinearityIndex
     /// <param name="end">The last encounter epoch.</param>
     /// <param name="initialCovariance">P0 in place of the covariance of the initial state (a remediated one); null for
     /// that covariance.</param>
+    /// <param name="cancellation">Stops the perturbed propagations.</param>
     internal static NonlinearityIndex Create(PropagationSolution nominal, ILocalizable participant, in Time end,
-        Math.Matrix? initialCovariance = null)
+        Math.Matrix? initialCovariance = null, CancellationToken cancellation = default)
     {
         // One segment for the run that executed the plan, after the past when there is one
         int past = nominal.Segments.Count > 0 && nominal.Segments[0].Backward != null ? 1 : 0;
@@ -104,7 +108,7 @@ internal sealed class NonlinearityIndex
         // P0 in the frame of the propagation: an osculating TEME state is propagated in ICRF (#675)
         var initial = (StateVector)PropagatorBase.InertialInitialOrbit(participant.InitialOrbitalParameters, stateEpoch);
         return new NonlinearityIndex(nominal, stateEpoch, end, first.StartPosition, first.StartVelocity,
-            SquareRoot(initialCovariance ?? initial.Covariance.Value));
+            SquareRoot(initialCovariance ?? initial.Covariance.Value), cancellation);
     }
 
     // The twelve propagations that hold an epoch
@@ -143,8 +147,8 @@ internal sealed class NonlinearityIndex
                         : new StateVector(_position - offsetPosition, _velocity - offsetVelocity, dynamics.Observer,
                             _stateEpoch, dynamics.Frame);
                     perturbed[2 * k + sign] = to < _stateEpoch
-                        ? CentralBodyPropagator.PropagateBackward(state, to, dynamics, context, options)
-                        : Propagate(dynamics, context, state, new Window(_stateEpoch, to), options);
+                        ? CentralBodyPropagator.PropagateBackward(state, to, dynamics, context, options, _cancellation)
+                        : Propagate(dynamics, context, state, new Window(_stateEpoch, to), options, _cancellation);
                 }
             }
         }
@@ -191,7 +195,7 @@ internal sealed class NonlinearityIndex
 
     // The STM-only propagation from a perturbed initial state, with the forces, settings and context of the nominal one
     private static PropagationSolution Propagate(PropagationDynamics dynamics, in ForceEvaluationContext context,
-        StateVector state, in Window window, CovariancePropagationOptions options)
+        StateVector state, in Window window, CovariancePropagationOptions options, CancellationToken cancellation)
     {
         var spacecraft = new Spacecraft(NextId(), "NONLINEARITY_INDEX", System.Math.Max(context.TotalMass, 1e-9),
             state, System.Math.Max(context.TotalMass, 1e-9), new Clock("NONLINEARITY_INDEX", 65536), 1.0,
@@ -207,7 +211,7 @@ internal sealed class NonlinearityIndex
 
         var propagator = new CentralBodyPropagator(window, spacecraft, integrator, options,
             dynamics.OrientationCache, dynamics.SyncRoot);
-        return propagator.Propagate();
+        return propagator.Propagate(cancellation);
     }
 
     // The NAIF ids of the perturbed propagations, cycling over [-2 147 483, -2 100 000] (#676): inside the range whose

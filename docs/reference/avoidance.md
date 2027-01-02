@@ -11,6 +11,7 @@
 |-----------|------|-------------|
 | `encounter` | `EncounterCase` | The conjunction to mitigate |
 | `options` | `AvoidanceSearchOptions` | Search grid parameters |
+| `cancellationToken` | `CancellationToken` | Stops the search, inside a burn too ([Stop an analysis](conjunction-assessment.md#stop-an-analysis), 14.0.0) |
 
 The method applies candidate burns in the protected spacecraft's RTN frame at each combination of lead time and delta-V magnitude, then reanalyzes the encounter after each candidate. The grid is the constraint: every lead time and magnitude is evaluated (R17 of [#668](https://github.com/IO-Aerospace-software-engineering/Astrodynamics/issues/668), decided by S. Guillet, 2026-11-19; before 11.0.0 the `ManeuverConstraints` of the protected profile, 10 min to 24 h and 5 m/s by default, dropped the others, a magnitude of 0 included). The burn epoch must lie in the screening window of the encounter: a lead time whose burn falls before it gives no option and is listed in `AvoidanceStudy.Skipped` with the reason `AvoidanceSkipReason.BeforeWindow` (dropped without a word before 11.0.0), and so is one whose burn the propagation the options are propagated on does not hold (`OutsideTrajectory`, which the library's own analyses do not reach: their propagations cover the window; a spacecraft propagated only after the analysis, over a shorter window, does).
 
@@ -30,6 +31,11 @@ An option is judged on **every close approach left after its burn**, up to the e
 |---|---|
 | `PostManeuverEncounter` | The riskiest approach left: the greatest probability of collision, an approach without a probability counting as 1, the closest on a tie or when none has a probability. The option is ranked on it |
 | `MitigatedEncounter` | The encounter to mitigate as the burn leaves it: the approach nearest in time to its TCA. Often the same instance as `PostManeuverEncounter` |
+
+With one covariance only, an approach left beyond `ConjunctionAnalysisOptions.SingleCovarianceMaximumDistanceMeters` counts as 0: the
+burn has sent the two far from each other ([With one covariance, or none](conjunction-assessment.md#with-one-covariance-or-none)).
+Without that distance, its greatest probability can stay above the threshold at any distance. When nothing but such
+approaches is left, `PostManeuverEncounter` is one of them, without a probability, and the option is a safe one.
 
 The closest approach is not always the riskiest: with a large uncertainty along the track, a nearer pass can have a far
 lower probability than a farther one. Before 13.3.0 the option was judged on the closest approach alone; on a measured
